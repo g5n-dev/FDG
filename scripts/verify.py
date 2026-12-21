@@ -602,6 +602,10 @@ def _run_checks(temporary, prepare):
                 except (OSError, ValueError):
                     explain = "受限回放环境不可用，请在本机裸终端运行完整验收。"
                 finish("failed", f"replay-sandbox 探测未通过：{explain}")
+                # An interrupt stays terminal even at the first gate: the
+                # single-point verdict must not swallow KeyboardInterrupt.
+                if interrupted:
+                    raise KeyboardInterrupt
                 return 1
             finish("failed")
             print(f"检查未通过，详情见 {log_path}", flush=True)
