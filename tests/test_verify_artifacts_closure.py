@@ -64,6 +64,7 @@ def selected(workflow, folder):
     assert patterns == {
         "summary.json",
         "coverage.xml",
+        "backend.log",
         "dashboard.log",
         "mixed-http.log",
         *(f"{suite}.xml" for suite in SUITES),
