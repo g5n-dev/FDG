@@ -78,9 +78,22 @@ def test_voice_cycle_unwritten_ack_is_not_a_success(
     response = hit(page, label, path)
     assert response.ok and len(attempts) == 1 and stored(db) == before
     notice = page.locator("#notice .success")
-    expect(page.locator("main [role=alert]").or_(notice).first).to_be_visible(
-        timeout=2400
-    )
+    # 2400ms is deliberate: a forged "unwritten" receipt must surface its error
+    # promptly. Widening it would weaken the check, so keep the budget and
+    # report what the page actually holds when nothing appears in time (PR run
+    # 50886286138, [start-390]).
+    try:
+        expect(page.locator("main [role=alert]").or_(notice).first).to_be_visible(
+            timeout=2400
+        )
+    except AssertionError:
+        print(
+            f"\n[cycle] no alert within 2400ms for phase={phase!r}; "
+            f"url={page.url!r}; alerts={page.locator('main [role=alert]').count()}; "
+            f"success_notice={notice.count()}; attempts={len(attempts)}; "
+            f"body={page.locator('body').inner_text()[:300]!r}"
+        )
+        raise
     assert not notice.count(), notice.inner_text()
     expect(page.locator("main [role=alert]")).to_contain_text(
         "未查到启动记录" if phase == "start" else "仍在进行"
