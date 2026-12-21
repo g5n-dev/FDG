@@ -28,30 +28,41 @@ def go(page, fdg_url, route, heading):
     # render chain past 15s. 30s matches Playwright's default navigation
     # timeout; the assert is unchanged and fast renders return immediately.
     #
-    # A missing heading is not always slowness. The connections/tools/ontology/
-    # models views are rendered after a dynamic import of web/capabilities.js
-    # (frontend/components/ModulePage.tsx for next mode, web/app.js for
-    # native). When that import or the fetch behind it fails, the catch branch
-    # replaces the view with the 「暂时无法打开此页」 panel, so the heading never
-    # arrives no matter how long the budget is. Runs 50838985363 / 50841104701
-    # / 50835763788 each failed a different handful of cases this way, and a
-    # 60s budget did not help (element(s) not found after the full wait) while
-    # the same cases pass locally every time. That signature is a transient
-    # module-load failure, not a slow render.
+    # A missing heading is not always slowness, and the two failure states seen
+    # so far need opposite recoveries.
     #
-    # So poll for either outcome and, on the error panel, force a real reload
-    # and retry. Neither the app's own 「重试」 button nor a repeated goto() can
-    # recover a failed dynamic import: an already-rejected import() promise
-    # stays rejected, and goto() to the same URL does not reload the document,
-    # so both leave the chunk request count at 1 (verified by tracing the chunk
-    # requests). page.reload() resets the module graph. Assertions and the
-    # expected heading are unchanged; only the transient failure becomes
-    # recoverable.
+    # 1. The dynamic import behind connections/tools/ontology/models fails
+    #    (frontend/components/ModulePage.tsx for next mode, web/app.js for
+    #    native). Its catch branch replaces the view with the 「暂时无法打开此页」
+    #    panel, so the heading never arrives no matter how long the budget is.
+    #    Only page.reload() resets the module graph: an already-rejected
+    #    import() promise stays rejected, so the app's own 「重试」 button never
+    #    re-requests the chunk.
+    #
+    # 2. The app itself rewrote the URL. When a peer workspace change triggers
+    #    recheck(), Workbench.tsx calls replaceHash('') -> location.replace('#'),
+    #    and the store resolves the empty hash to the landing route. The page
+    #    then sits on a real, fully rendered view that is simply not the one
+    #    asked for. Run 50876716300 dumped exactly this: three identical bodies
+    #    showing 租户与成员 / 成员与角色 while the test waited for 目标实例, with
+    #    neither a heading nor the error panel.
+    #
+    # page.reload() cannot fix state 2 -- it reloads the URL the app already
+    # rewrote, so every attempt lands on the same wrong view (measured: after
+    # clearing the hash, reload leaves the page on #dashboard and the heading
+    # never appears). Re-applying the hash through goto() does fix it, because
+    # the changed fragment fires hashchange and route() renders the view again
+    # (measured: the same cleared-hash page recovers on goto()).
+    #
+    # So each attempt reloads to reset the module graph and then re-applies the
+    # route. Assertions and the expected heading are unchanged; only the
+    # transient failures become recoverable.
     for _ in range(3):
         outcome = _heading_or_error(page, heading)
         if outcome == "ready":
             return
         page.reload()
+        page.goto(fdg_url + "/#" + route)
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(
         timeout=30000
     )
@@ -70,14 +81,14 @@ def _heading_or_error(page, heading):
             return "ready"
         page.wait_for_timeout(100)
     # Report what the page actually holds, so a CI failure names its own cause
-    # instead of a bare element(s) not found. The states seen so far are the
-    # error panel (recoverable by reload) and a view that never rendered at
-    # all (reload cannot help) -- the dump tells them apart.
+    # instead of a bare element(s) not found. The URL matters as much as the
+    # body: a rewritten fragment (the app resolved an empty hash to its landing
+    # route) and a view that never rendered look identical without it.
     try:
         body = page.locator("body").inner_text(timeout=2000)[:300]
     except Exception as exc:  # pragma: no cover - diagnostic only
         body = f"<unreadable: {exc}>"
-    print(f"\n[go] no heading and no error panel for {heading!r}; body={body!r}")
+    print(f"\n[go] no heading and no error panel for {heading!r}; url={page.url!r}; body={body!r}")
     return "timeout"
 
 
