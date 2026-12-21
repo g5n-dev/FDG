@@ -24,6 +24,8 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
 coverage==7.18.0
     # via pytest-cov
+execnet==2.1.2
+    # via pytest-xdist
 fastapi==0.125.0
     # via -r requirements.txt
 greenlet==3.5.6
@@ -60,6 +62,7 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
+    #   pytest-xdist
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
 pydantic==2.12.5
@@ -76,7 +79,10 @@ pytest==9.2.0
     # via
     #   -r requirements-dev.txt
     #   pytest-cov
+    #   pytest-xdist
 pytest-cov==7.1.0
+    # via -r requirements-dev.txt
+pytest-xdist==3.9.0
     # via -r requirements-dev.txt
 python-multipart==0.0.37
     # via -r requirements.txt

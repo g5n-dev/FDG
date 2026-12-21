@@ -298,10 +298,25 @@ def commands():
     yield "next-build", ["npm", "--prefix", "frontend", "run", "build"]
     yield "frontend-types", ["npm", "--prefix", "frontend", "run", "typecheck"]
     test = [PY, "-m", "pytest", "-q", "--tb=short"]
+    # Free-runner hosts expose two cores. The backend suite is the only stage
+    # whose wall time amplifies super-linearly when serialized there, so inject
+    # workers when the interpreter that actually runs the tests can import
+    # xdist. Launcher environments and legacy venvs keep the serial path.
+    _probe = subprocess.run(
+        [
+            PY,
+            "-c",
+            "import importlib.util, sys;"
+            "sys.exit(0 if importlib.util.find_spec('xdist') else 1)",
+        ],
+        capture_output=True,
+    )
+    _parallel = ["-n", "auto"] if _probe.returncode == 0 else []
     yield (
         "backend",
         [
             *test,
+            *_parallel,
             "tests",
             "--ignore=tests/browser",
             "--ignore=tests/next",

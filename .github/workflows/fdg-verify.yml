@@ -32,21 +32,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fdg-verification
-          path: |
-            ${{ steps.verify.outputs.evidence }}/summary.json
-            ${{ steps.verify.outputs.evidence }}/coverage.xml
-            ${{ steps.verify.outputs.evidence }}/backend.xml
-            ${{ steps.verify.outputs.evidence }}/compatibility.xml
-            ${{ steps.verify.outputs.evidence }}/next.xml
-            ${{ steps.verify.outputs.evidence }}/recovery-native.xml
-            ${{ steps.verify.outputs.evidence }}/recovery-next.xml
-            ${{ steps.verify.outputs.evidence }}/dashboard.log
-            ${{ steps.verify.outputs.evidence }}/mixed-http.log
-            ${{ steps.verify.outputs.evidence }}/screenshots/dashboard-390.png
-            ${{ steps.verify.outputs.evidence }}/screenshots/dashboard-1440.png
-            ${{ steps.verify.outputs.evidence }}/screenshots/setup-390.png
-            ${{ steps.verify.outputs.evidence }}/screenshots/setup-1440.png
-            ${{ steps.verify.outputs.evidence }}/screenshots/result-390.png
-            ${{ steps.verify.outputs.evidence }}/screenshots/result-1440.png
+          path: ${{ steps.verify.outputs.evidence }}
           if-no-files-found: warn
           retention-days: 7
