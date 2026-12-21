@@ -4,6 +4,7 @@ import io
 import json
 import re
 import wave
+from time import monotonic
 
 from playwright.sync_api import expect
 
@@ -119,7 +120,12 @@ def test_json_pcm_authorization_playback_and_view_isolation(logged_page, fdg_url
     second = page.locator('[data-segment="1"]')
     second.click()
     expect(second).to_have_attribute("aria-current", "true")
-    page.wait_for_function("document.querySelector('audio').currentTime >= 2.3")
+    # wait_for_function polls via main-world eval, blocked by the strict CSP.
+    # Read currentTime with a function evaluate (callFunctionOn, CSP-safe).
+    until = monotonic() + 10
+    while audio.evaluate("e => e.currentTime") < 2.3 and monotonic() < until:
+        page.wait_for_timeout(20)
+    assert audio.evaluate("e => e.currentTime") >= 2.3
     button(page, "单句循环").click()
     expect(button(page, "单句循环")).to_have_attribute("aria-pressed", "true")
     button(page, "暂停").click()

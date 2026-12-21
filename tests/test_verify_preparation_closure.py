@@ -62,6 +62,22 @@ case "$1:$2" in
     -c:*chromium.launch*) echo launched > browser-launch; [ "$BREAK_AT" != "launch" ] || exit 46 ;;
     -m:ruff) echo synthetic-lint; exit 44 ;;
     -IB:scripts/check_python_install.py|scripts/verify.py:*) exec "$PYTHON" "$@" ;;
+    scripts/check_replay_sandbox.py:*)
+        # The preparation contract must not depend on the host's sandbox
+        # policy. Synthesize a passing verdict; the real probe branches are
+        # pinned separately in test_replay_sandbox_probe.py.
+        out=""
+        prev=""
+        for arg in "$@"; do
+            [ "$prev" = "--out" ] && out="$arg"
+            prev="$arg"
+        done
+        if [ -n "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            printf '{"available": true, "failure": "", "hint": ""}\\n' > "$out"
+        fi
+        echo "受限回放环境可用"
+        exit 0 ;;
     *) exit 45 ;;
 esac
 """,
@@ -133,6 +149,7 @@ def test_preparation_failure_supersedes_old_success_and_allows_retry(
     assert [(s["name"], s["code"]) for s in retry["steps"]] == [
         ("setup", 0),
         ("browser-setup", 0),
+        ("replay-sandbox", 0),
         ("python-lint", 44),
     ]
     browser = (work / "browser-command").read_text().strip().split()
@@ -171,6 +188,7 @@ def test_local_browser_preparation_rechecks_cache_and_launch_on_every_run(
     assert [(step["name"], step["code"]) for step in recovered["steps"]] == [
         ("setup", 0),
         ("browser-setup", 0),
+        ("replay-sandbox", 0),
         ("python-lint", 44),
     ]
 
@@ -297,6 +315,7 @@ def test_invalid_manifest_never_reaches_browser_even_if_installer_succeeds(check
     assert [(step["name"], step["code"]) for step in recovered["steps"]] == [
         ("setup", 0),
         ("browser-setup", 0),
+        ("replay-sandbox", 0),
         ("python-lint", 44),
     ]
 

@@ -278,6 +278,19 @@ def check_planning_rules(path):
 
 
 def commands():
+    # The probe uses the production replay call path, so a green verdict means
+    # the isolated worker really started and returned a well-formed index. When
+    # the host forbids the nested OS policy, verification fails here with a
+    # single rebuild-free reason instead of 40+ untouched replay cases.
+    yield (
+        "replay-sandbox",
+        [
+            PY,
+            "scripts/check_replay_sandbox.py",
+            "--out",
+            str(OUT / "replay-sandbox.json"),
+        ],
+    )
     yield (
         "python-lint",
         [
@@ -298,10 +311,26 @@ def commands():
     yield "next-build", ["npm", "--prefix", "frontend", "run", "build"]
     yield "frontend-types", ["npm", "--prefix", "frontend", "run", "typecheck"]
     test = [PY, "-m", "pytest", "-q", "--tb=short"]
+    # Free-runner hosts expose exactly two cores, so any suite whose wall time
+    # amplifies super-linearly when serialized there (backend, compatibility
+    # and next-browser) picks up workers whenever the interpreter that actually
+    # runs the tests can import xdist. Launchers, legacy venvs and benchmark
+    # stages keep the serial path, and the probe never fails a stage.
+    _probe = subprocess.run(
+        [
+            PY,
+            "-c",
+            "import importlib.util, sys;"
+            "sys.exit(0 if importlib.util.find_spec('xdist') else 1)",
+        ],
+        capture_output=True,
+    )
+    _parallel = ["-n", "auto"] if _probe.returncode == 0 else []
     yield (
         "backend",
         [
             *test,
+            *_parallel,
             "tests",
             "--ignore=tests/browser",
             "--ignore=tests/next",
@@ -326,6 +355,7 @@ def commands():
         "compatibility",
         [
             *test,
+            *_parallel,
             previous,
             "tests/browser/test_debug_workspace.py",
             "tests/browser/test_modeling_layout.py",
@@ -343,6 +373,7 @@ def commands():
         "next-browser",
         [
             *test,
+            *_parallel,
             "tests/next",
             *shared,
             previous + "::test_admin_new_workspace_roles_and_revocation",
@@ -480,6 +511,7 @@ def _run_checks(temporary, prepare):
         for file in (
             *(f"{suite}.xml" for suite in SUITES),
             "coverage.xml",
+            "replay-sandbox.json",
             "mixed-http.log",
             "voice-http.json",
             "dashboard.log",
@@ -560,6 +592,21 @@ def _run_checks(temporary, prepare):
             )
         )
         if code:
+            if name == "replay-sandbox":
+                try:
+                    verdict = json.loads((OUT / "replay-sandbox.json").read_text("utf8"))
+                    report["replay_sandbox"] = verdict
+                    explain = verdict.get(
+                        "hint"
+                    ) or "受限回放环境不可用，请在本机裸终端运行完整验收。"
+                except (OSError, ValueError):
+                    explain = "受限回放环境不可用，请在本机裸终端运行完整验收。"
+                finish("failed", f"replay-sandbox 探测未通过：{explain}")
+                # An interrupt stays terminal even at the first gate: the
+                # single-point verdict must not swallow KeyboardInterrupt.
+                if interrupted:
+                    raise KeyboardInterrupt
+                return 1
             finish("failed")
             print(f"检查未通过，详情见 {log_path}", flush=True)
             if interrupted:

@@ -115,7 +115,7 @@ def session(db, resp, u, request):
     return snapshot(db, u, csrf)
 
 
-def create_app(path=None, testing=False):
+def create_app(path=None, testing=False, workers=True):
     folder = (
         Path(path).parent
         if path
@@ -191,11 +191,15 @@ def create_app(path=None, testing=False):
         prepare()
         sweep()
         jobs = [asyncio.create_task(maintain())]
-        if optimizer := app.state.modules.get("optimization"):
+        if workers and (optimizer := app.state.modules.get("optimization")):
             jobs.append(
                 asyncio.create_task(optimizer.automation_worker(app.state.connect))
             )
-        if "voice_replay" in app.state.modules:
+        # The replay queue consumers compete with the scripted run_once and
+        # schedule_once drives in core-layer tests the same way the automation
+        # worker does: a stolen lease makes drain() return early while the task
+        # is still running. Gate them behind the same flag.
+        if workers and "voice_replay" in app.state.modules:
             from . import replay_engine
 
             for step in (

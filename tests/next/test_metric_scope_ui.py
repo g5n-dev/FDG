@@ -1,6 +1,7 @@
 """An open subscription editor must drop withdrawn values without retargeting a draft."""
 
 import json
+from time import monotonic
 
 import pytest
 from playwright.sync_api import expect
@@ -263,7 +264,6 @@ def test_metric_strip_reconciles_external_contract_crossing_after_resume(
 
     def stall(route):
         reads.append(route)
-        page.evaluate("window.metricReadHeld=true")
 
     page.route(endpoint, stall, times=1)
 
@@ -280,7 +280,12 @@ def test_metric_strip_reconciles_external_contract_crossing_after_resume(
           document.dispatchEvent(new Event('visibilitychange'));
         }""")
         expect(chip).to_have_count(0, timeout=1500)
-        page.wait_for_function("window.metricReadHeld===true")
+        # wait_for_function polls via main-world eval, which the strict CSP
+        # blocks. The held request is observable from Python: poll reads and
+        # pump the dispatcher (same pattern as test_replay_history_ui).
+        until = monotonic() + 5
+        while not reads and monotonic() < until:
+            page.wait_for_timeout(20)
         assert len(reads) == 1
         expect(page.get_by_text("正在核对订阅指标…", exact=True)).to_be_visible(
             timeout=1500

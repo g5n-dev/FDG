@@ -1,5 +1,7 @@
 """The first sidebar click after login must survive the framework's URL update."""
 
+from time import monotonic
+
 import pytest
 from playwright.sync_api import expect
 
@@ -53,7 +55,12 @@ def test_first_sidebar_click_survives_landing_and_history(
         assert page.url == fdg_url + "/#" + view
         page.get_by_role("button", name="退出登录", exact=True).click()
         expect(page.get_by_label("账号", exact=True)).to_be_visible()
-        page.wait_for_function("location.hash === ''")
+        # wait_for_function polls via main-world eval, blocked by the strict
+        # CSP. Read location.hash with a CDP evaluate (CSP-exempt) from Python.
+        until = monotonic() + 5
+        while page.evaluate("location.hash") != "" and monotonic() < until:
+            page.wait_for_timeout(20)
+        assert page.evaluate("location.hash") == ""
         page.go_back()
         expect(page.get_by_label("账号", exact=True)).to_be_visible()
         expect(page.locator(".wb-view")).to_have_count(0)

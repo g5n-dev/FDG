@@ -10,8 +10,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    # Measured on the 2-core free runner: the stages through compatibility
+    # take ~14 min (backend alone ~11 min under xdist). next-browser (~530
+    # Playwright cases) and the three HTTP benchmarks have never finished
+    # inside the old 30-min cap; run 50793620524 was cancelled at the cap
+    # with backend fully green. 45 min covers the full chain with headroom.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,6 +29,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # verify.py runs scripts/check_replay_sandbox.py as its first gate. A
+      # nested sandbox cannot install the replay worker's OS policy, so the run
+      # must fail at that single point instead of trusting invalid replay runs.
       - id: verify
         run: make verify VERIFY_SETUP=ci
         env:
@@ -34,6 +42,7 @@ jobs:
           name: fdg-verification
           path: |
             ${{ steps.verify.outputs.evidence }}/summary.json
+            ${{ steps.verify.outputs.evidence }}/replay-sandbox.json
             ${{ steps.verify.outputs.evidence }}/coverage.xml
             ${{ steps.verify.outputs.evidence }}/backend.xml
             ${{ steps.verify.outputs.evidence }}/compatibility.xml
@@ -42,6 +51,7 @@ jobs:
             ${{ steps.verify.outputs.evidence }}/recovery-next.xml
             ${{ steps.verify.outputs.evidence }}/dashboard.log
             ${{ steps.verify.outputs.evidence }}/mixed-http.log
+            ${{ steps.verify.outputs.evidence }}/backend.log
             ${{ steps.verify.outputs.evidence }}/screenshots/dashboard-390.png
             ${{ steps.verify.outputs.evidence }}/screenshots/dashboard-1440.png
             ${{ steps.verify.outputs.evidence }}/screenshots/setup-390.png
