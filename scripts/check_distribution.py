@@ -42,6 +42,7 @@ REQUIRED = {
     "fdg/seed.py",
     # Full application modules, including lazy imports and the isolated
     # replay subprocess. The ASGI factory can skip absent route modules.
+    "fdg/assessment_ops.py",
     "fdg/assistant_api.py",
     "fdg/cap_alignment.py",
     "fdg/cap_dialogues.py",
@@ -82,6 +83,7 @@ REQUIRED = {
     "fdg/voice.py",
     "fdg/voice_alternatives.py",
     "fdg/voice_asr.py",
+    "fdg/voice_assessments.py",
     "fdg/voice_calls.py",
     "fdg/voice_cycles.py",
     "fdg/voice_evaluation.py",
@@ -166,6 +168,8 @@ REQUIRED = {
     "frontend/components/evidence/shared.tsx",
     "frontend/components/voice/Annotate.module.css",
     "frontend/components/voice/Annotate.tsx",
+    "frontend/components/voice/Assessments.module.css",
+    "frontend/components/voice/Assessments.tsx",
     "frontend/components/voice/Calls.module.css",
     "frontend/components/voice/Calls.tsx",
     "frontend/components/voice/Contract.tsx",
@@ -216,6 +220,8 @@ REQUIRED = {
     "docs/extensions.md",
     "docs/frontend-attribution.md",
     "docs/release-checklist.md",
+    # Linked from both READMEs and the docs index.
+    "docs/voice-agent-assessments.md",
     "scripts/smoke_lifecycle.py",
     "scripts/verify_recovery.py",
     "tests/browser/test_trajectory_extra.py",
@@ -302,11 +308,18 @@ REQUIRED = {
     "tests/browser/test_result_access.py",
     "scripts/result_access.py",
     "tests/test_agent_batch_preflight.py",
+    "tests/test_assessment_ops.py",
+    "tests/test_voice_assessments.py",
     "tests/test_voice_calls.py",
+    # The assessment suites import these contract and cycle fixtures at
+    # collection time; the ZIP must keep them even when no route opens them.
+    "tests/test_voice_contract.py",
+    "tests/test_voice_cycles.py",
     "tests/test_review_partition.py",
     "tests/next/test_administration.py",
     "tests/browser/conftest.py",
     "tests/next/conftest.py",
+    "tests/next/test_voice_assessments_ui.py",
     "tests/next/test_voice_calls_ui.py",
     "web/base.css",
     "web/capabilities.css",
