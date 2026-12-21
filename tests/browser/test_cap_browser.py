@@ -18,7 +18,14 @@ def link(page, name):
 
 def go(page, fdg_url, route, heading):
     page.goto(fdg_url + "/#" + route)
-    expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    # The heading must still appear; only the budget widens. On the 2-core
+    # free runner under xdist with ~935 cases, Next hydration + the view's
+    # data fetch can exceed the 5s default (run 50813849671 timed out on
+    # connections/tools while the same test passes serially and on -n 4
+    # locally). 15s absorbs that render latency without weakening the assert.
+    expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(
+        timeout=15000
+    )
 
 
 def fits(page):
