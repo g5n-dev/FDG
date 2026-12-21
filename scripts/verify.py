@@ -278,6 +278,19 @@ def check_planning_rules(path):
 
 
 def commands():
+    # The probe uses the production replay call path, so a green verdict means
+    # the isolated worker really started and returned a well-formed index. When
+    # the host forbids the nested OS policy, verification fails here with a
+    # single rebuild-free reason instead of 40+ untouched replay cases.
+    yield (
+        "replay-sandbox",
+        [
+            PY,
+            "scripts/check_replay_sandbox.py",
+            "--out",
+            str(OUT / "replay-sandbox.json"),
+        ],
+    )
     yield (
         "python-lint",
         [
@@ -498,6 +511,7 @@ def _run_checks(temporary, prepare):
         for file in (
             *(f"{suite}.xml" for suite in SUITES),
             "coverage.xml",
+            "replay-sandbox.json",
             "mixed-http.log",
             "voice-http.json",
             "dashboard.log",
@@ -578,6 +592,17 @@ def _run_checks(temporary, prepare):
             )
         )
         if code:
+            if name == "replay-sandbox":
+                try:
+                    verdict = json.loads((OUT / "replay-sandbox.json").read_text("utf8"))
+                    report["replay_sandbox"] = verdict
+                    explain = verdict.get(
+                        "hint"
+                    ) or "受限回放环境不可用，请在本机裸终端运行完整验收。"
+                except (OSError, ValueError):
+                    explain = "受限回放环境不可用，请在本机裸终端运行完整验收。"
+                finish("failed", f"replay-sandbox 探测未通过：{explain}")
+                return 1
             finish("failed")
             print(f"检查未通过，详情见 {log_path}", flush=True)
             if interrupted:

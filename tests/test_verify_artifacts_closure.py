@@ -63,6 +63,7 @@ def selected(workflow, folder):
     patterns = {entry.removeprefix(prefix) for entry in entries}
     assert patterns == {
         "summary.json",
+        "replay-sandbox.json",
         "coverage.xml",
         "backend.log",
         "dashboard.log",

@@ -24,6 +24,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # verify.py runs scripts/check_replay_sandbox.py as its first gate. A
+      # nested sandbox cannot install the replay worker's OS policy, so the run
+      # must fail at that single point instead of trusting invalid replay runs.
       - id: verify
         run: make verify VERIFY_SETUP=ci
         env:
@@ -34,6 +37,7 @@ jobs:
           name: fdg-verification
           path: |
             ${{ steps.verify.outputs.evidence }}/summary.json
+            ${{ steps.verify.outputs.evidence }}/replay-sandbox.json
             ${{ steps.verify.outputs.evidence }}/coverage.xml
             ${{ steps.verify.outputs.evidence }}/backend.xml
             ${{ steps.verify.outputs.evidence }}/compatibility.xml
