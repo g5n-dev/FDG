@@ -298,10 +298,11 @@ def commands():
     yield "next-build", ["npm", "--prefix", "frontend", "run", "build"]
     yield "frontend-types", ["npm", "--prefix", "frontend", "run", "typecheck"]
     test = [PY, "-m", "pytest", "-q", "--tb=short"]
-    # Free-runner hosts expose two cores. The backend suite is the only stage
-    # whose wall time amplifies super-linearly when serialized there, so inject
-    # workers when the interpreter that actually runs the tests can import
-    # xdist. Launcher environments and legacy venvs keep the serial path.
+    # Free-runner hosts expose exactly two cores, so any suite whose wall time
+    # amplifies super-linearly when serialized there (backend, compatibility
+    # and next-browser) picks up workers whenever the interpreter that actually
+    # runs the tests can import xdist. Launchers, legacy venvs and benchmark
+    # stages keep the serial path, and the probe never fails a stage.
     _probe = subprocess.run(
         [
             PY,
@@ -341,6 +342,7 @@ def commands():
         "compatibility",
         [
             *test,
+            *_parallel,
             previous,
             "tests/browser/test_debug_workspace.py",
             "tests/browser/test_modeling_layout.py",
@@ -358,6 +360,7 @@ def commands():
         "next-browser",
         [
             *test,
+            *_parallel,
             "tests/next",
             *shared,
             previous + "::test_admin_new_workspace_roles_and_revocation",
