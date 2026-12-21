@@ -7,7 +7,10 @@ def fresh_app():
     from fdg.main import create_app
 
     td = TemporaryDirectory(prefix="fdg-tests-")
-    app = create_app(Path(td.name) / "test.sqlite3", testing=True)
+    # No lifespan workers under TestClient: they race the scripted drains that
+    # drive the automation queue deterministically (core-layer tests only; the
+    # browser suites keep workers=True and run under real uvicorn).
+    app = create_app(Path(td.name) / "test.sqlite3", testing=True, workers=False)
     app.state.tmpdir = td
     return app
 

@@ -115,7 +115,7 @@ def session(db, resp, u, request):
     return snapshot(db, u, csrf)
 
 
-def create_app(path=None, testing=False):
+def create_app(path=None, testing=False, workers=True):
     folder = (
         Path(path).parent
         if path
@@ -191,7 +191,7 @@ def create_app(path=None, testing=False):
         prepare()
         sweep()
         jobs = [asyncio.create_task(maintain())]
-        if optimizer := app.state.modules.get("optimization"):
+        if workers and (optimizer := app.state.modules.get("optimization")):
             jobs.append(
                 asyncio.create_task(optimizer.automation_worker(app.state.connect))
             )
