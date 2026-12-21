@@ -195,7 +195,11 @@ def create_app(path=None, testing=False, workers=True):
             jobs.append(
                 asyncio.create_task(optimizer.automation_worker(app.state.connect))
             )
-        if "voice_replay" in app.state.modules:
+        # The replay queue consumers compete with the scripted run_once and
+        # schedule_once drives in core-layer tests the same way the automation
+        # worker does: a stolen lease makes drain() return early while the task
+        # is still running. Gate them behind the same flag.
+        if workers and "voice_replay" in app.state.modules:
             from . import replay_engine
 
             for step in (
