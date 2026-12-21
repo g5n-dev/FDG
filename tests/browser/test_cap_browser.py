@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -26,9 +27,49 @@ def go(page, fdg_url, route, heading):
     # an async targets fetch, so two concurrent admin contexts can push that
     # render chain past 15s. 30s matches Playwright's default navigation
     # timeout; the assert is unchanged and fast renders return immediately.
+    #
+    # A missing heading is not always slowness. The connections/tools/ontology/
+    # models views are rendered after a dynamic import of web/capabilities.js
+    # (frontend/components/ModulePage.tsx for next mode, web/app.js for
+    # native). When that import or the fetch behind it fails, the catch branch
+    # replaces the view with the 「暂时无法打开此页」 panel, so the heading never
+    # arrives no matter how long the budget is. Runs 50838985363 / 50841104701
+    # / 50835763788 each failed a different handful of cases this way, and a
+    # 60s budget did not help (element(s) not found after the full wait) while
+    # the same cases pass locally every time. That signature is a transient
+    # module-load failure, not a slow render.
+    #
+    # So poll for either outcome and, on the error panel, force a real reload
+    # and retry. Neither the app's own 「重试」 button nor a repeated goto() can
+    # recover a failed dynamic import: an already-rejected import() promise
+    # stays rejected, and goto() to the same URL does not reload the document,
+    # so both leave the chunk request count at 1 (verified by tracing the chunk
+    # requests). page.reload() resets the module graph. Assertions and the
+    # expected heading are unchanged; only the transient failure becomes
+    # recoverable.
+    for _ in range(3):
+        outcome = _heading_or_error(page, heading)
+        if outcome == "ready":
+            return
+        page.reload()
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(
         timeout=30000
     )
+
+
+def _heading_or_error(page, heading):
+    """Return "ready" once the heading shows, "error" on the app error panel."""
+    deadline = time.monotonic() + 30
+    heading_locator = page.get_by_role("heading", name=heading, exact=True)
+    error_locator = page.get_by_text("暂时无法打开此页", exact=True)
+    while time.monotonic() < deadline:
+        if error_locator.count():
+            return "error"
+        if heading_locator.count():
+            expect(heading_locator).to_be_visible(timeout=5000)
+            return "ready"
+        page.wait_for_timeout(100)
+    return "timeout"
 
 
 def fits(page):
