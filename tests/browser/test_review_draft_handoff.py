@@ -98,7 +98,11 @@ def test_reload_can_be_cancelled_until_latest_answer_is_saved(
     expect(page.locator(DATE)).to_have_value("周日")
     if in_flight:
         route.fulfill(response=first)
-    expect(page.locator("[data-status]")).to_have_text("草稿已保存")
+    # After reload the page re-saves the dirty answer through a debounce and a
+    # round trip; on the loaded free runner that can exceed the 5s default
+    # (PR run 50833849913, [True-390] stayed at "有未保存的更改"). Widen only
+    # this status assertion; the text and the revision checks are unchanged.
+    expect(page.locator("[data-status]")).to_have_text("草稿已保存", timeout=30000)
     assert [body["revision"] for body in sent] == ([0, 1] if in_flight else [0])
     assert list(sent[-1]["answers"].values())[0]["expected"]["日期"] == "周日"
     page.reload()

@@ -24,10 +24,13 @@ def go(page, fdg_url, route, heading):
     # not enough for connections/tools in run 50820376235: in next mode the
     # heading is rendered by web/capabilities.js after a dynamic import and
     # an async targets fetch, so two concurrent admin contexts can push that
-    # render chain past 15s. 30s matches Playwright's default navigation
-    # timeout; the assert is unchanged and fast renders return immediately.
+    # render chain past 15s. 30s passed main run 50829555668 but still failed
+    # connections/tools[390] in PR run 50833849913: the extra assessments UI
+    # cases raise parallel load enough to push the same render chain past 30s.
+    # 60s keeps real headroom; the assert is unchanged and fast renders return
+    # immediately.
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(
-        timeout=30000
+        timeout=60000
     )
 
 

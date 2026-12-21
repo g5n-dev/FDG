@@ -59,7 +59,10 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
             configurable: true, value: { writeText: async value => window.copied.push(value) }
         });
     }""")
-    page.locator("[data-link]").first.click()
+    # The link list renders after the campaign reread; on the loaded free
+    # runner the first link can stay unclickable past the 5s default (PR run
+    # 50833849913, [390] click timed out). Widen only this click budget.
+    page.locator("[data-link]").first.click(timeout=30000)
     expected = fdg_url + "/#invite/" + campaign["packets"][0]["token"]
     page.wait_for_function(
         "expected => window.copied.length===1 && window.copied[0]===expected",
