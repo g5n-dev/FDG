@@ -25,6 +25,7 @@
 | 找到自动任务为何停止 | [自动迭代与恢复](../manual/04-automation.md) | 从运行记录查到停止原因和未通过条件 |
 | 排查一通电话中的异常 | [智能客服与质检](../manual/08-voice.md) · [语音意图和后续流程](../manual/09-voice-procedures.md) · [标注订阅与沙盒评测](../manual/10-replay.md) | 分清首响、逐轮响应、标注状态与业务回执 |
 | 自己准备音频和转写 | [本机离线 ASR](../manual/voice-asr.md) · [双轮通话样例](../examples/voice-call.json) | 可选模型单独安装，人工核实说话人和文本 |
+| 评测合成语音和行业 Agent | [语音与 Agent 评测](voice-agent-assessments.md) | 听评、证据标注、自动算子与分组统计 |
 | 使用受限外部 AI | [现场操作与代理委托](../manual/07-operation.md) | 只执行明确授权的工具，界面可见范围服从后端权限 |
 | 参与建设 | [贡献指南](../CONTRIBUTING.md) · [实现约定](../DEVELOPMENT.md) · [安全报告](../SECURITY.md) · [发布准备](release-checklist.md) | 准备可复现的合成数据，核对隐私和发布边界 |
 

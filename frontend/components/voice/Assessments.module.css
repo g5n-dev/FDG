@@ -1,0 +1,182 @@
+.scenarios,
+.inline,
+.check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.scenarios button[aria-pressed='true'] {
+  background: #dff2e8;
+  border-color: #a4d0bd;
+  color: #145a46;
+  font-weight: 650;
+}
+.inline {
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 600;
+}
+.form,
+.tag,
+.tagList,
+.field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+}
+.form {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  gap: 16px;
+}
+.fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.field input,
+.field select,
+.field textarea,
+.inline select {
+  width: 100%;
+  font-size: 13px;
+}
+.field strong,
+.check {
+  font-size: 13px;
+}
+.field textarea {
+  resize: vertical;
+}
+.field input[type='file'] {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #dce5e1;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.totals > div {
+  display: grid;
+  gap: 4px;
+  background: #f1f8f4;
+  border: 1px solid #dcebe2;
+  border-radius: 8px;
+  padding: 12px;
+}
+.totals strong {
+  font-size: 20px;
+}
+.notice {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #e9f7ef;
+}
+.player {
+  width: min(100%, 580px);
+}
+.samples,
+.conversation,
+.tags ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 8px;
+}
+.samples li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 1px solid #dce5e1;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.samples li[data-selected='true'] {
+  border-color: #a4d0bd;
+  background: #f1f8f4;
+}
+.samples li > div {
+  flex: 1;
+  min-width: 140px;
+}
+.samples li > div small {
+  display: block;
+}
+.tag,
+.conversation li,
+.sampleMetrics > div,
+.evidence > div {
+  border: 1px solid #dce5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.tag legend,
+.tagList h3,
+.tags h3,
+.details summary {
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+}
+.conversation li {
+  background: #f7faf8;
+}
+.conversation p,
+.evidence pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.evidence,
+.sampleMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.evidence dt,
+.sampleMetrics dt {
+  font-size: 13px;
+  font-weight: 650;
+}
+.evidence dd,
+.sampleMetrics dd {
+  margin: 4px 0 0;
+}
+.evidence pre {
+  font-family: inherit;
+  margin: 0;
+  font-size: 13px;
+  max-height: 16rem;
+  overflow: auto;
+}
+.sampleMetrics small {
+  display: block;
+}
+.details summary {
+  cursor: pointer;
+}
+.details[open] summary {
+  margin-bottom: 8px;
+}
+.tags ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  margin-top: 6px;
+  font-size: 13px;
+}
+@container voice (max-width: 540px) {
+  .totals > div {
+    padding: 6px;
+  }
+  .samples li > div {
+    flex-basis: 100%;
+  }
+}

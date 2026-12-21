@@ -96,11 +96,11 @@ def _require_fde(u):
         raise HTTPException(403, "仅可由本人在授权工作区操作通话。")
 
 
-def validated_audio(audio_wav: str, authorized: bool, duration_ms: int) -> bytes:
+def validated_audio(audio_wav: str, authorized: bool, duration_ms: int | None) -> bytes:
     """Validate RIFF sizes and PCM alignment, and retain only canonical PCM, never metadata."""
     if not authorized:
         raise HTTPException(403, "上传录音前请确认已获得授权。")
-    if duration_ms > 300_000:
+    if duration_ms is not None and duration_ms > 300_000:
         raise HTTPException(422, "录音时长不能超过 5 分钟。")
     try:
         raw = b64decode(audio_wav, validate=True)
@@ -160,7 +160,10 @@ def validated_audio(audio_wav: str, authorized: bool, duration_ms: int) -> bytes
     _, channels, hz, byte_rate, frame_size, bits = fmt
     if len(data) % frame_size or len(data) > 300 * byte_rate:
         raise HTTPException(422, BAD_WAV)
-    if abs(len(data) * 1000 - byte_rate * duration_ms) > 50 * byte_rate:
+    if (
+        duration_ms is not None
+        and abs(len(data) * 1000 - byte_rate * duration_ms) > 50 * byte_rate
+    ):
         raise HTTPException(422, "录音与通话时长不符，允许的时差为 50 毫秒。")
     header = struct.pack(
         "<4sI4s4sIHHIIHH4sI",
