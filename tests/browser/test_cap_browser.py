@@ -69,6 +69,15 @@ def _heading_or_error(page, heading):
             expect(heading_locator).to_be_visible(timeout=5000)
             return "ready"
         page.wait_for_timeout(100)
+    # Report what the page actually holds, so a CI failure names its own cause
+    # instead of a bare element(s) not found. The states seen so far are the
+    # error panel (recoverable by reload) and a view that never rendered at
+    # all (reload cannot help) -- the dump tells them apart.
+    try:
+        body = page.locator("body").inner_text(timeout=2000)[:300]
+    except Exception as exc:  # pragma: no cover - diagnostic only
+        body = f"<unreadable: {exc}>"
+    print(f"\n[go] no heading and no error panel for {heading!r}; body={body!r}")
     return "timeout"
 
 
