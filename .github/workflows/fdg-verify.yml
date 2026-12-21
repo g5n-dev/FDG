@@ -11,12 +11,14 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    # Measured on the 2-core free runner: the stages through compatibility
-    # take ~14 min (backend alone ~11 min under xdist). next-browser (~530
-    # Playwright cases) and the three HTTP benchmarks have never finished
-    # inside the old 30-min cap; run 50793620524 was cancelled at the cap
-    # with backend fully green. 45 min covers the full chain with headroom.
-    timeout-minutes: 45
+    # Measured on the 2-core free runner (run 50829555668, fully green):
+    # backend ~15 min under xdist, stages through compatibility ~17 min,
+    # next-browser ~25 min (~530 Playwright cases), full chain ~44.5 min.
+    # The old 30-min cap cancelled run 50793620524 with backend green; 45
+    # min then passed with only ~30 s of headroom, so a slightly heavier
+    # runner would still hit the cap. 60 min keeps real headroom without
+    # splitting next-browser, which finishes inside its own budget.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
