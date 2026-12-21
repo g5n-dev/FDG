@@ -11,7 +11,12 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Measured on the 2-core free runner: the stages through compatibility
+    # take ~14 min (backend alone ~11 min under xdist). next-browser (~530
+    # Playwright cases) and the three HTTP benchmarks have never finished
+    # inside the old 30-min cap; run 50793620524 was cancelled at the cap
+    # with backend fully green. 45 min covers the full chain with headroom.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
