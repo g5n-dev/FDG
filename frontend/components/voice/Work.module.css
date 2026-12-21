@@ -1,0 +1,230 @@
+.list,
+.card,
+.next,
+.next form {
+  display: grid;
+  min-width: 0;
+  gap: 15px;
+  align-content: start;
+}
+.head,
+.links {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.head {
+  justify-content: space-between;
+}
+.orders {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-block: 1px solid #dce8e2;
+  font-size: 14px;
+}
+.orders small {
+  display: block;
+  margin-top: 4px;
+}
+.orders select {
+  min-width: 0;
+  max-width: 100%;
+}
+.head > div {
+  min-width: 0;
+}
+.links {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cases {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cases input[type='search'] {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: min(22rem, 100%);
+}
+.caseList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 4px 12px;
+  max-height: min(10rem, 23vh);
+  overflow-y: auto;
+  padding: 6px 10px;
+  border: 1px solid #dce8e2;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.caseList a {
+  padding-block: 6px;
+}
+.head h2 {
+  margin-bottom: 8px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 18px;
+  align-items: start;
+}
+.trace {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+}
+.trace li {
+  display: flex;
+  gap: 12px;
+  position: relative;
+  align-items: flex-start;
+}
+.trace li:not(:last-child)::after {
+  position: absolute;
+  content: '';
+  width: 1px;
+  left: 13px;
+  top: 29px;
+  bottom: -14px;
+  background: #d1e4da;
+}
+.marker {
+  display: inline-flex;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: #e0f4ea;
+  color: #006951;
+  min-width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.trace small {
+  display: block;
+  margin-top: 3px;
+}
+.next {
+  padding: 17px;
+  gap: 8px;
+  background: #f3f8f6;
+  border: 1px solid #dce8e2;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.next label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.next form {
+  gap: 9px;
+}
+.next input {
+  width: 100%;
+  min-width: 0;
+}
+.next button {
+  justify-self: start;
+}
+@container voice (max-width:680px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .links {
+    gap: 9px;
+  }
+  .next {
+    padding: 12px;
+  }
+}
+
+.overview {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: clamp(16px, 2.4cqw, 24px);
+  border-radius: 16px;
+  background: linear-gradient(115deg, #102c29, #16493d);
+  color: #f4fcf8;
+}
+.overview h2 {
+  color: inherit;
+  margin: 0 0 5px;
+  font-size: clamp(17px, 2cqw, 21px);
+}
+.overview h2 > svg,
+.overview .links > a:not(:global(.btn)) {
+  color: #a3f0cd;
+}
+.overview small,
+.overview p {
+  color: #cce4da;
+}
+.overview .links > a:global(.btn) {
+  background: #ffffff12;
+  border-color: #ffffff40;
+  color: #effff9;
+}
+.overview .refresh {
+  background: #a3f0cd;
+  color: #103b31;
+  border-color: transparent;
+}
+.overview .refresh:hover {
+  background: #c8f9e4;
+}
+.counts {
+  display: flex;
+  align-items: center;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  border-block: 1px solid #ffffff29;
+  padding-block: 11px;
+  font-size: 14px;
+  color: #e1f4ec;
+}
+.counts strong {
+  color: #ffdda1;
+}
+.list :is(button, .links a, .caseList a, select, input) {
+  min-height: 44px;
+}
+.list :is(button, a, select, input):focus-visible {
+  outline: 3px solid #088569;
+  outline-offset: 3px;
+}
+.overview :is(button, a):focus-visible {
+  outline-color: #a3f0cd;
+}
+@container voice (max-width: 560px) {
+  .overview .links {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .overview .links > :is(a, button) {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+}
+@container voice (max-width: 348px) {
+  .overview .links svg {
+    display: none;
+  }
+  .counts {
+    font-size: 13px;
+    gap: 6px 10px;
+  }
+}

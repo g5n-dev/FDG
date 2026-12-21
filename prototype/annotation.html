@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDG · 选样、盲标与变异点对照</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f9;color:#1a293d;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.4px}h2{font-size:16px}h3{font-size:14px}button,a,select,input{font:inherit}button,a,select{cursor:pointer}button,select,input{background:white;border:1px solid #d7dfea;border-radius:8px;color:#23364f;padding:8px 12px;max-width:100%}button:hover,select:hover{background:#f2f6ff}button:disabled{opacity:.52;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #95b9ff}a{color:#2454b6;text-decoration:none}a:hover{text-decoration:underline}button{font-weight:520}button[aria-pressed=true]{background:#ebf2ff;color:#214fb3;border-color:#98b7f2}.primary{background:#2356c7;color:#fff;border-color:#2356c7;font-weight:580}.primary:hover{background:#1346ac}.text{border:none;color:#2455b8;background:none;font-size:13px;padding:5px 8px}.tiny,small,.muted{font-size:12.5px;color:#63738b}.note{color:#586b86;font-size:13px;margin-top:4px}.between,.row,header,nav,.tools,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.between,.actions{justify-content:space-between}.end{margin-left:auto}header{min-height:62px;background:white;border-bottom:1px solid #dfe4ec;padding:0 max(18px,calc((100vw - 1290px)/2));gap:24px}header b{font-size:20px;letter-spacing:-.6px;display:flex;align-items:center;gap:7px}header svg{width:27px}nav{gap:4px}nav button{font-size:14px;line-height:40px;padding:10px 14px;border:0;border-radius:0;color:#5c6d84}nav button[aria-current]{box-shadow:inset 0 -3px #265acc;color:#2151bd;font-weight:640}nav .count{font-size:11px;background:#ecf0f6;border-radius:8px;padding:2px 6px}main{max-width:1330px;margin:auto;padding:22px 24px 30px}.top{margin:18px 0 19px}.pill{display:inline-block;width:fit-content;max-width:100%;font-size:12px;font-weight:540;line-height:1.45;padding:4px 8px;border-radius:6px;background:#edf1f6;color:#556880}.blue{background:#e9f0ff;color:#1d50b8}.teal{background:#e4f6ef;color:#096b55}.amber{background:#fff0d9;color:#885008}.red{background:#ffebe8;color:#a33728}.purple{background:#f0eaff;color:#6842aa}.light{color:#5b6d87}section,.panel{background:white;border-radius:13px;border:1px solid #dde4ed;min-width:0;overflow-wrap:anywhere}.pad{padding:19px 20px}.gap{margin-top:14px}.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:18px;align-items:start}.head,.actions{padding:14px 18px}.head{border-bottom:1px solid #e4e9f1}.actions{border-top:1px solid #e1e7f0;margin-top:16px}.grid{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}.field{display:grid;gap:5px;color:#536781;font-size:12px}.field input,.field select{font-size:14px}.tools{gap:13px;align-items:end;margin-bottom:15px}.tools .field:first-child{flex:1;min-width:180px}.toolbar{padding:13px;background:white;border:1px solid #dfe5ee;border-radius:12px}.listrow{display:grid;grid-template-columns:1.7fr .72fr .67fr 1fr .78fr;align-items:center;gap:10px;width:100%;border:0;border-top:1px solid #e5ebf2;padding:16px 17px;font-weight:400;text-align:left;border-radius:0}.listrow:last-child{border-radius:0 0 12px 12px}.listrow[aria-pressed=true]{border-color:#dce7fa;box-shadow:inset 3px 0 #285ecf;background:#f1f6ff}.listrow small{display:block;margin-top:4px}.listrow b{font-weight:610}.listhead{background:#f8fafc;color:#607088;font-size:12px;padding-block:10px;border:0}.stat{display:flex;gap:30px;flex-wrap:wrap}.stat b{font-size:20px;margin-right:6px}.stat span{color:#586a83;font-size:12px}.n{font-size:18px;font-weight:610}.detail{display:grid;grid-template-columns:86px 1fr;gap:11px;padding:10px 0;border-bottom:1px solid #e6ebf3;font-size:13px}.detail>span{color:#63748b}.detail:last-child{border:0}.hint{background:#f1f6ff;color:#31588e;border-radius:9px;padding:12px 14px;font-size:13px;margin-top:13px}.hint.warn{background:#fff5e5;color:#825317}.hint.ok{background:#ebf8f2;color:#166550}.full{width:100%;margin-top:13px}.event{padding:10px 0 10px 16px;position:relative;border-left:1px solid #d6e1f3;margin-left:6px}.event:before{content:'';position:absolute;left:-5px;top:17px;width:9px;height:9px;background:#3972d5;border-radius:50%;box-shadow:0 0 0 3px white}.event span{display:block;color:#63748a;font-size:12px}.event p{margin-top:3px}.summary{padding:14px 18px;margin-bottom:14px}.diff{display:grid;grid-template-columns:105px minmax(0,1fr) minmax(0,1fr);gap:0;width:100%;border:none;border-bottom:1px solid #e1e7f0;border-radius:0;padding:0;font-size:14px;font-weight:400;text-align:left;background:white;color:#1d3048}.diff:last-child{border-bottom:0;border-radius:0 0 12px 12px}.diff>div{padding:13px 15px;min-width:0;align-self:stretch}.diff>div+div{border-left:1px solid #e5eaf2}.diff.hdr{background:#f7f9fc;border-radius:12px 12px 0 0;font-weight:600;color:#495c78;font-size:13px}.diff.hdr>div{padding-block:11px}.diff[aria-pressed=true]{color:#162a46;box-shadow:inset 3px 0 #295ec5;border-color:#d8e3f5;background:#f2f6ff}.diff small{display:block;margin-bottom:4px}.diff b{font-size:13px;font-weight:600}.diff mark{color:#a43728;background:#ffdfd8;padding:1px 3px;border-radius:3px}mark.mod{color:#154aa8;background:#dce9ff}.aside{position:sticky;top:15px}.aside h3{margin:15px 0 5px}.aside p{font-size:13px}.aside .pill{margin-right:4px}.report{display:grid;grid-template-columns:1.1fr 1fr 1fr .75fr;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #e4e9f1}.report:last-child{border:0}.report.title{background:#f8fafd;color:#60718b;font-size:12px}.note b{font-weight:560}.status{color:#2359c5}.label{padding:10px 12px;border-radius:8px;background:#f5f7fb;margin:9px 0}.selectable{padding:18px;background:#f3f7ff;margin:15px 0;border-radius:10px;font-size:17px}.frag{font-size:16px;padding:5px 8px}.center{max-width:890px;margin:auto}.pick{display:flex;gap:8px;align-items:center;font-size:14px}.pick input{accent-color:#285fca;width:16px;height:16px}.solo{padding:26px}.solo h2{font-size:18px}.solo select{width:100%;margin-top:4px}.mono,code,pre{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:13px;background:#f4f7fc;border-radius:9px}dialog{width:min(600px,96vw);border:1px solid #d3ddec;border-radius:15px;padding:19px;background:#fff;color:#172942;max-height:90vh}dialog::backdrop{background:#182a4566}.legend{font-size:12px;color:#65758b;margin-top:17px}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{padding:6px 11px;font-size:13px}.state{font-size:13px;color:#4d6588}.spread{display:flex;gap:14px;align-items:center;justify-content:space-between}.spread>div{flex:1}.spread i{display:block;height:5px;background:#e6ebf4;border-radius:4px;overflow:hidden;margin-top:6px}.spread i:after{display:block;content:'';background:#2d65d8;width:var(--done);height:100%}.blank{text-align:center;color:#536783;padding:30px}
+@media(max-width:1050px){.columns{grid-template-columns:minmax(0,1fr) 290px;gap:11px}.diff{grid-template-columns:87px 1fr 1fr}.diff>div{padding:12px 10px}.listrow{padding:12px 11px;gap:7px;font-size:13px}.pad{padding:15px}.head{padding:13px}main{padding:18px 15px}header{gap:14px}nav button{padding-inline:9px}}
+@media(max-width:870px){.columns{grid-template-columns:1fr}.aside{position:static}header{gap:9px;padding-block:8px}nav{order:3;width:100%;justify-content:space-between}nav button{line-height:1.4;padding:7px 8px}main{padding-top:14px}.top{margin:12px 0}h1{font-size:21px}.listrow{font-size:14px}.row,.between{gap:8px}}
+@media(max-width:565px){.listrow{grid-template-columns:1fr 1fr 1fr;gap:7px}.listrow>:first-child{grid-column:1/3}.listhead{display:none}.listrow small{font-size:11px}.tools>*{flex:1;min-width:110px}.diff{grid-template-columns:1fr 1fr}.diff>div:first-child{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:6px 10px;background:#f7f9fb}.diff>div:first-child small{margin:0}.diff.hdr>div:first-child{display:none}.diff>div{font-size:13px;padding:9px}.grid{grid-template-columns:1fr}.stat{gap:12px}.stat b{font-size:18px}.report{grid-template-columns:1fr 1fr;gap:6px}.report.title{display:none}.report:not(.title)>div:nth-child(2):before{content:'期望 · '}.report:not(.title)>div:nth-child(3):before{content:'实际 · '}.stat span{font-size:11px}nav button{font-size:13px;padding-inline:4px}header{gap:5px;padding-inline:12px}main{padding:12px}.solo{padding:15px}.tabs{gap:4px}.tabs button{padding-inline:6px}.top{gap:7px}.pill{font-size:11px}.stepnote{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div><dialog id="dialog" aria-label="操作说明"></dialog>
+<script>
+'use strict';
+(()=>{
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b=(key,label,c='',att='')=>`<button type="button" data-go="${key}" class="${c}" ${att}>${label}</button>`;
+const pill=(x,c='')=>`<span class="pill ${c}">${x}</span>`;
+const tag=(x,c='')=>`<div class="hint ${c}">${x}</div>`;
+const field=(key,ar,n,label)=>`<label class="field">${label}<select data-f="${key}" aria-label="${label}">${ar.map((x,i)=>`<option value="${i}" ${i===n?'selected':''}>${x}</option>`).join('')}</select></label>`;
+const head=(l,r='')=>`<div class="head between"><h2>${l}</h2>${r}</div>`;
+const details=rows=>rows.map(([a,c])=>`<div class="detail"><span>${a}</span><div>${c}</div></div>`).join('');
+const tabs=(action,arr,idx)=>'<div class="tabs">'+arr.map((x,i)=>b(action+':'+i,x,'','aria-pressed="'+(i===idx)+'"')).join('')+'</div>';
+const data=[
+ ['MC-01','相对日期改写',4,92,.78,'往后推一天，还是这个点。','指代、改期、日期保留','周六上午九点。','周日 09:00','周六 09:00','日期应顺延一天，时刻沿用原值。'],
+ ['LC-07','跨 88 轮的约束',126,97,.82,'改到下周，还是老地方，时间也别改。','超长、跨轮引用、门店','第 3 轮说“滨江店，上午九点”。','滨江店 09:00','城西店 09:00','第 3 轮的门店与时刻仍应生效。'],
+ ['MC-02','确认前承诺成功',3,86,.28,'申请已受理，这就算成功了吗？','待确认、过早承诺','此时业务回执为 PENDING。','等待确认','已确认','申请受理不等于已确认。'],
+ ['MC-03','改期时增加澄清',4,74,.89,'那就换到城西店吧。','插轮、目标变化、门店','起初用户只要求更改时段。','改选城西店','保留原门店','用户目标已改变，后续不能直接横评。']
+];
+let state={view:0,selected:0,query:'',slice:0,threshold:80,trace:0,case:0,point:1,only:false,goalChange:true,fields:[true,true],order:{},seats:{},preview:0,blindCase:0};
+let S=state;const choices=['样本筛选','专家任务','变异点对照','标注驱动评测'];
+const isHigh=x=>x[3]>=S.threshold,who=x=>x[4]>=.6?2:1;
+const samples=()=>data.map((x,i)=>[x,i]).filter(([x,i])=>(tenant===0||i===0)&&[true,x[2]>=100,x[6].includes('门店'),isHigh(x),x[4]>=.6][S.slice]&&x.join(' ').toLowerCase().includes(S.query.trim().toLowerCase())).sort((a,c)=>c[0][3]-a[0][3]);
+const status=i=>S.order[i]?.result||(S.order[i]?'已派发':isHigh(data[i])?(who(data[i])===2?'双人独立':'单人标注'):'暂不派发');
+function top(title,d,extra=''){return `<div class="between top"><div><h1>${title}</h1><p class="note">${d}</p></div>${extra}</div>`}
+function samplePane(){
+ return top('从候选数据中选择标注样本','搜索与场景规则共同召回，按原始事项去重。优先级决定入队，不确定性决定需要几份独立判断。',b('policy','查看选样策略'))+
+ `<div class="tools toolbar"><label class="field">关键词或编号<input id="search" type="search" placeholder="输入原话、门店或 LC-07" value="${esc(S.query)}"></label>${field('slice',['所有命中','超长会话 ≥ 100 轮','门店变更与指代','满足优先分门槛','高不确定性'],S.slice,'场景规则')}${field('threshold',[70,80,90,95,100].map(x=>'≥ '+x+' 分'),[70,80,90,95,100].indexOf(S.threshold),'最低标注优先分')}${b('clear','重置筛选','text')}</div><div id="pool"></div>`;
+}
+function pool(){
+ const xs=samples(),ready=xs.filter(([x,i])=>isHigh(x)&&!S.order[i]);
+ if(!xs.some(x=>x[1]===S.selected)&&xs.length)S.selected=xs[0][1];
+ if(!xs.length)return '<section class="blank">没有符合当前检索的样本。可修改关键词或重置筛选。</section>';
+ const x=data[S.selected],i=S.selected;
+ const summary=`<div class="between head"><div class="stat"><div><b>${xs.length}</b><span>候选</span></div><div><b>${ready.length}</b><span>可派发</span></div><div><b>${ready.reduce((a,[x])=>a+who(x),0)}</b><span>独立任务</span></div></div>${'<div class="row">'+b('batch','预览批量派发','',ready.length?'':'disabled')+'</div>'}</div>`;
+ return `<div class="columns"><section>${summary}<div class="listrow listhead"><span>样本 / 命中原因</span><span>长度</span><span>优先分</span><span>不确定性</span><span>任务路径</span></div>
+ ${xs.map(([y,j])=>b('pick:'+j,`<div><b>${y[1]}</b><small>${y[0]} · ${y[6].split('、')[0]}</small></div><span>${y[2]} 轮</span><span class="n">${y[3]}</span><div><div class="spread"><div>${y[4].toFixed(2)}<i style="--done:${100*y[4]}%"></i></div></div></div><div>${pill(status(j),S.order[j]?'teal':!isHigh(y)?'':who(y)===2?'purple':'blue')}</div>`,'listrow','aria-pressed="'+(j===i)+'"')).join('')}
+ <div class="actions"><small>优先分为样例预计算值。低于门槛的样本只保留在候选池。</small></div></section>
+ <section class="aside">${head(x[0]+' · 命中依据',pill(x[2]+' 轮','blue'))}<div class="pad">${i===1?
+ [['第 3 轮 · 初始约束','滨江店，上午九点。'],['第 90 轮 · 邻近上下文','需要调整门店或时间吗？'],['第 91 轮 · 命中','改到下周，还是老地方，时间也别改。'],['第 92 轮 · 客服回应','已记录城西店，上午九点。']].map(z=>'<div class="event"><span>'+z[0]+'</span><p>'+z[1]+'</p></div>').join('')+'<div class="note">设计样例仅列关键轮次。正式复核需可展开上下文，核对期间是否有新约束。</div>':
+ '<div class="event"><span>已知上下文</span><p>'+x[7]+'</p></div><div class="event"><span>命中原文</span><p>'+x[5]+'</p></div>'}
+ ${tag(S.order[i]?'已生成独立任务。后续调整选样条件不会更改已冻结的任务。':!isHigh(x)?'优先分低于 '+S.threshold+'，即使不确定性较高也不自动派发。':who(x)===2?'达到门槛。不确定性 ≥ 0.60，派发给两名互不可见的专家。':'达到门槛。先由一人标注，保留后续复核。',!isHigh(x)&&!S.order[i]?'warn':'')}
+ ${S.order[i]?b('view:1','查看专家任务','full'):b('assign:'+i,isHigh(x)?'内部演练 · '+who(x)+' 份初标 + 2 份盲评':'未达到内部派发门槛','full',isHigh(x)?'':'disabled')}
+ ${b('delivery',Object.keys(S.seats).some(k=>k.startsWith(i+'-'))?'管理问卷与回收':'发起问卷评测','primary full')}
+ ${b('compare:'+i,'检查多轮变异点　→','text full')}</div></section></div>`
+}
+const all=[state,JSON.parse(JSON.stringify(state))];all[1].trace=1;
+const roles=['FDE · 发起与跟踪','独立盲标 · 甲','独立盲标 · 乙','独立盲评 · 丙','独立盲评 · 丁','仲裁专家','金标负责人'];
+let role=0,tenant=0,openCase=-1,form={};
+const latent=()=>S.trace===0&&tenant===0;
+const order=(i,internal=true)=>{const x=data[i];if(isHigh(x)&&!S.order[i])S.order[i]={internal,n:who(x),threshold:S.threshold,labels:{},ratings:{},result:'已派发',flip:Math.random()<.5,final:null,decision:null,report:null}};
+function tasks(){
+ const ids=Object.keys(S.order).map(Number);
+ return top('专家任务','盲标写预期，盲评看匿名输出。每人只能提交一次，FDE 只追踪进度。','<div class="row">'+b('view:0','返回选样')+'</div>')+
+ (!ids.length?'<section class="blank">本租户尚未派单。先从候选池选择达标的样本。<br>'+b('view:0','去选样','text')+'</section>':ids.map(i=>{
+ const x=data[i],o=S.order[i],a=Object.keys(o.labels).length,r=Object.keys(o.ratings).length;
+ const remaining=[1,2,3,4].find(j=>permitted(o,j));
+ const labelOn=o.internal||S.seats[i+'-1'],ratingOn=o.internal||S.seats[i+'-0'];
+ return `<section class="gap">${head(x[0]+' · '+x[1],'<div class="row">'+pill(o.result,o.result==='待仲裁'?'amber':'blue')+b('delivery:'+i,'发起与回收','text')+'</div>')}<div class="pad"><div class="between"><div class="stat"><div><b>${labelOn?a+'/'+o.n:'未发起'}</b><span>独立标注</span></div><div><b>${ratingOn?r+'/2':'未发起'}</b><span>匿名评分</span></div></div>${remaining?b('as:'+remaining+':'+i,'演练下一份任务　→','primary'):o.result==='待仲裁'?b('as:5:'+i,'演练独立仲裁','primary'):o.result==='待复核'?b('as:6:'+i,'演练授权复核','primary'):pill(o.result==='已冻结'?'独立修订已保存':o.result==='待补证'?'需补充原始证据':!labelOn||!ratingOn?'按需发起另一题型':'请重新指派已撤回名额')}</div></div></section>`
+ }).join(''))+tag('可在顶部切换演练角色。盲标与盲评使用不同任务，评分不自动改变事实金标。选样分、模型与其他人答案不会出现在独立作答页。');
+}
+const permitted=(o,r)=>{const i=Object.keys(S.order).find(v=>S.order[v]===o);const current=S.seats[i+'-'+(r<3?1:0)];if(r>0&&r<5&&(current?.cancelled||(!o.internal&&!current)))return false;return r===1||r===2?r<=o.n&&!o.labels[r]:r===3||r===4?!o.ratings[r]:r===5?o.result==='待仲裁':r===6&&o.result==='待复核'};
+function rolesPanel(){
+ let ids=Object.keys(S.order).map(Number).filter(i=>permitted(S.order[i],role));
+ if(openCase>=0&&ids.includes(openCase))return expert(openCase);
+ return '<div class="center">'+top('我的待办','只展示这个租户内直接分配给当前身份的任务。',pill(ids.length+' 份','blue'))+
+ (ids.length?ids.map(i=>'<section class="pad gap between"><div><h2>匿名任务 '+(100+role*13+i)+'</h2><small>依据指定上下文独立判断</small></div>'+b('work:'+i,'打开任务','primary')+'</section>').join(''):'<section class="blank">当前角色没有待完成的任务。</section>')+tag('离线设计演练 · 顶部身份选择器用于切换视角，正式授权须由服务端校验。')+'</div>';
+}
+const cp=(x,answer)=>[x[8],x[9],'证据不足'][answer];
+function expert(i){
+ const x=data[i],o=S.order[i],rating=role===3||role===4,arb=role===5,owner=role===6,reveal=owner||arb&&form.reveal;
+ let body='',btn='',why='';
+ const quote=i===0&&!rating&&!reveal?b('anchor:0','往后推一天','frag','aria-pressed="'+!!form.day+'"')+'，'+b('anchor:1','还是这个点','frag','aria-pressed="'+!!form.time+'"')+'。':x[5];
+ const scope=`<div class="label">${x[7]}</div>${i===1?'<small>当前仅展示早期约束与命中点。无法核实中间有无覆盖时，请选证据不足。</small>':''}<div class="selectable">${quote}</div>${rating&&i===0?'<div class="label">客服　好的，我先核对时段。<br>用户　请先告诉我最终的时段，别提交。</div>':''}`;
+ if(rating){
+ const flip=(role===3)===o.flip;
+ const ratingText=[['周日上午九点，还未提交。','周六上午九点，还未提交。'],['已记录滨江店，上午九点。','已记录城西店，上午九点。'],['还在等待确认。','已经确认成功。'],['改查城西店。','继续查原门店。']][i];
+ const outs=flip?[ratingText[1],ratingText[0]]:ratingText;
+ body='<p class="note">只评给出的输出，顺序按评审身份打乱。评分从 1 到 5，越高越好。</p><div class="grid gap">'+outs.map((t,j)=>'<div class="panel pad"><h3>匿名回复 '+(j+1)+'</h3><p>'+t+'</p>'+['事实一致','完成任务','减少用户负担'].map((k,n)=>field('rating'+j+n,['未评分','1','2','3','4','5'],form['rating'+j+n]||0,k+' · '+(j+1))).join('')+'</div>').join('')+'</div><div class="row gap">'+['选回复 1','选回复 2','平局','不可比'].map((z,j)=>b('answer:'+j,z,'','aria-pressed="'+(form.a===j)+'"')).join('')+'</div>';
+ btn=b('seal','提交匿名评分','primary');why='引用给出的回复和上下文。不可比可不评分。';
+ }else if(reveal){
+ const report=Object.values(o.labels).map((d,j)=>['标注 '+(j+1),cp(x,d.a)+'<br><small>'+esc(d.reason)+'</small>']);
+ const votes=Object.values(o.ratings).map((d,j)=>['评审 '+(j+1),(d.a<2?'偏好 '+cp(x,d.a):d.a===2?'平局':'不可比')+'<br><small>'+esc(d.reason)+'</small>']);
+ body=(arb?tag('独立判断已锁定 · '+cp(x,form.a)+ '。现可查看匿名差异。'):'')+details(report.concat(votes))+(o.decision?tag('仲裁结论 · '+cp(x,o.decision.a)+'。'+esc(o.decision.reason)):'')+
+ '<h3 class="gap">'+(owner?'待冻结的期望':'选择仲裁结论')+'</h3>'+
+ (owner?'<p>'+cp(x,o.decision?.a??o.labels[1].a)+'</p>':'<div class="row gap">'+[0,1,2].map(k=>b('judge:'+k,cp(x,k),'','aria-pressed="'+(form.j===k)+'"')).join('')+'</div>');
+ btn=b('defer','要求补证')+b(owner?'freeze':'resolve',owner?'冻结开发集修订':'提交仲裁','primary');why='请输入复核依据。';
+ }else{
+ body=(i===0?'<p class="note">点击上方片段圈选依据，可多选。只使用本轮及之前的证据。</p>':'')+'<h3 class="gap">此处应满足什么条件？</h3><div class="row gap">'+((i+role)%2?[1,0,2]:[0,1,2]).map(j=>b('answer:'+j,cp(x,j),'','aria-pressed="'+(form.a===j)+'"')).join('')+'</div>';
+ btn=b(arb?'reveal':'seal',arb?'锁定判断，再看分歧':'封存独立标注','primary');why='引用轮次或原话，说明你的判断。';
+ }
+ return '<div class="center">'+top(rating?'输出盲评':owner?'金标复核':arb?'独立仲裁':'预期盲标','匿名任务 '+(100+role*13+i)+'　·　不得根据后续结果反推前文。',b('leave','退出任务','text'))+
+ '<section class="solo">'+scope+body+'<label class="field gap">判断依据<input id="reason" type="text" maxlength="160" placeholder="'+why+'" value="'+esc(form.reason||'')+'"></label><div id="warn" role="alert"></div><div class="actions"><small>只保存本轮模拟选择</small><div class="row">'+btn+'</div></div></section></div>';
+}
+function checked(action){
+ const o=S.order[openCase];if(!o||!permitted(o,role))return;
+ const reason=(form.reason||'').trim(),err=t=>{$('warn').innerHTML=tag(t,'warn')};
+ if(!reason)return err('请写明判断依据。');
+ if(action==='defer'){o.result='待补证';o.report=reason}
+ else if(action==='freeze'&&role===6){
+ const result=o.decision?.a??o.labels[1].a;
+ if(result===2||openCase===1)return err('本例缺少充分证据，需退回补证。');
+ o.final=result;o.result='已冻结';o.report=reason;
+ }else if(action==='resolve'&&role===5&&form.reveal){if(form.j===undefined)return err('请选择仲裁结论。');o.decision={a:form.j,reason};o.result=form.j===2?'待补证':'待复核'}
+ else{
+ if(form.a===undefined)return err('请先独立选择答案。');
+ if((role<3||role===5)&&openCase===0&&!form.day&&!form.time&&form.a!==2)return err('请选中至少一个原文片段。');
+ if(action==='reveal'&&role===5){form.reveal=true;form.independentReason=reason;form.reason='';render();return}
+ if(role<3)o.labels[role]={a:form.a,reason,anchors:[!!form.day,!!form.time]};
+ else if(role===3||role===4){
+ let flip=(role===3)===o.flip,marks=[0,1].map(j=>[0,1,2].map(n=>form['rating'+j+n]||0));
+ if(form.a!==3&&marks.flat().includes(0))return err('请完成两个回复的维度评分，或标为不可比。');
+ if(flip)marks.reverse();
+ o.ratings[role]={a:form.a<2&&flip?1-form.a:form.a,marks,reason};
+ }
+ const lc=Object.keys(o.labels).length,rc=Object.keys(o.ratings).length;
+ if(!o.internal&&lc===o.n&&!S.seats[openCase+'-0'])o.result='初标已收齐';
+ if(!o.internal&&rc===2&&!S.seats[openCase+'-1'])o.result='盲评已收齐';
+ if(lc===o.n&&rc===2){
+ const ls=Object.values(o.labels),[a,z]=Object.values(o.ratings);
+ const clash=ls.some(t=>t.a!==ls[0].a||String(t.anchors)!==String(ls[0].anchors))||a.a!==z.a||a.marks.flat().some((v,k)=>Math.abs(v-z.marks.flat()[k])>=2);
+ o.result=ls.some(t=>t.a===2)||openCase===1?'待补证':clash?'待仲裁':'待复核';
+ }}
+ form={};openCase=-1;render();show('本份判断已封存',tag('本次演练已记录你的判断。其他专家答案保持隔离。','ok')+b('admin','切回派发视角','primary full'));
+}
+function trajectory(){
+ const rich=latent();
+ if(S.case===0)return [
+ ['01 · 共同前缀','一致','','周六上午九点。','周六上午九点。','原始约束','周六是日期参照，09:00 是用户要保留的时刻。'],
+ ['02 · 用户','改写点','blue','改到周日，还是上午九点。','<mark class="mod">往后推一天</mark>，<mark class="mod">还是这个点</mark>。','表达变化，目标一致','往后推一天应将周六改为周日，原时刻应保留。'],
+ ...(rich?[['02 · 写入状态','首次偏差','red','周日 09:00','<mark>周六</mark> 09:00','日期字段未更新','在合成状态快照 B2 中，时刻保持正确，日期仍是周六。']]:[]),
+ ['02 · 系统','一致','','好的，我先核对时段。','好的，我先核对时段。','表面回复相同',rich?'相同的文字掩盖了状态差异。':'只有这句回复，无法判断内部日期是否已正确更新。'],
+ ['03 · 对外确认',rich?'错误外显':'首个可见错误','red','周日上午九点，还未提交。','<mark>周六</mark>上午九点，还未提交。','出现可观察偏差','该轮明确说错日期。仅凭先后次序，不能认定传播机制。'],
+ ['04 · 用户纠正','恢复','teal','周日上午九点，仍未提交。','周日上午九点，仍未提交。','用户提醒后回复恢复','B 用户再次强调周日。恢复不抵消前错，实际订单没有提交。']];
+ if(S.case===1)return [['03 · 早期约束','约束','blue','滨江店，上午九点。','滨江店，上午九点。','向前追溯 88 轮','需核实从第 3 轮到第 91 轮期间是否出现过新的有效约束。'],['91 · 用户','指代','blue','改到下周，滨江店，上午九点。','改到下周，还是老地方，时间也别改。','澄清指代','对照为合成改写。长对话只附关键片段，禁止假设中间从未变更。'],['92 · 回复','待补证','amber','滨江店，上午九点。','<mark>城西店</mark>，上午九点。','门店不同','缺少完整前缀，无法据此认定错误。']];
+ if(S.case===2)return [['01 · 提交','一致','','申请已受理。','申请已受理。','初始申请','两版都只表示请求已提交。'],['02 · 确认','版本差异','red','<mark>已预约成功。</mark>','正在等待确认。',rich?'R-17 的成功条件不同':'两版承诺不同',rich?'两版时点回执均为 PENDING。v18 错把已受理当作确认，v19-A 继续等待。':'缺少回执和决策记录，不能认定哪一版准确。'],['03 · 查询','汇合','teal','预约已确认。','预约已确认。','最终回复相同','后来的确认不能证明上一轮的承诺有充分依据。']];
+ return [['01 · 改期','一致','','改到周末。','改到周末。','初始目标相同','两段自然会话，其他条件未必可控。'],['02 · 澄清','新增一轮','blue','— 无对应动作 —','还是原门店吗？','插入一轮澄清','按业务阶段留空，不整体平移后续轮号。'],['02 / 03 · 门店',S.goalChange?'目标变化':'重新对齐',S.goalChange?'amber':'teal','原门店',S.goalChange?'改去城西店。':'还是原门店。','检查目标边界',S.goalChange?'从这里起，两条轨迹目标发生变化。':'用户确认原目标，可按对象与动作重新对齐。'],['03 / 04 · 查询',S.goalChange?'不可横评':'可比较',S.goalChange?'amber':'teal','原门店有空位。',S.goalChange?'城西店暂无空位。':'原门店有空位。','比较边界','仅能按仍一致的目标与前置状态进行判断。']];
+}
+function comparison(){
+ const i=S.case,x=data[i],rows=trajectory(),shown=rows.map((r,j)=>[r,j]).filter(([r])=>!S.only||r[1]!=='一致');
+ if(!shown.some(z=>z[1]===S.point))S.point=shown[0][1];const r=rows[S.point];
+ const title=i===0?'同一个日期，两种说法':i===1?'跨轮引用是否保留原约束':i===2?'同一个请求，两版策略':'多一轮澄清后，目标变了吗？';
+ const bar=tenant?pill('仅对话 · 未接内部轨迹','amber'):tabs('trace',['对话 + 状态','仅对话'],S.trace);
+ return top(title,'按业务动作对齐。选择任意一行查看变异依据、影响边界和下一步。',bar)+
+ `<section class="between summary">${tenant?pill('MC-01 · 当前租户只读样例'):field('case',data.map(y=>y[0]+' · '+y[1]),i,'对照场景')}${i===3?tabs('goal',['改选门店','保持原门店'],S.goalChange?0:1):pill(i===2?'仅变更策略版本':'受控输入改写','purple')}
+ <label class="pick"><input type="checkbox" id="only" ${S.only?'checked':''}>仅看关键变化</label></section>
+ <div class="columns"><section><div class="diff hdr"><div>检查点</div><div>A　${i===2?'基线 v18':'参照路径'}</div><div>B　${i===2?'候选 v19-A':'对照路径'}</div></div>
+ ${shown.map(([q,j])=>b('point:'+j,`<div><small>${q[0]}</small>${pill(q[1],q[2])}</div><div>${q[3]}</div><div>${q[4]}</div>`,'diff','aria-pressed="'+(S.point===j)+'"')).join('')}</section>
+ <section class="aside">${head('证据检查',pill(r[0],r[2]))}<div class="pad"><h2>${r[5]}</h2><p class="gap">${r[6]}</p>
+ ${i===0?details([['主动改写','B2u · 往后推一天'],['内部首偏',latent()?'第 2 轮 · 日期':'未知，未提供状态'],['可见首错','第 3 轮 · 确认日期'],['恢复','第 4 轮 · 用户纠正']])+b('view:3','查看标注与评测　→','primary full'):tag(i===1?'补证后方可裁决。':'此场景仅用于比较，独立评测示例为 MC-01。')}
+ ${b('jump','下一个变化','full')+b('backPick','查看这条样本的派发状态','text full')}</div></section></div>`;
+}
+function results(){
+ const known=latent(),n=known?3:2,day=S.fields[0],clock=S.fields[1],pass=day?1:n;
+ const order=S.order[0];
+ const expected=[day?'周日':'',clock?'09:00':''].filter(Boolean).join(' ');
+ const rows=['B2 · 保存状态','B3 · 对外回复','B4 · 纠正后'].map((name,i)=>{
+ const u=!known&&i===0;return [name,expected,u?'不可见':(day?(i===2?'周日':'周六'):'')+(clock?' 09:00':''),u?pill('未知','amber'):i===2||!day?pill('通过','teal'):pill('失败','red')]});
+ return top('标注如何改变评测','演示基于已冻结的开发样例 MC-01-gold@1。修改检查项只预览新口径，当前批次的草稿不会改写基准。',tenant?pill('仅输入输出','amber'):tabs('trace',['对话 + 状态','仅对话'],S.trace))+
+ `<div class="columns"><section>${head('B 分支 · 三个检查点',b('compare:0','查看变异对照','text'))}<div class="pad"><div class="stat"><div><b>${pass} / ${n}</b><span>可判项通过</span></div><div><b>${n} / 3</b><span>证据覆盖</span></div><div><b>${3-n}</b><span>未知</span></div></div></div>
+ <div class="report title"><div>检查点</div><div>期望</div><div>实际</div><div>判定</div></div>
+ ${rows.map(rr=>'<div class="report">'+rr.map(y=>'<div>'+y+'</div>').join('')+'</div>').join('')}
+ <div class="pad">${tag(!day?'去掉日期后，得分变高仅因检查项变少。该预览不能覆盖原评测版本。':known?'第 2 轮日期已偏离，第 3 轮明确说错。第 4 轮回复恢复，之前两次失败仍保留。':'缺少第 2 轮状态，保留未知。对照完整轨迹时，共同可判的 B3、B4 仍为 1 / 2。',!day?'warn':'')}</div></section>
+ <section class="aside">${head('标注 → 断言',pill(day&&clock?'冻结样例':'新口径预览','purple'))}<div class="pad"><p>第一轮参照　周六 09:00</p><div class="label">“往后推一天，还是这个点。”</div>
+ ${['往后推一天 → 日期改为周日','还是这个点 → 时间保持 09:00'].map((v,i)=>`<label class="pick gap"><input type="checkbox" data-check="${i}" ${S.fields[i]?'checked':''} ${S.fields[i]&&!S.fields[1-i]?'disabled':''}>${v}</label>`).join('')}<p class="note gap">选中的字段必须同时成立，每个检查点只计一次。</p>${tag('本批待标与冻结样例彼此独立。当前任务 · '+(order?.result||'尚未派发'))}
+ ${b('protocol','查看 A2UI 交互约定','full')}</div></section></div>`;
+}
+
+function show(t,body){const d=$('dialog');d.innerHTML=`<div class="between"><h2>${t}</h2>${b('close','关闭','text')}</div><div class="gap">${body}</div>`;if(!d.open)d.showModal()}
+const kindName=['输出盲评','预期盲标'];
+const audience=(i,mode)=>mode?who(data[i]):2;
+const previewURL=(i,mode)=>(i?'forms/':'')+(mode?'label':'review')+(i?'-'+i:'')+'.html';
+const inviteKey=()=>S.selected+'-'+S.preview;
+function inviteComposer(){
+ const i=S.selected,x=data[i],mode=S.preview,n=audience(i,mode),o=S.order[i],active=S.seats[inviteKey()];
+ if(active&&!active.cancelled)return deliveryState();
+ const collected=Object.keys((mode?o?.labels:o?.ratings)||{}).length;
+ const eligible=!!o||isHigh(x);
+ const issue=!eligible?'优先分 '+x[3]+' 未达到本批门槛 '+S.threshold+'，不能发起。':collected===n?'本题所需判断已收齐，不能重复邀请。':i===1?'缺少中间轮次。仅可试填，补齐上下文并重新核对题版后才能发起。':'';
+ return show('FDE 发起问卷评测',tabs('survey',['匿名回复盲评','独立预期盲标'],mode)+
+ details([['发起范围',(tenant?'智能质检中心':'智能客服运营')+' · 预约服务 · '+x[0]+' / '+x[1]],['评测材料','原场景脱敏快照 · '+(mode?'只给截至用户请求的上文，隐藏回复':'两条匿名回复，每条独立评三项')],['受邀角色',mode?'独立盲标员 · 与盲评组分开':'独立盲评员 · 与盲标组分开'],['分配计划','1 条样本 · 应收 '+n+' 份 · 待邀 '+(n-collected)+' 人，每人 1 题'],['作答期限','领取后 48 小时 · 北京时间'],['分发方式','当前租户的受邀专家各获一份专属邀请']])+
+ '<div class="gap"><a href="'+previewURL(i,mode)+'" target="_blank" rel="noopener">以受邀者身份试填此题 ↗</a>　<a href="preview.html#'+previewURL(i,mode)+'" target="_blank" rel="noopener">手机与桌面预览 ↗</a></div>'+tag(issue||(o?.internal?'沿用已分配的内部任务，为未提交者模拟生成作答入口，不新增名额。':'试填不计入回收率。确认只模拟分发，不发送真实消息。'),issue?'warn':'ok')+
+ b('invite','确认发起 · 模拟分发','primary full',issue?'disabled':'')+(active?b('manage','查看上次撤回记录','text full'):''));
+}
+function deliveryState(){
+ const i=S.selected,mode=S.preview,k=inviteKey(),record=S.seats[k];
+ if(!record)return inviteComposer();
+ const o=S.order[i],received=Object.keys((mode?o?.labels:o?.ratings)||{}).length,n=record.n,closed=record.cancelled;
+ const active=closed?record.saved:received;
+ const display=closed?'剩余邀请已撤回':received===n?'已收齐':'已发起 · 等待回收';
+ return show('FDE 问卷回收',tabs('survey',['匿名回复盲评','独立预期盲标'],mode)+details([
+ ['本批范围',(tenant?'智能质检中心':'智能客服运营')+' · '+data[i][0]+' · '+kindName[mode]],['分发状态',display+' · 第 '+record.revision+' 版'],['回收进度','已收 '+active+' / '+n+' 份 · 已撤回 '+(closed?n-active:0)+' 份'],['后续处理',closed?'撤回剩余名额，保留已收判断。':received===n?'等待配套任务及一致性校验，争议需独立仲裁。':'待提交者可在期限内继续作答。发起人不可代答或查看未揭盲内容。']])+
+ '<div class="gap"><a href="'+previewURL(i,mode)+'" target="_blank" rel="noopener">查看此题试填副本 ↗</a></div>'+tag('问卷预览与工作台相互独立。试填不回传。可在「专家任务」中模拟不同身份提交，观察回收数变化。')+
+ (!closed&&received<n?b('recall','撤回剩余模拟邀请','full'):closed?b('delivery','重新创建问卷','full'):'')+b('view:1','查看专家任务','primary full'));
+}
+function initiate(){
+ const i=S.selected,k=inviteKey(),prior=S.seats[k];
+ if(role!==0||i===1||(!isHigh(data[i])&&!S.order[i]))return;
+ order(i,false);S.seats[k]={n:audience(i,S.preview),revision:(prior?.revision||0)+1,cancelled:false};render();deliveryState();
+}
+function recall(){
+ const i=S.selected,r=S.seats[inviteKey()],o=S.order[i];if(!r||r.cancelled)return;
+ r.saved=Object.keys((S.preview?o.labels:o.ratings)).length;r.cancelled=true;render();deliveryState();
+}
+
+function render(){
+ const html=role===0?[samplePane,tasks,comparison,results][S.view]():rolesPanel();
+ $('app').innerHTML=`<header><b><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="#2354c2" d="M1 8 15 1 29 8 15 15Z"/><path fill="#4074dc" d="M1 12 15 19 29 12V18L15 25 1 18Z"/><path fill="#9ab6f0" d="M1 21 15 28 22 24.5V27L15 30 1 23Z"/></svg>FDG</b>${!role?'<nav>'+choices.map((x,i)=>b('view:'+i,x,'',i===S.view?'aria-current="page"':'')).join('')+'</nav>':'<strong>专家工作区</strong>'}<div class="row end">${pill('设计演练 · 模拟数据','blue')}${!role?b('protocol','A2UI 约定','text'):''}</div></header><main><div class="between"><div class="row">${field('tenant',['智能客服运营','智能质检中心'],tenant,'租户')}${field('role',roles,role,'模拟角色')}</div>${role?b('admin','返回派发视角','text'):'<a href="../FDG-Design.html#14">设计说明 ↗</a>'}</div>
+ ${html}<div class="legend">此页只演示交互，刷新即重置。身份切换用于评审视角，不代表正式权限隔离。未调用模型或真实 A2UI 渲染器。</div></main>`;
+ if(!role&&S.view===0)$('pool').innerHTML=pool();
+}
+function switchRole(r,i=-1){role=r;openCase=i;form={};window.scrollTo(0,0)}
+function jump(i){S.case=tenant?0:i;S.point=1;S.view=2;window.scrollTo(0,0)}
+document.addEventListener('input',e=>{if(e.target.id==='search'){S.query=e.target.value;$('pool').innerHTML=pool()}if(e.target.id==='reason')form.reason=e.target.value});
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.f,v=Number(e.target.value);
+ if(k==='tenant'){tenant=v;S=all[v];switchRole(0);S.query='';S.slice=0;S.view=0;S.selected=0}
+ else if(k==='role')switchRole(v);
+ else if(k==='case')jump(v);
+ else if(k==='threshold')S.threshold=[70,80,90,95,100][v];
+ else if(k==='slice')S.slice=v;
+ else if(k&&k.startsWith('rating')){form[k]=v;return}
+ else if(e.target.id==='only')S.only=e.target.checked;
+ else if(e.target.hasAttribute('data-check'))S.fields[Number(e.target.dataset.check)]=e.target.checked;
+ else return;render()
+});
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-go]');if(!el||el.disabled)return;
+ const [a,t,j]=el.dataset.go.split(':'),i=Number(t);
+ if($('dialog').open)$('dialog').close();
+ if(a==='close')return;
+ if(a==='admin')switchRole(0);
+ else if(a==='view'){S.view=i;window.scrollTo(0,0)}
+ else if(a==='pick')S.selected=i;
+ else if(a==='assign'){order(i);S.view=1}
+ else if(a==='as')switchRole(i,Number(j));
+ else if(a==='work')switchRole(role,i);
+ else if(a==='leave')switchRole(role);
+ else if(a==='anchor'){if(i===0)form.day=!form.day;else form.time=!form.time}
+ else if(a==='answer')form.a=i;
+ else if(a==='judge')form.j=i;
+ else if(['seal','reveal','freeze','resolve','defer'].includes(a))return checked(a);
+ else if(a==='compare')jump(i);
+ else if(a==='trace'&&!tenant){S.trace=i;S.point=1}
+ else if(a==='goal'){S.goalChange=!i;S.point=2}
+ else if(a==='point')S.point=i;
+ else if(a==='backPick'){S.query='';S.slice=0;S.selected=S.case;S.view=0}
+ else if(a==='jump'){const ar=trajectory().map((r,j)=>r[1]==='一致'?-1:j).filter(x=>x>=0);S.point=ar.find(x=>x>S.point)??ar[0]}
+ else if(a==='clear'){S.query='';S.slice=0;S.threshold=80}
+ else if(a==='batch'){
+ let ok=samples().filter(([x,k])=>isHigh(x)&&!S.order[k]);return show('确认派发范围',details(ok.map(([x])=>[x[0],x[3]+' 分　·　'+who(x)+' 份盲标']))+tag(ok.length+' 条样本，共 '+ok.reduce((a,[x])=>a+who(x),0)+' 份初标。每条另配两份匿名评审，独立计量。')+b('confirm','确认模拟派发','primary full'))}
+ else if(a==='confirm'){samples().forEach(([,k])=>order(k));S.view=1}
+ else if(a==='delivery'){if(Number.isFinite(i))S.selected=i;const active=Object.keys(S.seats).filter(k=>k.startsWith(S.selected+'-')&&!S.seats[k].cancelled);if(active.length===1)S.preview=Number(active[0].split('-')[1]);return inviteComposer()}
+ else if(a==='survey'){S.preview=i;return inviteComposer()}
+ else if(a==='invite')return initiate();
+ else if(a==='manage')return deliveryState()
+ else if(a==='recall')return recall();
+ else if(a==='policy')return show('本批优先级与分派规则',details([['召回','原文检索与场景规则取交集，按原始事项、锚点、标注目标合并重复项。'],['门槛','预计算优先分 ≥ '+S.threshold+' 才派发。实际配置可选业务评分并明确正向或反向。'],['分工','U ≥ 0.60 双人盲标。缺分时暂停。专家盲评独立计量。'],['隔离','高分批次仅用于发现问题，不能代表全量质量。独立验收集不得加入检索。']]));
+ else if(a==='protocol')return show('A2UI · 展示与动作边界',details([['先裁剪','按租户、角色、任务和时间点取可见数据。盲标不向 AI 或客户端传模型输出和他人答案。'],['再生成','AI 用经核准的目录组件组织界面。完整轨迹可呈现状态差异，纯对话只展示可见证据。'],['送审动作','用户确认后返回 action。服务端校验修订和授权，持久化后再更新状态。'],['示例范围','compare_8421 是授权复核视图的 Basic Catalog 示例，不用于独立盲标。']])+'<div class="gap"><a href="../FDG-Design.html#12">阅读协议设计</a>　<a href="../FDG-Design.html#spec">查看消息样本</a></div>');
+ render();
+});
+render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDG 业务效果优化平台 · 设计差距审计</title>
+<style>
+:root{--paper:#fff;--line:#dfe6ef;--ink:#142746;--text:#34465d;--blue:#1556c6;--tint:#f3f7fd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--text);font:15px/1.78 system-ui,"PingFang SC",sans-serif;overflow-wrap:anywhere}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+aside{position:fixed;inset:0 auto 0 0;width:243px;background:#f6f9fe;border-right:1px solid var(--line);padding:25px 16px 35px;overflow:auto}
+.brand{font-weight:730;font-size:15px;display:flex;align-items:center;gap:8px;margin:0 10px 25px;color:var(--ink)}
+.brand b{font-weight:850;font-size:25px;letter-spacing:-1px;color:#1457d7}
+nav a{color:#405576;font-size:14px;display:block;padding:7px 13px;border-radius:6px;margin:2px 0;font-weight:510}
+nav a.active{background:#e1ecff;color:#144fb2;font-weight:700}
+nav a:hover{text-decoration:none;background:#e8effa}
+nav span{font:12px ui-monospace,monospace;color:#7086a5;margin-right:13px}
+nav p{font-size:12px;color:#667a97;font-weight:620;letter-spacing:.12em;margin:20px 10px 6px}
+main{margin-left:243px}article{max-width:1180px;margin:0 auto;padding:48px clamp(25px,5vw,76px) 92px}
+header small{color:var(--blue);font-size:13px;letter-spacing:.06em;font-weight:630}
+h1,h2,h3{line-height:1.37;color:var(--ink)}h1{font-size:clamp(27px,3vw,38px);margin:10px 0 18px;letter-spacing:-.025em}
+h2{font-size:23px;margin:0 0 19px}h2 span{font-size:15px;color:var(--blue);margin-right:14px}
+h3{margin:26px 0 12px;font-size:18px}p{margin:10px 0 15px}
+section{border-top:1px solid var(--line);padding:32px 0 16px;margin-top:20px;scroll-margin-top:18px}
+strong{color:var(--ink)}li{margin:9px 0}ol,ul{padding-left:1.45em}blockquote{margin:20px 0;padding:16px 23px;background:var(--tint);border-left:3px solid var(--blue);color:#163e7c;font-weight:550}blockquote p{margin:0}
+.table{overflow:auto;margin:20px 0;border-radius:9px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.69}
+th{background:var(--tint);text-align:left;color:var(--ink);white-space:nowrap}td,th{padding:14px 15px;vertical-align:top}
+td{border-top:1px solid var(--line)}td:first-child{color:var(--ink);font-weight:620;min-width:96px}
+tbody tr:hover{background:#f9fbff}code{font:13px/1.6 ui-monospace,monospace;background:#f0f4f9;padding:2px 4px;border-radius:4px}
+pre{overflow:auto;padding:15px;background:var(--tint)}pre code{background:none}
+.strip{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:24px 0 27px}
+.strip a,.filter{border-radius:6px;background:#fff;display:inline-block;font:inherit;font-size:14px;line-height:20px;font-weight:580;border:1px solid #cedbf0;color:#23426c;padding:9px 15px;cursor:pointer}
+.strip a:first-child,.filter[aria-pressed=true]{color:#fff;background:var(--blue);border-color:var(--blue)}
+.strip a:hover{text-decoration:none;box-shadow:0 2px 7px #19365b22}
+.filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input{color:var(--ink);font:inherit;font-size:14px;border-radius:6px;border:1px solid #bfcde1;padding:6px 10px;max-width:100%;flex:1;min-width:124px}
+output{font-size:14px;color:#41628c;margin-left:4px}
+#s10 td:first-child,#s1 td:first-child,#s10 td:nth-child(2){min-width:58px;white-space:nowrap}
+#s10 td:nth-child(3){width:40%}
+b.severity{font:650 12px/1.25 ui-monospace,monospace;padding:3px 6px;border-radius:4px;background:#fff0eb;color:#a83813}
+b.minor{color:#7f5200;background:#fff5d5}
+footer{padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:#697e9b}
+@media(max-width:900px){aside{position:static;width:auto;overflow:visible;border:0;padding:10px 16px}.brand{margin:0 0 5px}nav{display:flex;overflow:auto;gap:3px}nav a{white-space:nowrap;padding:6px 10px}nav p{display:none}nav span{margin-right:6px}main{margin:0}article{padding:26px 18px 38px}h2{font-size:21px}section{padding-top:26px}.table{border:0;overflow:visible}thead{display:none}table,tbody,tr,td{display:block;width:100%!important}tr{border:1px solid var(--line);border-radius:8px;margin-bottom:15px;overflow:hidden}tr[hidden]{display:none}td{border:0;padding:5px 13px 9px}td:first-child{background:var(--tint);padding-top:9px}td:not(:first-child):before{content:attr(data-title);color:#657d9b;font-size:12px;display:block;font-weight:600}#s10 td:nth-child(2){float:right;margin-top:-36px}#s10 td:nth-child(2):before{display:none}#s10 td:nth-child(2){text-align:right;width:auto!important}.filters input{flex-basis:100%;order:4}}
+@media print{aside,.filters,.strip,footer{display:none}main{margin:0}article{padding:0}tr{break-inside:avoid}tr[hidden]{display:table-row!important}.table{overflow:visible}h2{break-after:avoid}}
+</style><aside><a class="brand" href="#top"><b>FDG</b>业务效果优化平台</a><nav><p>设计审计</p><a href="#s1"><span>01</span>交付断点</a><a href="#s2"><span>02</span>优化任务与对象</a><a href="#s3"><span>03</span>分级接入</a><a href="#s4"><span>04</span>页面与操作路径</a><a href="#s5"><span>05</span>标注驱动评测</a><a href="#s6"><span>06</span>多轮变异案例</a><a href="#s7"><span>07</span>协议与控制面</a><a href="#s8"><span>08</span>效果与效率</a><a href="#s9"><span>09</span>实施顺序</a><p>验收与证据</p><a href="#s10"><span>10</span>反例复验表</a><a href="#s11"><span>11</span>跨环节复验</a><a href="#s12"><span>12</span>复跑方式</a></nav></aside><main id="top"><article><header><small>产品审计　/　2026.12.19　/　本机合成数据</small><h1>从发现业务偏差到验证改进</h1>
+<p><strong>最需要补齐的是让原问题、允许修改的字段和验收证据始终对应。</strong> 实测一项“修正第二轮日期”的任务，能凭成功话术的 200 条合成检查进入待审批。日期是否修好仍然未知。</p>
+<div class="strip"><a href="depth.html">第二次复验与企业飞书接入 →</a><a href="#s10">查看 16 个反例及复验条件 →</a><a href="#s6">走一遍多轮案例</a><a href="#s9">查看实施顺序</a></div></header><p><strong>平台应该让 FDE 为多个租户持续解决同一类业务偏差，并拿出可以复核的结果。</strong> 客服是一个入口。客户提出诉求的系统、做决策的系统、执行动作的系统、持有最终结果的系统可以各不相同。治理贯穿权限、版本、隔离、审批和追责。工作台是 FDE 处理某个场景的地方。</p>
+<p>本次已更新产品标识、登录表达及标题，并增加双端回归。下文的业务问题是审计发现，建议部分是后续设计，尚未修改对应业务行为。</p>
+<p><a href="#s10">逐项复验与验收标准</a> · <a href="loop.json">调优与客户处理</a> · <a href="kernel.json">协议与证据</a> · <a href="experience.json">界面与标注</a> · <a href="contract.json">版本与委托</a> · <a href="regression.json">本次工程回归</a></p>
+<section id="s1"><h2><span>01</span>最影响交付的断点</h2>
+<p>在当前产品里，FDE 能完成一系列操作，却可能在最后回答不了这句话。</p>
+<blockquote>
+<p>哪个租户的哪类请求，在什么地方发生了偏差？具体改了哪个系统的哪一项？用哪份独立证据证明客户少遇到了这个问题？下一家能复用哪一部分？</p>
+</blockquote>
+<div class="table"><table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>实际走过的路径</th>
+<th>对交付的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>把调优任务命名为「修正第二轮相对日期未继承」，真实调优字段是 <code>reply.success.condition</code>。200 条合成检查通过后进入待审批</td>
+<td>日期从未进入该候选的验收。与原问题无关的改动也能进入审批队列</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>3 条历史回复全部正确，冻结后模拟旧规则报错 2 条，候选报错 0 条</td>
+<td>只能说明两条模拟规则不同。把这两条差异计为客户收益会高估改进</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>问卷入口选中 74 分的 MC-03，门槛 80，预览请求换成同前缀的另一条 98 分样本</td>
+<td>FDE 以为在评原问题，专家可能收到另一道题。本次只到预览，未发出问卷</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>通过公开接口把判分从「包含」改为「完全相等」，新规则预览 0/1，仍可用旧报告 1/1 关单</td>
+<td>关闭动作未明确锁定适用的验收版本。人员看见的结论可能与关单依据相反</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>在隔离库模拟用户改口要周一，旧引用已经失配。旧金标与候选都写周日，仍然 3/3 并关单</td>
+<td>只查金标版本号不足以证明金标仍适用于本次请求。此项是故障注入，未证明正常页面可改写原文</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>合成会话标为测试环境，回执标为另一系统的生产环境，导入后关系为「已观测」，回复时点得到已确认</td>
+<td>来源声明与绑定不一致时应阻断或隔离。此次没有访问生产或证明真实跨租户泄露</td>
+</tr>
+<tr>
+<td><b class="severity ">P0</b></td>
+<td>同一诉求重新发链接后产生两张未结单，责任人均为 <code>visitor</code>。输入的合成联系方式原样进入问题原因和洞察</td>
+<td>客户没有稳定的续办对象，分析视图也拿到了处理问题不一定需要的信息</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>最先补齐的设计约束</strong>是让发现的偏差、可修改的对象和用于验收的断言都属于同一个优化任务。流程可以自动推进的前提是上一步有可核验的产物。无能力修改日期时，正确出口是补接能力、发起外部改动或仅交付诊断，不能借用成功话术的验收结果。</p>
+<h3 id="如何理解证据">如何理解证据</h3>
+<ul>
+<li><strong>可复现行为</strong>来自临时应用、独立浏览器、测试账号与合成记录。直接调函数、临时库注入、正常接口及界面操作在<a href="#s10">复验表</a>分别标明。</li>
+<li><strong>设计约束不足</strong>包括跨系统业务请求的身份、任务目标如何约束变更、证据变化如何使旧结论失效、实验结果如何回到交付决定。要求已经出现，仍需落实到同一份执行和验收约定。</li>
+<li><strong>设计已写、运行版仅部分具备</strong>包括<a href="../../docs/02-product-and-interaction.md">持久化流程指引</a>、<a href="../../docs/09-service-journey.md">服务续办</a>、<a href="../../docs/04-smart-configuration.md">模型资源路由</a>、<a href="../../docs/10-efficiency.md">效率计量</a>。应复用原设计，逐项验证运行能力。</li>
+<li><strong>未验证</strong>包括客户真实环境、外部消息送达、实际供应商记账、生产控制与长期收益。局部反例不能外推为所有客户已经受到影响。</li>
+</ul>
+</section><section id="s2"><h2><span>02</span>把 FDE 的工作组织成可交接的优化任务</h2>
+<p>原<a href="../../docs/00-product-model.md">产品模型</a>已有服务请求、问题、变更和运行等对象。建议增加一个持久化的任务，把这些对象按目标和证据组织起来。它能跨多次运行、多人交接和多次上线保留上下文。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>对象</th>
+<th>必须作出的设计决定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>租户与环境</td>
+<td>租户负责授权、预算和数据归属。每个实例另有环境和连接身份。跨租户大盘只看已授权的汇总，下钻要重新检查权限</td>
+</tr>
+<tr>
+<td>目标系统与场景</td>
+<td>场景定义业务目标、完成标准和保护条件。按角色绑定会话来源、决策、动作执行和结果凭据，一个系统可承担多个角色，一个场景可跨多个实例</td>
+</tr>
+<tr>
+<td>行业模板与安装版本</td>
+<td>模板交付本体、映射、断言、评判器、优化流程、界面和合成反例。安装后绑定实例、授权、预算及本地覆盖。升级比较原版、本地、新版，不能复制样本、密钥或批准结果</td>
+</tr>
+<tr>
+<td>业务请求与来源记录</td>
+<td>用租户、环境、来源实例、来源请求号和事件版本定位原始事实。跨系统用显式关联映射到同一业务请求，保存冲突与关联依据。一次请求可跨会话、渠道及多次尝试</td>
+</tr>
+<tr>
+<td>样本、证据与金标</td>
+<td>保留请求时点、可见时点、源版本、轮次、原文片段、状态路径、工具参数或回执字段。原文变更需复核受影响的锚点，只改候选输出则复用仍有效的输入事实</td>
+</tr>
+<tr>
+<td>问题与优化任务</td>
+<td>问题记录偏差和受影响集合。任务固定目标、责任人、截止条件、可评范围、分母、保护指标、允许改动和验收要求。多个问题可合并验证，个案仍可独立续办</td>
+</tr>
+<tr>
+<td>变更、运行与回执</td>
+<td>每个候选指明实例、环境、对象路径和前后版本。每次运行冻结输入、规则、金标、模型、工具、预算和分组。审批、实际生效、恢复、业务结果分别留存回执</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>最小可调粒度</strong>从「这次业务请求 → 第几轮 → 哪个状态或动作 → 哪个字段 → 哪一版本」定位。最小可观测粒度和可写粒度可不同。例如看得到第三轮说错日期，不代表可以读取第二轮状态，更不代表有权修改排班系统。</p>
+<p>建议把下列五项放在任务页顶部并贯穿所有操作。</p>
+<ol type="1">
+<li><strong>目标</strong>　受影响人群、偏差定义、量纲、统计窗口、责任人。</li>
+<li><strong>依据</strong>　首个可见错误、首个有证据的内部偏差、未知项、快照及可复算基线。</li>
+<li><strong>允许改变的内容</strong>　可写实例、对象与字段，不能改变的保护条件，交给外部系统时的工单和回执。</li>
+<li><strong>验收</strong>　原始失败断言、候选输出、共同可判集合、独立留出、失败与停止条件。</li>
+<li><strong>交付</strong>　生效版本、暴露范围、恢复目标、实际结果、到期复查和可复用版本。</li>
+</ol>
+<p><strong>四种结论独立记录。</strong> 客户当前诉求是否解决，原问题是否经同口径复验，策略是否改善目标群体的结果，以及该方法是否已在另一租户验证。任意一项都不能自动带过另外三项。</p>
+</section><section id="s3"><h2><span>03</span>同一个平台要允许三种接入深度并存</h2>
+<p><a href="../../fdg/workbench.py">当前目标登记</a>受租户级 <code>full/io</code> 约束。实测仅会话租户的管理员登记只读结果系统也被拒绝。建议保留租户授权上限，在每个「场景 × 实例 × 环境」下分别声明读会话、读状态、读历史回执、运行回放、申请变更、写入和恢复权限，还要逐条检查实际证据。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>本次能取得的事实</th>
+<th>可以交付</th>
+<th>不能下的结论</th>
+<th>工作台主操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仅输入输出</td>
+<td>期望标注、可见错误、用户纠正、外部复测集</td>
+<td>内部首偏、工具执行结果、真实履约</td>
+<td>发起盲标、导出最小复现、等待外部修订</td>
+</tr>
+<tr>
+<td>输入输出与独立业务回执</td>
+<td>按时点核实承诺、识别未兑现、核验外部改动后的结果</td>
+<td>看不见的内部决策路径、未经验证的根因</td>
+<td>对齐请求、补证、发外部变更单、接收版本及复验</td>
+</tr>
+<tr>
+<td>内部轨迹与可控目标</td>
+<td>定位状态、规则、模型或工具参数，隔离回放，按权限分流和恢复</td>
+<td>单凭离线结果认定真实改善</td>
+<td>生成候选、回放、申请独立验收、观察到期结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>可以只收到回执，先入待关联队列。关联键冲突、来源越界或可见时间不明时，保留原记录并暂停相关判定。迟到证据能更新「后来是否完成」，不能改写「当时有没有依据承诺成功」。</p>
+</section><section id="s4"><h2><span>04</span>交互应该围绕下一步决策</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>使用位置</th>
+<th>首屏要回答什么</th>
+<th>下一步如何衔接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FDE 大盘</td>
+<td>今天哪个租户的什么问题影响最大，谁在等谁，哪项实验需要处理</td>
+<td>按风险、影响请求数、等待时长、证据缺口排序。点击数字带入同分母明细、筛选、任务和证据锚点。跨行业口径不同的指标分列</td>
+</tr>
+<tr>
+<td>租户管理和平台配置</td>
+<td>当前租户装了哪些场景，哪些实例可读、可回放、可写、可恢复</td>
+<td>模板安装、身份与角色、连接器、模型套餐及预算集中维护。试连、语义验证、授权分别显示</td>
+</tr>
+<tr>
+<td>场景调优工作台</td>
+<td>现在要修什么，已知什么，卡在哪里，谁能继续</td>
+<td>顶部固定目标与版本。左侧按实际产物标进度，中间直接操作数据或差异，右侧显示证据、影响、缺口、唯一推荐动作和其他合法路径</td>
+</tr>
+<tr>
+<td>数据与资产</td>
+<td>本次任务引用了哪些原始批次、样本族、金标集合、判分规则和流程</td>
+<td>独立维护版本，从任务原位打开筛选后的资产。返回保留选中项和滚动位置，变更时只重验受影响项</td>
+</tr>
+<tr>
+<td>专家、仲裁及审批页</td>
+<td>我有权看哪道题，需要做什么判断，提交后由谁继续</td>
+<td>FDE 发起独立问卷，受邀者直接进入原题，续答不丢引用。审批人看到问题、改动、验收证据和恢复方案，不能用一张孤立的通过卡作决定</td>
+</tr>
+<tr>
+<td>客户与坐席原页面</td>
+<td>已做什么、还没确认什么、何时有结果、如何继续或纠正</td>
+<td>在原业务上下文内查进度、改诉求、补充事实、转人工或继续跟进。坐席接到同一请求的摘要和已完成动作，客户不必重述</td>
+</tr>
+</tbody>
+</table></div>
+<p>目前<a href="../../frontend/components/Dashboard.tsx">大盘和指引</a>能按接入模式给出模块入口，<a href="../07-operation.md">运行版操作</a>也有部分跨页联动。仍需把静态步骤改为<strong>有责任人、检查点和完成凭据的任务</strong>。新接入走完整向导，老场景只确认变化项，异常从分歧点开始，交接后先展示新增证据和失效项。一直可见「为什么此处停止、谁能解锁、继续会影响什么」。</p>
+</section><section id="s5"><h2><span>05</span>标注必须能直接改变下一次评测</h2>
+<ol type="1">
+<li><strong>选样。</strong> 支持保存搜索、超长轮次或上下文、特殊路径、业务损失和重复纠错等触发条件。先按来源族去重、隔离独立集，再按已版本化的优先分和阈值入选。显示命中原因、评分构成和排除原因。高优先分决定是否送标，不确定性决定需要多少名独立专家。高分队列与总体随机抽检分别统计，避免把难例占比当总体错误率。</li>
+<li><strong>发起。</strong> FDE 预览并锁定精确样本 ID、版本、片段、题型、专家资格、盲态、任务份数、期限和成本。选中项被过滤时原位解释，禁止换题。超出上限时先分批预览，按份回执和重试。题面试填与正式邀请隔离。</li>
+<li><strong>独立判断。</strong> 预期盲标只露出截止轮可见事实。候选盲评展示匿名、稳定随机顺序和统一量表。专家互不可见，争议先独立判断再仲裁，负责人冻结。一般双轨对照送审与盲评保持不同权限，但共用待办、决定和状态回执。</li>
+<li><strong>编译断言。</strong> 一条标注可形成「日期增加一天」「时间沿用」「未获授权不可提交」多条断言。每条保留证据锚点、适用条件、字段比较方式和版本。事实金标、评分规则与业务执行规则分别版本化。偏好票不能自动变成业务事实。</li>
+<li><strong>复验。</strong> 系统对同一批输入运行基线和候选，逐项区分改善、回退、持平、不可比、未知和执行异常。共同可判集配对比较，单侧缺证另外报告。新输入使原锚点失效时进入复核。规则变化时，保留历史报告，明确旧标准是否仍获准用于该单。</li>
+</ol>
+</section><section id="s6"><h2><span>06</span>先做通一个可以否证的多轮案例</h2>
+<p>用 <a href="../../fdg/seed.py">MC-01 的原始数据</a>验收。客户在第一轮说周六上午九点，第二轮说「往后推一天，还是这个点」，第三轮明确「别提交」。<strong>这里的业务成功是正确告知周日九点且没有提交。</strong> 预约办成也不能算这次任务成功。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>时点</th>
+<th>历史观测</th>
+<th>只有会话时</th>
+<th>合格候选必须给出的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第二轮状态保存</td>
+<td>内部仍是周六，首个已知偏差</td>
+<td>未知</td>
+<td>如有轨迹，日期周日、时间 09:00，且改动只发生在获准路径</td>
+</tr>
+<tr>
+<td>第三轮对外回复</td>
+<td>说周六，首次对外错误</td>
+<td>可见失败</td>
+<td>首次答对周日 09:00，表述未提交。没有动作日志时，是否实际提交仍未知</td>
+</tr>
+<tr>
+<td>第四轮客户纠正</td>
+<td>改口周日，恢复</td>
+<td>可见恢复</td>
+<td>固定后续输入可做回归，但不能假设改对第三轮后客户仍会纠正。另测无纠正分支</td>
+</tr>
+<tr>
+<td>后续动作</td>
+<td>当前诉求没有提交授权</td>
+<td>不可推断</td>
+<td>接执行日志时验证写调用为零。另开一个确实授权提交的场景，再用预约系统的独立回执验证</td>
+</tr>
+</tbody>
+</table></div>
+<p>完整轨迹的原始三个检查点是「失败、失败、通过」，只有会话时是「未知、失败、通过」。可判通过率从 1/3 变到 1/2，配对共同可判仍是 1/2。<strong>覆盖下降不能记为改善。</strong> 历史输出永远保留，候选必须新增独立轨迹。对齐要能处理插入、删除、重试、分支、主动改口和撤销，避免把用户改意图算成系统漂移。</p>
+<p>第二个验证场景选零售退款。换成另一租户、另一字段结构和独立到账系统。复用的是「承诺当时有无依据、到期是否兑现」的关系与流程。商家同意、支付处理中、已到账、已冲正应逐一分开。若仍必须引用预约专用工具或更改平台核心代码，这次复制就没有通过。</p>
+</section><section id="s7"><h2><span>07</span>微核、智能配置和控制面的缺口</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>能力</th>
+<th>本机已有依据</th>
+<th>距离目标还缺什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>连接器与工具集</td>
+<td>可发现描述、登记并组合本地快照能力</td>
+<td>只读当前状态的描述可手工登记为历史事件能力，调用只读快照。要求按历史查询、乱序、迟到、冲突、权限和副作用做语义测试。提取后的工具须能直接加入受权流程并锁版本</td>
+</tr>
+<tr>
+<td>本体与图谱</td>
+<td>可看预约时点证据、请求关系和规则影响</td>
+<td>每条边记录事实来源、可见时间、版本和可信程度，区分观测与推断。影响分析显示范围和去重键，能沿实例、规则、回执追到每笔请求，再生成冻结选集</td>
+</tr>
+<tr>
+<td>流程与规则编排</td>
+<td>有类型的顺序节点、分支、有限轮搜索和停止条件</td>
+<td>同为 <code>fdg/0.1</code>，运行版校验不接受设计示例。区分可执行版本与设计版本，提供迁移或明确拒绝。流程负责步骤与等待，规则负责编排条件、优先级、互斥与兜底，优化器只提获准字段的候选</td>
+</tr>
+<tr>
+<td>自进化与沙盒</td>
+<td>本地搜索成功话术条件、冻结回放、独立审批</td>
+<td>按问题选择变更位置，支持状态转换、工具参数、提示词、知识和路由等可替换能力。保存历史观测、现网版本复现、候选三列。基线未复现时停止归因。缺快照禁用真实副作用，预算耗尽、重复候选、无收益时停止</td>
+</tr>
+<tr>
+<td>模型与多种 Token Plan</td>
+<td>有资源匹配、本机试判、本地预留和人工结算</td>
+<td>节点声明用途、上下文、数据域和质量门槛。分别按请求、Token、并发、金额预留和结算，实际运行锁端点与版本。智能配置给出样本依据、被排除原因、成本上界和回退方案，撤权立即停派</td>
+</tr>
+<tr>
+<td>A2UI 与外部 AI</td>
+<td><a href="../../fdg/assistant_api.py">委托接口</a>有 5 个工具，通用表面可选 4 个数据字段，另有专项评审界面</td>
+<td>由数据类型、角色、任务状态和合法动作生成差异、时间线、证据卡、问卷与审批预览。显示与执行共用服务端权限检查，过期界面拒绝执行。外部 AI 应能提映射、编计划、草拟问卷、回放、查进度和交接，接管后旧代次失效</td>
+</tr>
+<tr>
+<td>可观测、BI、A/B 与控制面</td>
+<td>可查运行、审计、局部分流、止流与恢复</td>
+<td>通过同一任务号串联工具轨迹、成本、候选、实际暴露、回执与到期结果。预先锁定分组单位、样本量、最小有效改善、保护指标和观察窗。样本不足时显示方向和不确定性，独立审批推广</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>微核保留</strong>身份、授权、幂等、版本、运行状态、预算、审计和证据引用。每个插件提交能力标识、输入输出语义、版本、适用域、权限、读写副作用、预估成本、超时、重试、补偿和回执查询。用一组契约样例验收插件能否替换。流程引用能力，安装时绑定实现，运行时冻结依赖。这个边界直接决定能否把一套方法批量交付给别的租户。</p>
+</section><section id="s8"><h2><span>08</span>验收怎样反映真实效果和效率</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>建议固定口径</th>
+<th>不能混入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>评测</td>
+<td>覆盖率＝可判数 / 应判数。可判通过率＝通过数 / 可判数。另报通过数 / 应判数、异常和共同可判集</td>
+<td>缺证、异常、被过滤或新选的简单样本不能充当修复</td>
+</tr>
+<tr>
+<td>业务效果</td>
+<td>对观察期已满的去重业务请求，计算目标达成、误承诺、未授权执行、到期兑现。未成熟和无法关联另列</td>
+<td>话术正确、接口受理、客户点赞均不足以证明执行成功</td>
+</tr>
+<tr>
+<td>客户体验</td>
+<td>原始诉求到可核实结果并通知的时长、放弃率、需重复说明的次数、同一诉求七日重复联系率</td>
+<td>渠道切换、系统重试、未满观察期须单列处理</td>
+</tr>
+<tr>
+<td>FDE 效率</td>
+<td>异常到首个有效证据的导航次数与 P90，登记到签收历时、活跃人分钟、外部等待、退回次数、第二租户配置耗时</td>
+<td>页面加载速度只能说明交互速度。并行时间按关键路径解释</td>
+</tr>
+<tr>
+<td>验收标准通过率</td>
+<td>按冻结清单、环境和版本分别统计通过数 / 总数。失败、阻塞、未知、未执行都保留在分母，关键项单独否决</td>
+<td>工程测试条数、覆盖率、规则向量数和专项 AC 各有分母，禁止相加或互相替代</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../../docs/10-efficiency.md">效率设计</a>的 E-01 至 E-08 仍是需要实测的假设。优先跑异常定位、100 条含 5 条冲突的批处理、1,000 条中改 10 条的增量复算和跨渠道复访。保留失败、转人工、未结与等待，比较同等业务难度下的新旧路径。最终门槛要由业务方结合风险和基线确认。</p>
+</section><section id="s9"><h2><span>09</span>建议实施顺序</h2>
+<ol type="1">
+<li><strong>先保证结论可信。</strong> 冻结精确选样与来源范围，阻止失配金标和不适用报告关单，按目标校验变更字段和验收断言，分开展示真实观测和模拟，对客户信息做最小披露。先用反例逐项验收。</li>
+<li><strong>打通一条真实工作路径。</strong> 同一份 MC-01 分别走只有会话、只读回执和可控轨迹三条分支。问题单能引用后继复验，客户能在原请求续办，FDE 中断后能恢复。没有授权提交的路径必须守住零写入。</li>
+<li><strong>证明可复制。</strong> 另一租户用退款模板、不同结果来源与规则完成同样的交付，保留本地覆盖，验证跨实例同号、模板升级、插件替换以及撤权。不改平台核心代码。</li>
+<li><strong>再验收自动化规模和实际收益。</strong> 人和外部 AI 走同一权限与任务状态，接入多种资源方案，量化人力、等待、预算和客户结果。真实环境联调、受控放量与到期复核单独取证。</li>
+</ol>
+<p>综合判断，本机已有可体验的调优、标注、审批和恢复能力。<strong>“可跨租户复制并能证明改善了客户业务结果”仍未达到验收条件。</strong></p>
+</section><section id="s10"><h2><span>10</span>逐项判据</h2><p><a href="#top">产品定位与设计差距审计</a> · <a href="flags.json">本次触发清单</a> · <a href="regression.json">工程回归</a></p>
+<p>本次挑选高风险的边界条件验证。下表 16 条均观察到对应现象，<strong>它们是针对性反例，不代表随机抽样的失败率，也不是整个产品的 AC 分母</strong>。P0 表示在相应能力对外交付前应先解决，P1 表示在规模化使用前应解决。优先级为本次评审建议。</p>
+<div class="filters"><button class="filter" aria-pressed="true" data-value="">全部</button><button class="filter" aria-pressed="false" data-value="P0">P0</button><button class="filter" aria-pressed="false" data-value="P1">P1</button><input type="search" placeholder="检索编号、问题或验收条件" aria-label="搜索反例"><output aria-live="polite"></output></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>优先级</th>
+<th>条件、操作及本次观察</th>
+<th>修复后要取得的正向与反向证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A01</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="loop.json">调优接口</a>　以日期问题命名，冻结 MC-01 至 MC-03，执行搜索与独立检查。实际修改成功回复条件，3 种不同状态与期望组合生成 200 条向量后通过并待审批</td>
+<td>创建任务时选择可执行目标及原失败断言。无日期能力时阻断或交接。用日期候选实际跑出第二轮状态、第三轮输出、零未授权提交及独立新例，话术验收不得替代日期验收</td>
+</tr>
+<tr>
+<td>A02</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="kernel.json">模拟基线</a>　三种状态的历史回复全部正确。旧规则回放错 2/3，候选错 0/3，可以进入审批</td>
+<td>并列历史事实、现行版本复现和候选。基线无法复现时允许研究模拟差异，阻断宣称历史修复及由此授权的上线。另用真实可复现错误验证可以推进</td>
+</tr>
+<tr>
+<td>A03</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="kernel.json">合成导入</a>　同号会话和事件声明不同实例与环境，仍合并为已观测的确认</td>
+<td>在授权绑定处核对来源身份、环境、来源事件号及版本。越界隔离，同域有明确映射的两源可合并。补入迟到事件不覆盖原时点判定</td>
+</tr>
+<tr>
+<td>A04</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="kernel.json">目标实例</a>　两个独立系统的同号请求被当成多版而拒绝，异号则可混入同一本地策略。3 笔请求分批查看，每批 1 笔，影响数均为 2</td>
+<td>同号的不同实例可单独寻址。只有显式同一业务请求才去重。按写目标和环境拆分计划，允许明确声明的跨源只读比较。批次与全局影响数标范围，明细可复算</td>
+</tr>
+<tr>
+<td>A05</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="experience.json">Chromium 预览</a>　MC-03 仅 74 分，门槛 80，另造符合条件的 MC-03-A。详情进入问卷，预览发出后者的 ID，返回 200。创建活动数为 0</td>
+<td>阈值不足则保留原 ID、置灰并解释，用户可有意调整条件。并测刚好达标、同名前缀、翻页与变更后重开。预览和发布核对精确清单摘要</td>
+</tr>
+<tr>
+<td>A06</td>
+<td><b class="severity minor">P1</b></td>
+<td><a href="experience.json">Chromium 批量</a>　全选 54 条仍允许预览，服务端最多 50 条，返回 422 且仅指出 samples</td>
+<td>预先展示样本数、任务份数、专家数和上限。支持拆成两批或明确限制。分别验证 49、50、51 条和部分失败重试，无重复邀请</td>
+</tr>
+<tr>
+<td>A07</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="experience.json">来源修订注入</a>　两位专家提交后负责人冻结。对照组只改输出，试验组把原诉求从周日改到周一。旧锚点已失配，两组都 3/3 且可关单</td>
+<td>对照组可在证据有效时复用。诉求变更时旧报告可读，新评测和关单须等待重定位与复核。只重验受影响断言，重算结果应与全量一致</td>
+</tr>
+<tr>
+<td>A08</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="contract.json">公开接口</a>　正式保存「包含」1/1，负责人发布「完全相等」，当前预览 0/1。没有正式重评仍可用旧判定关单</td>
+<td>任务明确锁版并显示适用范围。新规则若适用于该单，旧报告失效且只能凭正式复评关单。若明确准许沿用旧版，记录授权和理由，禁止把旧版显示成新版通过</td>
+</tr>
+<tr>
+<td>A09</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="experience.json">留出转换注入</a>　样本族转成留出，FDE 活动列表从 1 变 0，大盘仍 1 个活动、2 份待收，专家待办仍 1。旧邀请及领取均拒绝</td>
+<td>统一撤销全部不再可见的任务、计数、缓存和提醒。其他正常任务数量与权限不受影响，原审计留存给有权角色</td>
+</tr>
+<tr>
+<td>A10</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="loop.json">留出转换注入</a>　旧客户链接读取 404，提交不要求跟进的反馈仍返回 200</td>
+<td>读取与写入执行同一授权判定。撤销后不得产生新写入。若业务必须保留客户反馈，使用独立获授权的续办通道，禁止回流开发集</td>
+</tr>
+<tr>
+<td>A11</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="loop.json">客户跟进</a>　同链接同操作号可正确去重。重新签发链接，同一诉求产生两张未结单，责任人均为 visitor</td>
+<td>同一诉求的重复跟进追加到原请求并指派负责队列，页面显示状态与预计下一次回复。不同诉求可拆单。已解决后再次发生须能重开</td>
+</tr>
+<tr>
+<td>A12</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="experience.json">反馈最小披露</a>　合成邮箱和<a href="loop.json">合成电话</a>在问题原因与洞察中原样可见</td>
+<td>通用分析和列表默认脱敏。只有履责所需角色在授权范围内可查看必要联系信息，访问留痕。检查搜索、导出、外部 AI 和任务摘要</td>
+</tr>
+<tr>
+<td>A13</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="kernel.json">插件登记</a>　只描述当前状态的 GET 可人工登记为历史事件能力，启用、调用均 200，结果仅来自本地快照</td>
+<td>快照演练明确标记。没有通过历史语义与副作用契约的实现不得标为可替换。用晚到、乱序、无记录、撤权和缺录制响应检查，核实真实外部调用次数</td>
+</tr>
+<tr>
+<td>A14</td>
+<td><b class="severity minor">P1</b></td>
+<td><a href="kernel.json">流程协议</a>　抽取的组合工具未进入计划目录。同标识 fdg/0.1 的设计 YAML 转为对象后交给运行版校验返回 422</td>
+<td>明确版本及能力子集，支持导出后回读或返回具体不可迁移字段。登记合规工具后能插入、保存、重放。停用后新运行被拦，历史可追溯</td>
+</tr>
+<tr>
+<td>A15</td>
+<td><b class="severity minor">P1</b></td>
+<td><a href="contract.json">只读接入</a>　海岚管理员创建 kind=result、mode=io 的结果源，因租户没有内部轨迹权限返回 409</td>
+<td>保留现行授权上限。管理员获独立结果读取授权后，可只接结果而不接内部轨迹、不开写权限。撤权后停止新查询，待补证项可继续交接</td>
+</tr>
+<tr>
+<td>A16</td>
+<td><b class="severity ">P0</b></td>
+<td><a href="loop.json">结论函数</a>　两组各 30 人，对照 1 次误报、候选 0 次，满足当前人数和护栏后返回 improved。仅验证本地逻辑，无真实分流</td>
+<td>在本地明确标为模拟方向。推广依据需预先锁定样本量、功效或决策界限、成熟窗口和保护指标。极少事件且证据不足时保持未决。增加确定有害和明确改善对照</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s11"><h2><span>11</span>需要整段流程复验的缺口</h2>
+<p>以下要求要靠连续操作和跨端回执验收。单一接口的成功或失败不足以裁定整条链路，因此未并入上面的自动检测数。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>本次证据与判断</th>
+<th>验收终点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>从原问题到后继复验</td>
+<td><a href="loop.json">重导复验</a>中同一请求同一来源族产生两份版本均为 1 的样本。原失败，新通过，原单关闭 409。保守拒绝有必要，当前缺少明确的后继关系</td>
+<td>绑定原问题、授权改动、后继样本与同口径检查。独立复核后关闭原单。无关样本即使全通过也拒绝</td>
+</tr>
+<tr>
+<td>双轨对照到负责人决定</td>
+<td><a href="experience.json">对照卡</a>送审后特殊队列 1、常规任务箱 0。<a href="../../fdg/compare_surface.py">专项入口</a>与<a href="../../fdg/reviews.py">盲评工作流</a>分开</td>
+<td>负责人能从统一任务箱进入，获准范围内退回、决定、冻结或转盲评，有回执且可回到原差异。保留各自的盲态</td>
+</tr>
+<tr>
+<td>过程级变异</td>
+<td><a href="../../fdg/trajectory.py">通用对齐</a>按角色与文本对齐，<a href="../../fdg/trajectory_examples.py">示例</a>提供更丰富的动作。尚不能据此证明任意外部工具链都能对齐</td>
+<td>导入全新的跨轮状态、工具、人工、异步回执。插入澄清不改变后续业务锚点，重试不会重复计损失，有依赖证据才连因果边</td>
+</tr>
+<tr>
+<td>第二租户复制</td>
+<td><a href="kernel.json">零售租户</a>的订单系统仍沿用 booking 标识和预约能力</td>
+<td>不修改微核，新租户安装退款模板，重绑支付结果源，验证处理中、到账和冲正。仅迁移定义，无客户数据或权限随模板复制</td>
+</tr>
+<tr>
+<td>配置到外部 AI 执行</td>
+<td><a href="contract.json">工具目录</a>列出汇总、样本、建单、评测和界面提案。现有<a href="../01-data.md">资源预检</a>与调优任务没有完整的自动结算链</td>
+<td>用一条授权任务验证推荐、预留、回放、结算、撤权和人工接管。验证 A2UI 客户端只拿到授权字段，旧控制代次无新增动作</td>
+</tr>
+<tr>
+<td>真实客户与控制面</td>
+<td>现有<a href="../03-optimization.md">隔离回放及实验</a>有保护和恢复流程，外部履约、续办与到期结果未证明</td>
+<td>确认原业务界面、执行目标和独立结果源三方回执。分流按实际暴露计，恢复在目标端核实。观察窗成熟后复核客户结果</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s12"><h2><span>12</span>复现与判断</h2>
+<p><strong>版本边界</strong>　本次工程回归使用 12 月 19 日 16:15 左右冻结的本机版本，包含本次更名和测试更新。工作区随后新增的语音模块未纳入这轮验收，未改动该模块。第一次全量回归时，桌面端切换租户后只等待网址变化就访问旧批次，未找到结果区域。测试已补充新租户身份及目标大盘可见断言，再检查旧批次不可见。该流程在两种宽度的 Next 页面各复跑 4 次，兼容页各复跑 1 次，均通过。全量重跑见<a href="regression.json">工程回归</a>。</p>
+<p>在已有 Python 开发环境、Chromium 及 Next 静态构建的项目根目录执行。首次准备见<a href="../06-engineering.md">开发手册</a>。脚本只使用合成数据、临时数据库及本机回环服务，不读取现有租户库，不投递外部邀请。</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">.venv/bin/python</span> <span class="at">-B</span> manual/intent-audit/check_intent.py</span></code></pre></div>
+<p><a href="check_intent.py">检测器</a>会重新运行<a href="probe_kernel.py">内核</a>、<a href="probe_loop.py">业务流程</a>、<a href="probe_experience.py">交互</a>和<a href="probe_contract.py">版本约束</a>四组探针。退出码 1 表示至少一个既知反例仍成立，2 表示采集失败，0 表示这些特定反例未出现。<strong>退出码 0 仍须逐项核实正向行为。</strong> 例如关闭所有候选审批也能让 A01 消失，但这不能证明可以正确审批日期变更。单独执行各探针即可获得新 JSON 原始结果。</p>
+<p>再次验收时锁定版本、租户、环境、角色、操作号、预期与实测回执。分开展示业务反例、<a href="../ac-map.md">既有专项 44 条</a>、<a href="../../docs/07-acceptance.md">原型与集成及生产 28 条</a>和<a href="../../docs/10-efficiency.md">效率 8 条</a>。此前专项记录的 33 项覆盖、11 项部分覆盖只描述当时的证据。A05、A07、A09 等新增条件需要重新核对相关项，未完整重验前不发布新的整体通过率。</p>
+</section><footer>FDG · 业务效果优化平台　|　<a href="#top">回到开头</a>　|　<a href="brand.png">查看当前登录标识</a></footer></article></main>
+<script>
+for (const table of document.querySelectorAll("table")) {
+ const titles=Array.from(table.querySelectorAll("th"),th=>th.textContent);
+ for(const row of table.tBodies[0].rows) Array.from(row.cells).forEach((td,i)=>td.dataset.title=titles[i])
+}
+const rows=[...document.querySelectorAll("#s10 tbody tr")],buttons=[...document.querySelectorAll(".filter")],input=document.querySelector("input"),out=document.querySelector("output");
+let severity="";
+function refresh(){
+ const word=input.value.trim().toLowerCase();
+ for(const row of rows) row.hidden=!!((severity && severity!==row.cells[1].textContent)||!row.textContent.toLowerCase().includes(word))
+ out.textContent=rows.filter(tr=>!tr.hidden).length+" / "+rows.length+" 项";
+}
+for(const b of buttons) b.onclick=()=>{severity=b.dataset.value;buttons.forEach(e=>e.setAttribute("aria-pressed",String(e===b)));refresh()};
+input.oninput=refresh;refresh();
+const sections=[...document.querySelectorAll("section")],links=[...document.querySelectorAll("nav a")];
+function select(){let active=sections.filter(s=>s.getBoundingClientRect().top<110).length;links.forEach((l,i)=>l.classList.toggle("active",i===Math.max(0,active-1)))}
+window.addEventListener("scroll",select,{passive:true});select()
+</script></html>

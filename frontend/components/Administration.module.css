@@ -1,0 +1,260 @@
+.root {
+  --dim: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.root h2,
+.root a,
+.summary,
+.profile,
+.success,
+.search,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.root h2 > svg {
+  color: var(--brand);
+  flex: none;
+}
+.root h2 small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+  margin-left: 3px;
+}
+.root a {
+  gap: 5px;
+  font-size: 13px;
+}
+.root label {
+  min-width: 0;
+}
+.root :global(.panel) {
+  align-content: start;
+}
+.note,
+.success {
+  background: #f1f6ff;
+  border-radius: 8px;
+  color: #355585;
+  font-size: 13px;
+  line-height: 1.75;
+  padding: 13px 15px;
+}
+.success {
+  background: #ecf8f4;
+  color: #096b56;
+}
+.account {
+  display: grid;
+  grid-template-columns: minmax(320px, 1.5fr) minmax(240px, 1fr);
+  gap: 18px;
+  align-items: start;
+  max-width: 960px;
+}
+.profile {
+  gap: 12px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.profile > div {
+  min-width: 0;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  color: #1756c6;
+  background: #eaf1ff;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 600;
+}
+.facts {
+  margin: 0 0 4px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 13px 24px;
+  font-size: 13px;
+}
+.facts dt,
+.summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.facts dd {
+  margin: 0;
+  font-weight: 520;
+}
+.search {
+  width: 100%;
+  max-width: 650px;
+  gap: 9px;
+}
+.search label {
+  flex: 1;
+  position: relative;
+}
+.search label svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 11px;
+  color: var(--muted);
+}
+.search input {
+  padding: 8px 11px 8px 35px;
+  width: 100%;
+  font-size: 13px;
+}
+.search button {
+  flex: none;
+}
+.root .table {
+  table-layout: fixed;
+  min-width: 0;
+  width: 100%;
+}
+.table :is(th, td) {
+  padding: 13px 12px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.table th {
+  color: #526681;
+  background: #f6f8fc;
+  padding-block: 11px;
+  font-weight: 540;
+  font-size: 12px;
+}
+.table th:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.table th:last-child {
+  border-radius: 0 7px 7px 0;
+}
+.table b {
+  font-weight: 560;
+}
+.table small {
+  margin-top: 3px;
+  font-size: 12px;
+  display: block;
+}
+.table time,
+.table code {
+  font-weight: 450;
+  font-size: 12.5px;
+  color: #435975;
+}
+.table button:global(.ghost) {
+  padding: 3px 6px;
+  margin-left: -6px;
+}
+.table button:global(.ghost):hover {
+  color: #a6332b;
+  background: #fff0ee;
+}
+.dialog {
+  overflow-wrap: anywhere;
+  max-width: calc(100vw - 24px);
+}
+.dialog > div:first-child {
+  margin-bottom: 18px;
+}
+.dialog > div:first-child button {
+  padding: 4px;
+}
+.dialog pre {
+  background: #f0f4fa;
+  user-select: all;
+  padding: 16px;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: center;
+}
+.fields {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@container (max-width: 745px) {
+  .account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .table,
+  .table tbody {
+    display: block;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-block: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .table tr:last-child {
+    padding-bottom: 0;
+  }
+  .table td {
+    display: grid;
+    grid-template-columns: 79px minmax(0, 1fr);
+    gap: 0 9px;
+    align-items: baseline;
+    justify-items: start;
+    border-bottom: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .table td::before {
+    content: attr(data-label);
+    font-weight: 430;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .table td small {
+    grid-column: 2;
+    margin-top: 1px;
+  }
+}
+@media (max-width: 520px) {
+  .dialog {
+    padding: 18px;
+    border-radius: 12px;
+  }
+  .search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .search input,
+  .dialog .fields :is(input, select),
+  .account input {
+    font-size: 16px;
+  }
+  .search button {
+    padding-inline: 10px;
+  }
+  .search button[type='reset'] {
+    justify-self: start;
+  }
+}

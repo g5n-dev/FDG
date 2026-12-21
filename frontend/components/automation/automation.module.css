@@ -1,0 +1,483 @@
+.page {
+  min-width: 0;
+}
+.page h2,
+.heading,
+.heading a,
+.sample,
+.record,
+.check,
+.safe,
+.message,
+.track,
+.track > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.heading,
+.message {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.heading a {
+  gap: 4px;
+  font-size: 13px;
+}
+.heading h2 svg {
+  color: var(--brand);
+}
+.heading :global(.row) {
+  gap: 0;
+}
+.heading b,
+.sample b,
+.record b,
+.check b {
+  font-size: 14px;
+  font-weight: 550;
+}
+.heading small,
+.record small,
+.sample small,
+.check small,
+.message small {
+  display: block;
+  font-size: 12px;
+}
+.heading small {
+  margin-bottom: 4px;
+}
+.setup,
+.filters,
+.fields,
+.metrics {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.setup {
+  grid-template-columns: minmax(0, 1.2fr) minmax(345px, 1fr);
+}
+.selection,
+.config {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.filters {
+  gap: 10px;
+}
+.filters input,
+.filters select {
+  font-size: 13px;
+}
+.scroll {
+  overflow: auto;
+  max-height: 340px;
+  min-height: 70px;
+}
+.sample,
+.record {
+  padding: 13px 0;
+  border-bottom: 1px solid #edf0f5;
+  color: var(--ink);
+  gap: 13px;
+}
+.sample {
+  cursor: pointer;
+}
+.sample input,
+.check input {
+  flex: none;
+  margin: 0;
+}
+.sample > span:first-of-type,
+.record > div {
+  flex: 1;
+  min-width: 0;
+}
+.sample:last-child,
+.record:last-child {
+  border: 0;
+}
+.sample:hover,
+.record[href]:hover {
+  background: #f8faff;
+  color: var(--brand);
+  text-decoration: none;
+}
+.breakdown {
+  margin-top: auto;
+  padding: 15px;
+  background: #f6f8fc;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.breakdown small {
+  font-size: 12px;
+}
+.bar {
+  background: #f4d7a8;
+  border-radius: 5px;
+  height: 6px;
+  margin: 10px 0;
+  overflow: hidden;
+}
+.bar i {
+  background: #228b76;
+  height: 100%;
+  display: block;
+  border-radius: 5px;
+}
+.check,
+.message {
+  background: #eff5ff;
+  border-radius: 9px;
+  padding: 15px;
+  gap: 10px;
+  color: #234677;
+  font-size: 14px;
+}
+.check {
+  cursor: pointer;
+  align-items: flex-start;
+}
+.check input {
+  margin-top: 3px;
+}
+.check small,
+.message small {
+  margin-top: 4px;
+  line-height: 1.65;
+}
+.config details {
+  font-size: 13px;
+}
+.fields {
+  margin: 12px 0;
+  gap: 10px 14px;
+}
+.config .start {
+  font-size: 14px;
+  padding: 11px;
+  gap: 8px;
+  margin-top: auto;
+}
+.safe {
+  font-size: 12px;
+  margin-top: -5px;
+  justify-content: center;
+}
+.history {
+  margin-top: 16px;
+}
+.history .heading {
+  margin-bottom: 6px;
+}
+.track {
+  margin: 6px 0 10px;
+  gap: 8px;
+}
+.track > div {
+  font-size: 13px;
+  color: var(--muted);
+  flex: 1;
+  white-space: nowrap;
+}
+.track > div:not(:last-child):after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #dce3ef;
+  margin-inline: 4px;
+}
+.track > div:last-child {
+  flex: 0 1 auto;
+}
+.track span {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #eff2f7;
+  border-radius: 100%;
+  font-size: 12px;
+}
+.track .current {
+  color: var(--brand);
+  font-weight: 600;
+}
+.track .current span {
+  background: var(--brand);
+  color: white;
+}
+.track .done {
+  color: #127e66;
+}
+.track .done span {
+  background: #e0f5ef;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.metrics > div {
+  background: #f5f8fc;
+  padding: 13px 16px;
+  border-radius: 9px;
+}
+.metrics b {
+  display: block;
+  font-weight: 610;
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  margin-top: 3px;
+}
+.metrics small {
+  font-size: 12px;
+}
+.sample small,
+.record small {
+  overflow-wrap: anywhere;
+}
+.record > small {
+  margin-left: auto;
+}
+@media (max-width: 1050px) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .track {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .track > div {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 5px;
+    flex: 1;
+  }
+  .track > div:last-child {
+    flex: 1;
+  }
+  .track > div:not(:last-child):after {
+    display: none;
+  }
+  .heading a,
+  .page small {
+    font-size: 12px;
+  }
+  .sample,
+  .record {
+    gap: 9px;
+  }
+  .sample b,
+  .record b {
+    font-size: 13px;
+  }
+  .metrics {
+    gap: 8px;
+  }
+  .metrics > div {
+    padding: 12px;
+  }
+  .record > small {
+    max-width: 92px;
+  }
+  .message {
+    font-size: 13px;
+  }
+  .sample > span:last-child {
+    white-space: nowrap;
+  }
+  .config,
+  .selection {
+    gap: 14px;
+  }
+}
+
+.intentTable td:last-child {
+  overflow-wrap: anywhere;
+}
+.intentTable details {
+  max-height: 180px;
+  overflow: auto;
+}
+@media (max-width: 960px) {
+  .page .intentTable,
+  .intentTable tbody {
+    display: block;
+    min-width: 0;
+  }
+  .intentTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .intentTable tr {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 5px 16px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .intentTable td {
+    padding: 0;
+    border: 0;
+  }
+  .intentTable td:first-child,
+  .intentTable td:nth-child(2),
+  .intentTable td:last-child {
+    grid-column: 1/-1;
+  }
+  .intentTable td:first-child {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .intentTable td[data-label]::before {
+    content: attr(data-label);
+    margin-right: 6px;
+    color: var(--muted);
+  }
+}
+
+.ruleFields {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 16px;
+  border: 0;
+  min-inline-size: 0;
+}
+.ruleFields[hidden] {
+  display: none;
+}
+
+/* Keep the task identity, current state and recovery controls together. */
+.monitor .hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: clamp(16px, 2.2vw, 28px);
+  border-radius: 18px;
+  color: #fff;
+  background: radial-gradient(ellipse at 94% 145%, #226551, transparent 55%), var(--forest);
+  margin-bottom: 16px;
+}
+.hero h1 {
+  color: inherit;
+  font-size: clamp(22px, 2.1vw, 28px);
+  letter-spacing: -0.035em;
+}
+.hero p {
+  color: #c5dfd6;
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.monitor .hero a {
+  background: var(--mint);
+  color: var(--forest);
+  border: 0;
+  font-weight: 600;
+}
+.monitor :is(button, a, summary) {
+  min-height: 44px;
+}
+.monitor :is(button, a, summary, input):focus-visible {
+  outline: 3px solid #139976;
+  outline-offset: 3px;
+}
+.monitor .hero a:focus-visible {
+  outline-color: white;
+}
+.monitor .heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.monitor .heading h2 {
+  line-height: 1.4;
+}
+.monitor .heading :global(.row) {
+  gap: 10px;
+}
+.monitor .heading small {
+  font-variant-numeric: tabular-nums;
+}
+.monitor .message {
+  background: #edf7f2;
+  color: #17493d;
+  border-left: 3px solid #27906e;
+}
+.monitor .message small {
+  color: #395d52;
+}
+.monitor .metrics > div {
+  background: #f4f8f6;
+  border: 1px solid #e2ede7;
+  border-radius: 12px;
+}
+.monitor .metrics b {
+  font-variant-numeric: tabular-nums;
+  color: #133d32;
+}
+.monitor .metrics small {
+  color: #4b635b;
+  line-height: 1.55;
+}
+.monitor .track .done span {
+  background: #d7f4e7;
+}
+.pending {
+  overflow-wrap: anywhere;
+}
+.pending p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--brand);
+}
+@media (max-width: 580px) {
+  .monitor .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .hero > div {
+    display: contents;
+  }
+  .hero p {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+    line-height: 1.55;
+  }
+  .monitor .heading :global(.row) {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .monitor .track {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .monitor .track > div {
+    white-space: normal;
+    text-align: center;
+  }
+  .monitor .metrics > div {
+    padding: 10px;
+  }
+  .monitor .metrics b {
+    font-size: 19px;
+  }
+}

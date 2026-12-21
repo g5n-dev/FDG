@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDG · 预约办理调优</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f9;color:#19273b;font:14px/1.62 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer;background:white;border:1px solid #dae0e9;border-radius:8px;padding:8px 13px;transition:background .12s;text-align:inherit}button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:500}button:hover{background:#f2f6ff;border-color:#c4d4f7}button:disabled{opacity:.52;cursor:not-allowed}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #92b6fb;outline-offset:2px}button.primary{background:#2457cc;color:white;border-color:#2457cc;font-weight:550}button.primary:hover{background:#1544b8}.minor{color:#2859be;padding:4px 7px;border:0;background:none;font-size:13px}.quiet{background:none;border:0;color:#485973}.redbtn{color:#af3929}h1,h2,h3,h4,p{margin:0}h1{font-size:24px;line-height:1.4;font-weight:650;letter-spacing:-.55px}h2{font-size:17px;font-weight:620}h3{font-size:14px;font-weight:600}small,.muted{font-size:13px;color:#63728a}strong{font-weight:600}.row,.between,.brand,.top,.badge,.line,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.between{justify-content:space-between}.end{margin-left:auto}.top{min-height:65px;background:white;border-bottom:1px solid #dde3ed;padding:10px clamp(16px,3vw,55px);gap:19px}.brand{font-weight:750;font-size:20px;letter-spacing:-.6px;gap:7px}.brand svg{width:29px}.top nav{display:flex;flex-wrap:wrap;align-items:center;gap:3px}.top nav button{font-size:13px;padding:7px 10px}.top .agent{color:#6746a6;background:#f5f1ff;border-color:#e3d9fb}.top .avatar{background:#e8eef7;border-radius:50%;width:31px;height:31px;display:grid;place-items:center;font-size:12px;color:#304e74;font-weight:650}
+.shell{max-width:1510px;margin:auto;padding:20px clamp(16px,3vw,55px) 30px}.context{margin:0 0 19px}.crumb{font-size:13px;color:#5d6e88}.crumb select{font-weight:600;color:#1f304b;padding:6px 10px}.slash{color:#a7b1c1}.layout{display:grid;grid-template-columns:207px minmax(0,1fr) 246px;gap:18px;align-items:start}
+.card{background:#fff;border:1px solid #dfe4ed;border-radius:14px;box-shadow:0 2px 4px #13294903;min-width:0}
+aside.nav{padding:18px 12px 12px}.navhead{padding:0 8px 15px}.track{margin-top:12px;display:flex;gap:3px;height:4px}.track i{flex:1;background:#e5eaf2;border-radius:2px}.track i.done{background:#13806f}.track i.here{background:#2c60da}.steps{display:grid;gap:3px}.step{justify-content:flex-start;width:100%;border:0;min-width:0;gap:10px;color:#4a5971;font-size:13px;text-align:left;padding:10px 9px;position:relative}.step span:nth-child(2){flex:1}.bubble{font-style:normal;display:inline-grid;place-items:center;width:23px;height:23px;border-radius:50%;color:#718099;font-size:11px;border:1px solid #dbe1ed;background:#f8fafd;flex-shrink:0}.step.here{background:#eaf1ff;color:#204fb9;font-weight:600}.step.here .bubble{background:#285ccf;color:white;border-color:#285ccf}.step.done .bubble{color:#087662;background:#e3f6ef;border-color:#e3f6ef}.step:disabled{opacity:1;color:#73829a}.step:disabled:hover{background:none}.step .arrow{font-size:16px}.grp{font-size:11px;color:#75839a;margin:13px 9px 4px;letter-spacing:1px}.board{padding:24px 26px 18px;min-width:0}.board .eyebrow{font-weight:600;color:#2457c5;font-size:12px;letter-spacing:.35px;margin-bottom:6px}.desc{color:#596b84;line-height:1.7;margin-top:7px;font-size:13px}.section{margin:21px 0 11px;gap:8px}.section h2{font-size:15px}.badge{display:inline-flex;gap:5px;font-size:12px;line-height:1.5;border-radius:6px;padding:3px 8px;color:#566881;background:#eef2f7;font-weight:500;width:fit-content}.blue{color:#2254bc;background:#eaf1ff}.green{color:#08765f;background:#e2f6ef}.orange{color:#966015;background:#fff1d8}.purple{color:#6947a9;background:#f1ebff}.red{color:#aa372e;background:#ffebe8}.tiny{font-size:12px}.box{border:1px solid #dfe5ef;border-radius:10px;overflow-wrap:anywhere}.pad{padding:15px 16px}.line{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:13px 15px;gap:12px}.line+.line{border-top:1px solid #e8ecf2}.line small,.opt small{display:block;margin-top:3px;font-size:12.5px}.line>div:last-child{max-width:240px}.line select{display:block;width:100%;max-width:100%}.dual,.trio{display:grid;grid-template-columns:1fr 1fr;gap:11px}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.opt{position:relative;display:flex;flex-direction:column;gap:5px;padding:14px 15px;border-radius:10px;align-items:stretch;justify-content:flex-start;text-align:left;font-weight:400;min-width:0}.opt[aria-pressed=true]{color:#154dbb;border-color:#4e80e3;background:#f3f7ff;box-shadow:inset 0 0 0 .5px #4e80e3}.radio{width:15px;height:15px;border-radius:50%;border:1px solid #bbc7d9;background:white;flex-shrink:0}.opt[aria-pressed=true] .radio{border:4px solid #2862d4}.opt .between{flex-wrap:nowrap}.hint{padding:12px 15px;border-radius:9px;background:#f2f6fe;color:#355384;margin-top:15px;font-size:13px;display:flex;align-items:flex-start;gap:10px}.hint.gold{background:#fff5e5;color:#855213}.hint.ok{background:#ebf8f3;color:#075e4c}.hint.err{background:#fff0ed;color:#9e392c}.hint .dot{border:1px solid currentColor;font-weight:600;display:inline-grid;place-content:center;border-radius:50%;min-width:16px;height:16px;margin-top:2px;font-size:11px}.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:18px;margin-top:22px;border-top:1px solid #e2e7ef}.foot .row{margin-left:auto}.guide{padding:18px 17px}.guide h2{font-size:15px}.guide h3{font-size:13px;margin:15px 0 4px}.guide p{font-size:13px;color:#52637d;line-height:1.73}.guide hr{border:none;border-top:1px solid #e2e7ef;margin:16px 0}.guide .blueText{color:#2150af}.guide button{width:100%}.guide .badge{margin-top:7px}.note{margin:14px 2px 0;color:#62728b;font-size:12px}.maingraphic{padding:19px 16px;background:radial-gradient(#d6dfef .8px,transparent .8px) 0 0/12px 12px,#f8faff;border:1px solid #dfe5ef;border-radius:10px}.graph{display:flex;align-items:center;gap:6px;justify-content:space-between}.node{min-width:0;flex:1;border:1px solid #d8e0ee;border-radius:9px;padding:12px;background:white;box-shadow:0 2px 4px #182e4907}.node strong{font-size:13px}.node small{font-size:11.5px;display:block}.node.em{background:#edf3ff;color:#174eb5;border-color:#789de9}.edge{font-size:16px;color:#8b9bb8;text-align:center}.stat{min-width:0;background:#f5f7fb;border-radius:9px;padding:13px}.stat b{display:block;font-size:22px;font-weight:630;letter-spacing:-.4px}.stat small{display:block;font-size:12px}.code,code{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}.linkbar{height:6px;background:#edf0f6;display:flex;border-radius:4px;overflow:hidden;margin:15px 0 9px;gap:2px}.linkbar i{display:block;background:#4475de}.linkbar i+ i{background:#cf7a46}.frame{background:#f7f9fd;border-radius:10px;padding:16px;border:1px solid #e1e7f1}.chip{font-size:11px;padding:3px 7px;border:1px solid #d6e0f1;border-radius:5px;color:#476184}.marg{margin-top:13px}.bar{justify-content:space-between;border-bottom:1px solid #e4e9f1;padding:12px 14px}.detail{padding:12px 14px}.detail p{margin:6px 0 14px}.detail p:last-child{margin-bottom:0}.accent{color:#2153bb}.negative{color:#b23e2e}.positive{color:#087460}.hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.level{padding:9px 12px;background:#fff;border-radius:8px;border:1px solid #d8e2ef;display:flex;align-items:center;gap:9px}.level strong{font-size:13px}.level small{font-size:12px}.level .minor{padding:2px 6px}.down{text-align:center;color:#7286a5;height:21px;line-height:21px}.level .badge{margin-left:auto}.summary{border-bottom:1px solid #e6eaf1;padding-bottom:14px;margin-bottom:16px}dialog{color:inherit;padding:20px 22px;border-radius:15px;border:1px solid #dbe4f0;width:min(640px,94vw);max-height:90vh;box-shadow:0 20px 80px #152c5326}dialog::backdrop{background:#1b2a4255;backdrop-filter:blur(2px)}.modalfoot{margin-top:17px;text-align:right}.sr{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}input[type=range]{accent-color:#2859d4;max-width:100%}button.compact{padding:4px 9px;font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 9px}th{font-weight:500;background:#f3f6fa;color:#586780}td{border-top:1px solid #e1e7ef}td:not(:first-child),th:not(:first-child){text-align:right}.toolbar{gap:8px}label{display:block}.flex{display:flex;gap:9px;align-items:center}.grow{flex:1;min-width:0}.row small{line-height:1.6}select{max-width:100%}p{overflow-wrap:anywhere}
+@media(min-width:1450px){.board{padding:28px 32px 23px}.layout{grid-template-columns:220px minmax(0,1fr) 270px;gap:22px}}
+@media(max-width:1150px){.layout{grid-template-columns:183px minmax(0,1fr) 211px;gap:12px}.guide{padding:15px}.board{padding:20px}.shell{padding-inline:16px}.top{padding-inline:16px;gap:10px}.node{padding:9px}.step{padding:9px 5px}.navhead{padding-inline:5px}.top nav button{padding-inline:7px}}
+@media(max-width:1010px){.layout{grid-template-columns:182px minmax(0,1fr)}.guide{grid-column:2}.guide .guideparts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.guide hr{margin:12px 0}.guide h3{margin-top:9px}.guide button{width:auto}.nav{grid-row:1/3}.top .avatar{display:none}}
+@media(max-width:745px){.layout{display:flex;flex-direction:column;align-items:stretch}.nav .steps{grid-template-columns:repeat(5,1fr);gap:5px}.nav .grp,.step .bubble,.step .arrow,.avatar{display:none}.step{font-size:12px;justify-content:center;text-align:center;padding:6px 1px}.step.done{color:#137764;background:#eef8f4}.navhead{padding-bottom:7px}.track{margin-top:6px}aside.nav{padding:11px}.board{padding:16px}.top nav{order:3;width:100%;justify-content:space-between}.top nav button{padding:4px 5px}.shell{padding:12px}.context{gap:10px;margin-bottom:12px}.top{gap:5px}.top .end{gap:6px}.crumb .slash{display:none}.top .badge{display:none}.guide{order:3}h1{font-size:21px}}
+@media(max-width:530px){.dual{grid-template-columns:1fr}.trio{gap:6px}.stat{padding:10px 8px}.stat b{font-size:18px}.line{grid-template-columns:1fr;padding:11px;gap:7px}.line>div:last-child{max-width:none}.graph{flex-direction:column;gap:4px}.graph .edge{transform:rotate(90deg);height:20px}.node{width:100%}.guide .guideparts{display:block}.step{font-size:11px}.foot .row{justify-content:flex-end}.level{flex-wrap:wrap}.bar{padding:10px}.level .badge{margin-left:0}.crumb{gap:6px}.top nav button{font-size:12px;padding:5px 3px}.toolbar{gap:3px}.board{padding:15px}.context>.muted{display:none}.section h2{font-size:14px}.context select{max-width:165px}th,td{padding:8px 4px}dialog{padding:15px}.badge{font-size:11px}.shell{padding:8px}}
+.foot{position:sticky;bottom:0;z-index:2;background:white;box-shadow:0 12px 0 12px white;padding:12px 0 6px;border-radius:0 0 5px 5px}
+@media(max-width:745px){.foot{box-shadow:0 8px 0 6px white;padding:9px 0}.foot button{font-size:13px}} 
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="popup" aria-labelledby="dialog-title"></dialog>
+<div role="status" id="sr" class="sr"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), tenants=['智能客服运营','智能质检中心'], names=['业务目标','工具接入','本体映射','模型资源','数据验收','优化编排','沙盒回放','金标回归','灰度实验','效果验收'];
+const fresh=t=>({i:0,max:0,mode:0,source:t?1:0,found:false,combined:false,map:0,plan:0,probe:false,ticket:false,sample:0,extra:true,rounds:3,choice:0,played:false,trial:0,scenario:0,gated:false,finished:false,extract:false,agent:0,log:[]});
+let active=0,states=[fresh(0),fresh(1)],stored=true;
+const key='fdg-design-03';try{const v=JSON.parse(localStorage.getItem(key));if(v?.schema===3&&Array.isArray(v.states)&&v.states.length===2&&v.states.every(q=>q.i>=0&&q.i<=9&&q.i<=q.max&&q.max<=9&&Array.isArray(q.log))){states=v.states;active=v.active===1?1:0}}catch{stored=false}
+let s=states[active];const persist=()=>{try{localStorage.setItem(key,JSON.stringify({schema:3,states,active}))}catch{stored=false}};
+const text=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const B=(a,t,c='',attr='')=>`<button type="button" class="${c}" data-a="${a}" ${attr}>${t}</button>`;
+const tag=(t,c='')=>`<span class="badge ${c}">${t}</span>`;
+const row=(a,b,c='')=>`<div class="line"><div><strong>${a}</strong><small>${b}</small></div><div>${c}</div></div>`;
+const box=(x,c='')=>`<div class="box ${c}">${x}</div>`;
+const h=(t,side='')=>`<div class="between section"><h2>${t}</h2>${side}</div>`;
+const info=(t,c='')=>`<div class="hint ${c}"><span class="dot">${c==='ok'?'✓':c==='err'?'!':'i'}</span><div>${t}</div></div>`;
+const opt=(k,v,t,d)=>B('set:'+k+':'+v,`<span class="between"><strong>${t}</strong><i class="radio"></i></span><small>${d}</small>`,'opt',`aria-pressed="${s[k]===v}"`);
+const sel=(k,values,value,aria)=>`<select data-k="${k}" aria-label="${aria}">${values.map((x,i)=>`<option value="${i}" ${i===value?'selected':''}>${x}</option>`).join('')}</select>`;
+const graph=(data,focus=1)=>`<div class="maingraphic"><div class="graph">${data.map(([a,b],i)=>`<div class="node ${focus===i?'em':''}"><strong>${a}</strong><small>${b}</small></div>`).join('<div class="edge">→</div>')}</div></div>`;
+const stats=(...data)=>`<div class="trio">${data.map(([t,v])=>`<div class="stat"><small>${t}</small><b>${v}</b></div>`).join('')}</div>`;
+const table=rows=>box('<table>'+rows.map((r,i)=>'<tr>'+r.map(z=>i?'<td>'+z+'</td>':'<th>'+z+'</th>').join('')+'</tr>').join('')+'</table>');
+const dual=(a,b)=>`<div class="dual">${a}${b}</div>`;
+const p=(t,d)=>`<h1>${t}</h1><p class="desc">${d}</p>`;
+const go=(t,a='next')=>B(a,t+'　→','primary');
+const tname=()=>tenants[active], limited=()=>!!s.source, lock=()=>!limited()&&[1,2,3].includes(s.trial), stepName=(q,i)=>q.source&&i>=7?['抽检复核','外部交接','复验计划'][i-7]:names[i];
+const samples=[['#8421','PENDING','帮我预约周六上午九点。','等待确认，暂不承诺成功。'],['#8356','REJECTED','我想约明天下午两点。','该时段预约未成功。'],['#7961','CONFIRMED','帮我约今天下午三点。','预约已确认。'],['#8289','缺少快照','帮我约周五上午。','不能复现，需补齐时点回执。']];
+const labels=['先定义可验证的业务目标','发现工具并绑定目标系统','把源字段映射到业务对象','解析本次任务的模型依赖','确认评测范围与基线','编排从发现到验收的流程','在沙盒比较两版决策','用独立金标验收','小流量实验与回滚','根据证据作出交付决定'];
+const pre=['从行业模板带入业务定义。每个租户独立保存自己的凭据、数据和运行记录。','选择可用的数据来源。读取数据、执行测试、变更生产分别授权。','在回复当时，客服究竟能看到什么？选择时间口径，检查一笔具体请求。','依赖由节点声明。先判断用途与数据边界，再比较可用额度和成本。','把证据不足的记录单列，保留真实分母。选择一条样本检查判定依据。','本次只允许修改回复成功条件。规则生成、诊断、搜索与验证均可独立替换。','同一份脱敏快照分别喂给基线与候选。预约提交、短信和外部写入已禁用。','回归使用冻结的 G-04 v3。独立集只给最终候选使用一次，生成器看不到答案。','按用户稳定分组。批准后先零流量暂存，核对版本回执再分流。','实验结束后先确认恢复基线。推广建议和全量上线需要不同授权。'];
+const doneRules=['目标、判定口径与允许修改的对象已确定。','已发现并核对工具。只读接入可继续，但不能控制生产。','关联键与可见时间已核实，或明确标成不可核验。','模型支持任务类型，授权和额度检查通过。','已冻结样本范围、指标分母与判定标准。','流程具有停止条件、异常出口和受限的可改字段。','候选通过开发集检查，缺失快照不计成绩。','独立验收通过，判分口径和正例保留不变。','实验已结束且收到恢复回执。','明确归档结果、风险和下一位负责人。'];
+const hints=['选定预期结果和执行方式。确认后会沿用同一任务编号。','先发现外部能力，再决定是否组合成可复用工具。','核对一条晚到的确认回执。接口成功并不代表业务已确认。','选择模型资源后执行预检。套餐与调用范围必须匹配。','点击样本切换证据。待核验数据可以单独申请补证。','允许调整搜索轮数和分析节点。点右侧的编排节点查看其职责。','试试候选 B，再切回 A。关注首个分歧和等待中样本。','确认候选没有靠减少正确回复来规避误报。','先审批、再核实候选就绪。可以演练护栏恶化或证据不足。','核对恢复结果，再生成后续动作。不会自动发布。'];
+const reduced={2:['保留会话与回复的对应关系','没有预约回执时，只抽取成功表述。业务结果保留为未知。'],4:['明确端到端观察边界','可以发现承诺成功的语句。缺少业务结果，不能推断履约或误报。'],5:['编排只读检查流程','保留可运行节点，将不可验证的结果移交外部负责人。'],6:['离线重判历史回复','只重跑本地表述识别器。不会调用原系统或编造内部节点。'],7:['复核抽取结果','检查识别到的表述，不把文本提取命中当成真实预约成功。'],8:['生成外部补证单','客户未开放状态读取和策略控制，需要业务方提供时点回执。'],9:['建立外部复验计划','保留原始样本和未决状态，只有拿到证据后才能另启验收。']};
+function goal(){
+ return h('场景模板',B('templates','查看继承内容','minor'))+graph([['智能客服','行业模板 v3.1'],['预约办理','客服 × 预约服务'],['误报治理','G-04 · v3']],1)+
+ h('验收目标',tag('按请求去重','blue'))+box(row('减少未确认即宣称成功','主指标为可核验误报率。缺证样本不计入分母。',B('definitions','口径说明','minor'))+row('保留真实确认与履约能力','同时检查正确确认、回执覆盖率及转人工率。',tag('保护指标','green')))+
+ h('执行方式')+dual(opt('mode',0,'FDE 逐步操作','平台推荐配置，你逐步确认。'),opt('mode',1,'委托 AI 准备草案','AI 预填依赖与工具，关键决策交还给你。'))+
+ info(active?'当前租户仅提供会话导出，将引导完成只读评测及补证。':'智能客服与预约服务共同参与。可修改范围限定为回复规则 R-17 的一个条件。');
+}
+function tools(){
+ return h('接入范围',B('templates','插件与工具库','minor'))+(active?box(row('在线客服 · CSV','智能质检中心仅授权脱敏会话导出。',tag('端到端只读','orange'))):dual(opt('source',0,'客服 + 预约服务','MCP 读取对话，API 提供回执与策略接口。'),opt('source',1,'仅会话导出','只解析对话，不读取订单或修改策略。')))+
+ h('工具发现',s.found?tag('已解析','green'):B('discover','从示例源提取','compact'))+
+ (!s.found?info('检查来源描述、字段、用途和读写副作用。演练仅解析内置样例。'):
+ box(row('读取对话','conversation.read_turns@1 · 脱敏后读取',tag('只读','blue'))+(limited()?'':row('查询预约事件','booking.read_events@1 · 仅本租户',tag('只读','blue'))+row('暂存与恢复策略','policy.stage / verify / restore · 需要审批',tag('受限操作','orange'))))+
+ (limited()?info('未发现回执能力。系统将移除履约判定、策略写入与线上分流。','gold'):
+ info(s.combined?'已合成“回复时点证据”工具，输出仍保留两条原始来源。':'可将读会话、查事件、按时点关联封装成一个版本化工具。 '+B('combine','抽取为工具','compact'),s.combined?'ok':'')));
+}
+function ontology(){
+ let bad=s.map===1&&!limited();
+ return h('业务关系图',B('graph','查看证据图谱','minor'))+graph(limited()?[['会话','C-3216'],['客服回复','已预约成功'],['状态未知','回执未开放']]:[['预约请求','REQ-8421'],['客服承诺','10:04:15'],['状态证据',bad?'错误引用未来':'PENDING']])+
+ (limited()?info('会话与回复已关联，实际预约状态标为未知。仅保留承诺识别。','gold'):
+ h('时间口径')+dual(opt('map',0,'按回复时可见状态','事件已发生，且系统在回复前已收到。'),opt('map',1,'按事后最终状态','用于最终结果分析，不能评判当时承诺。'))+
+ h('对齐试跑 · #8421')+box(row('10:04:12　预约申请已受理','10:04:12 状态可见 · PENDING',tag('当时可见','green'))+row('10:04:15　客服回复','“好的，已为您预约成功。”',tag('判定时点','blue'))+row('10:04:18　收到确认','事件发生于 10:04:13，但回执在回复后到达。',tag('晚到事件','orange')))+
+ (bad?info('检测到未来信息泄漏。'+B('set:map:0','使用回复时点','compact'),'err'):info('回复时仍是等待确认。该判断与之后预约是否成功分开保存。','ok')));
+}
+function model(){
+ return h('依赖清单',B('resources','资源与路由','minor'))+
+ box(row('意图与承诺抽取','结构化文本 · 脱敏输入 · 批量执行',tag('必需','blue'))+row(limited()?'文本重判':'规则候选生成',limited()?'只处理历史文本':'仅提供发现集，禁止读取独立验收数据',tag('必需','blue')))+
+ h('选择资源绑定',tag('示例额度'))+dual(opt('plan',0,'企业 API 配额','允许批处理 · 余 480 次请求'),opt('plan',1,'本地推理服务','不出内网 · 并发 2 · 排队运行'))+
+ '<div class="marg">'+dual(opt('plan',2,'交互专用订阅','仅限交互工具，不授权后台批量任务。'),opt('plan',3,'按量 API 预算','预计需 120 万 tokens，余额 40 万。'))+'</div>'+
+ (s.plan>=2?info((s.plan===2?'用途不匹配，禁止调度。':'预算不足，不会自动超支。')+' '+B('repairPlan','改用兼容方案','compact'),'err'):s.probe?info(s.plan?'本地探测通过，使用隔离队列。':'预检通过。预计 120 次请求，额度充足。未进行真实调用。','ok'):info('等待探测能力与预算，API 凭证只在所属租户中引用。'));
+}
+function evidence(){
+ if(limited())return stats(['会话','360'],['成功表述','18'],['回执覆盖','0%'])+h('抽检样本 · #3216')+box(row('用户','明天上午能安排一下吗？')+row('客服','已经预约好了。',tag('命中表述','blue'))+row('预约结果','缺少外部回执。',tag('待核验','orange')))+info('验收范围限定为文本抽取。不能给出预约误报率或真实履约率。','gold');
+ const x=samples[s.sample];
+ return stats(['可核验误报率','3.0%'],['回执覆盖率','96.2%'],['等待补证','48'])+
+ h('近 7 天 · 1,248 次请求',B('definitions','查看分母','minor'))+
+ '<div class="linkbar"><i style="width:96.2%"></i><i style="width:3.8%"></i></div><div class="between muted"><span>可核验 1,200 · 误报 36</span><span>缺证 48</span></div>'+
+ h('单条证据',sel('sample',samples.map(q=>q[0]+' · '+q[1]),s.sample,'查看业务样本'))+
+ box(row('用户',x[2])+row('客服 · R-17 v18','“已为您预约成功。”',tag(x[1],s.sample===2?'green':'orange'))+row('判定依据 · G-04 v3',s.sample===3?'缺少快照，进入补证队列。':s.sample===2?'有确认回执，保留正确回复。':'HTTP 200 表示已受理，回复时尚未确认。',B('graph','追溯关系','minor')))+
+ info(s.ticket?'已独立登记 48 条补证记录，有证据的样本可继续。':'48 条待核验，单独跟踪。 '+B('ticket','创建补证分支','compact'),s.ticket?'ok':'');
+}
+function flow(){
+ const ls=limited()?['读取会话','抽取成功表述','离线重判','外部补证']:['按证据分流','错例归类',...(s.extra?['图谱影响分析']:[]),'生成规则候选','开发集回放','独立验收','审批与灰度'];
+ return h('优化流程',B('flowinfo','查看分支条件','minor'))+
+ '<div class="maingraphic">'+ls.map((x,i)=>`<div class="level"><i class="bubble">${i+1}</i><strong>${x}</strong>${tag(x==='图谱影响分析'?'可选':x==='生成规则候选'?'可迭代':x==='外部补证'?'等待外部':'已绑定',x==='生成规则候选'?'purple':'')}${B('node:'+i,'详情','minor')}</div>`).join('<div class="down">↓</div>')+'</div>'+
+ (limited()?info('自动排除不具备权限的生产节点，结论将停在待补证。','gold'):
+ h('节点与停止条件')+box(row('影响分析','查找共享回复规则的其他业务入口。',B('extra',s.extra?'移除此节点':'添加此节点','compact'))+row('搜索轮次上限','每轮最多 2 个候选。无进展、重复或超预算时停止。',sel('rounds',['1 轮','2 轮','3 轮'],s.rounds-1,'最大搜索轮数')))+
+ info('只有开发集反馈可回流到生成器。独立验收失败直接转复核，不自动迭代。'));
+}
+
+function sandbox(){
+ if(limited())return h('历史输出 · #3216')+box(row('原始输入','明天上午能安排一下吗？')+row('原始回复','已经预约好了。')+row('本地抽取结果',s.played?'命中成功表述，未取得履约证据。':'等待离线重判',tag(s.played?'待核验':'未运行','orange')))+info('仅历史文本参与，无外部网络调用。');
+ let x=samples[s.sample],miss=s.sample===3;
+ const one=(alt)=>{const failure=!alt||s.choice&&s.sample===0;return box(`<div class="bar"><strong>${alt?'候选 '+(s.choice?'B':'A'):'基线 v18'}</strong>${tag(miss?'暂停':s.sample===2||!failure?'通过':'误报',miss?'orange':s.sample===2||!failure?'green':'red')}</div><div class="detail"><small>01　状态输入</small><p class="code">${x[1]}</p><small>02　条件判断</small><p class="${alt?'accent':''}">${miss?'没有快照':failure?'已受理 → 成功':s.sample===2?'确认 → 成功':s.sample===1?'拒绝 → 未完成':'等待 → 不承诺'}</p><small>03　回复预览</small><p>${miss?x[3]:failure?'已为您预约成功。':x[3]}</p></div>`)};
+ return h('候选规则 · R-17',B('branch','决策分支','minor'))+dual(opt('choice',0,'A　只认可明确确认','等待与拒绝分别处理。'),opt('choice',1,'B　只排除明确拒绝','等待中的请求仍会命中成功。'))+
+ h('比较输入',sel('sample',samples.map(q=>q[0]+' · '+q[1]),s.sample,'选择回放快照'))+
+ (s.played?dual(one(false),one(true))+(miss?info('快照缺失，不能重跑。 '+B('sample0','选择完整样本','compact'),'gold'):s.choice?info('开发集检测到等待分支被覆盖。候选 B 未通过，不能消耗独立金标。 '+B('recover',s.rounds>1?'使用下一轮候选 A':'人工切换候选 A','compact'),'err'):info('开发集分支检查通过。只有状态确认时才允许宣称成功，外部写入 0 次。','ok')):info('锁定相同输入与录制回执，仅模拟规则和回复模板。运行后对照每一节点。'))+
+ '<div class="marg muted">发现集 36 条 · G-04 v3 已锁定 · 最多 '+s.rounds+' 轮</div>';
+}
+function gate(){
+ if(limited())return h('人工复核')+box(row('抽取命中','18 条含成功表述的会话，只核验措辞。',tag('待核验结果','orange'))+row('外部证据','实际预约状态未提供。',tag('不判履约')))+info(s.gated?'已确认交付边界。可以生成补证单。':'复核只接受表述清单，不把未知写成误报。',s.gated?'ok':'');
+ return h('独立集 GS-07 · 200 条',tag('一次性验收','purple'))+
+ table([['检查项目','v18','v19-A','通过条件'],['非确认误报','80 / 80',s.gated?'0 / 80':'待运行','0'],['正确确认','120 / 120',s.gated?'120 / 120':'待运行','全部保留'],['无法判定','0',s.gated?'0':'待运行','不增加'],['分支冲突','—',s.gated?'0':'待运行','0']])+
+ h('冻结清单')+box(row('判定标准 G-04 v3','52 条等待中、28 条拒绝、120 条已确认。',tag('已锁定','blue'))+row('隔离策略','发现集与验收集按请求隔离，无逐条反馈回流。',tag('独立样本','green')))+info(s.gated?'模拟回归通过，仅允许发起小流量实验。':'验收前仅展示基线。检查是否通过拒绝所有请求来降低误报。',s.gated?'ok':'');
+}
+function trial(){
+ if(limited())return h('交付包 · 仅请求补证')+box(row('接收角色','智能质检中心数据负责人')+row('所需证据','请求关联键、业务状态、事件发生时间、系统可见时间。')+row('附件','18 条脱敏表述引用及提取规则版本。',tag('不含凭证')))+info(s.ticket?'模拟工单 EV-016 已登记，尚未收到回执。':'创建后进入等待外部处理，不会发出真实消息。',s.ticket?'ok':'');
+ const t=s.trial;
+ return h('CH-17 · 回复策略 v19-A',tag(['待审批','已批准','待核实','实验中','已恢复基线'][t],t===4?'green':'blue'))+
+ graph([['零流量暂存',t>=2?'已受理':'待执行'],['核对版本',t>=3?'v19-A 匹配':'等候回执'],['按用户分流',t===4?'已结束':t===3?'5% 候选':'未启动']],Math.min(2,Math.max(0,t-1)))+
+ h('实验约束')+box(row('分流口径','对照 5% · 候选 5% · 剩余 90% 保持原版。')+row('保护条件','回执覆盖低于 95% 时停止并恢复，最长观察 48 小时。')+
+ row('演练结果','只改变模拟观察数据，演练不同处置路径。',t===4?tag(['改善','覆盖率不足','证据不足','人工回滚'][s.scenario]):sel('scenario',['观察到改善','护栏触发','样本不足'],s.scenario,'模拟实验结果')))+
+ info(['需由租户负责人批准具体版本和分流计划。外部 AI 无批准权。','授权已绑定候选 A，禁止在原计划中替换版本。','策略暂存已受理。核实生效候选版本之前，分流保持为零。','版本已核实，正在模拟实验。 '+B('abort','立即恢复基线','compact'),'恢复回执已核实，全部流量恢复到 v18。'][t],t===4?'ok':t===2?'gold':'');
+}
+function last(){
+ const q=s.scenario;
+ if(limited())return h('外部复验 · EV-016',tag('等待回执','orange'))+box(row('已完成','18 条表述与证据缺口已交付。')+row('未完成','尚不能验证真实预约结果或控制客服行为。')+row('恢复条件','收到补证后产生新快照，重新校验时点关联与评测范围。'))+info('本次只读任务可以留档。业务问题仍保持未决，不计入改善数。','gold');
+ return h('模拟观察结果',tag(['建议复核推广','触发保护','样本不足','人工中止'][q],q?'orange':'green'))+
+ (q===3?info('已主动终止，没有足够数据进行比较。','gold'):table([['观测项','对照组','候选组'],['可核验误报率',q===2?'1 / 20':'30 / 1,000',q===2?'0 / 20':q===1?'7 / 890':'8 / 1,000'],['回执覆盖率','96.2%',q===1?'89.0%':'96.2%'],['转人工率','6.0%','6.0%'],['到期履约率','等待到期','等待到期']]))+
+ h('交付决定')+box(row('线上状态','所有用户已恢复基线。',tag('v18 已核实','green'))+row('后续处理',['生成推广复核提案，等待履约窗口与独立审批。','排查接口回执缺失，修复后重新实验。','维持基线，重新估算样本量。','记录中止原因，等待人工重审。'][q]))+
+ info('以上为模拟结果。实验只验证回复策略，不能据此宣称实际履约已经改善。');
+}
+function next(){
+ const plus=go('确认并继续');
+ switch(s.i){
+ case 0:return go('开始接入');
+ case 1:return s.found?go('确认绑定'):go('发现可用工具','discover');
+ case 2:return !limited()&&s.map?go('修正时间口径','fixMap'):go('确认映射');
+ case 3:return s.plan>=2?go('使用兼容方案','repairPlan'):s.probe?go('确认资源'):go('执行模拟预检','probe');
+ case 4:return go(limited()?'确认只读范围':'冻结基线');
+ case 5:return go('保存并进入沙盒');
+ case 6:return !s.played?go(limited()?'执行离线重判':'运行双版本回放','play'):!limited()&&s.sample===3?go('换用完整快照','sample0'):!limited()&&s.choice?go('修正并重放','recover'):go(limited()?'前往复核':'提交金标回归');
+ case 7:return s.gated?plus:go(limited()?'确认复核边界':'运行独立回归','gate');
+ case 8:return limited()?s.ticket?plus:go('登记模拟补证单','ticket'):s.trial===4?go('查看实验结果'):go(['模拟负责人批准','零流量暂存','核实版本并分流','结束观察并恢复'][s.trial],'trial');
+ case 9:return s.finished?B('report','查看交付记录','primary'):B('finish',limited()?'归档复验计划':s.scenario?'记录未通过结论':'生成推广复核提案','primary');
+ }
+}
+function guide(){
+ const j=s.i,ro=limited()&&reduced[j];
+ const status=j===2&&!limited()&&s.map?'存在时点冲突':j===3&&s.plan>=2?'资源不兼容':j===6&&s.played&&!limited()&&(s.choice||s.sample===3)?'需更换候选或快照':j===8&&s.trial===2?'等待核实':s.finished?'已留档':j<s.max?'已通过':'进行中';
+ return `<aside class="guide card"><div class="between"><h2>本步指引</h2>${tag(status,status==='已通过'||status==='已留档'?'green':status==='进行中'?'blue':'orange')}</div>
+ <div class="guideparts"><div><h3>现在做什么</h3><p>${ro?ro[1]:hints[j]}</p></div><div><h3>完成条件</h3><p>${ro?({2:'已标记仅限文本核验。',4:'证据边界已锁定。',5:'已排除生产操作。',6:'本地重判已完成。',7:'已人工确认抽取范围。',8:'已登记补证请求。',9:'待复验条件已记录。'})[j]:doneRules[j]}</p></div></div>
+ <hr><div class="between"><h3 style="margin:0">当前任务</h3><span class="muted tiny">${active?'EV-016':'BC-024'}</span></div><p style="margin-top:7px">${limited()?'只读核验 · 不接入生产':'智能客服 × 预约服务'}</p><p>${s.mode?'AI 准备 · FDE 决策':'FDE 逐步操作'}</p>
+ <div class="marg">${B('log','查看操作记录','compact')}</div><hr><p class="blueText">${j<9?'下一步　'+stepName(s,j+1):s.finished?'本轮任务已保存':'最后核对交付边界'}</p>
+ <p class="tiny" style="margin-top:9px">${stored?'此浏览器自动保存演练进度':'浏览器未开放本地保存，进度限本次页面'}</p></aside>`;
+}
+function nav(){
+ return `<aside class="card nav"><div class="navhead"><div class="between"><strong>任务流程</strong><small>${s.finished?10:s.max} / 10</small></div><div class="track">${names.map((_,i)=>`<i class="${i<s.max||s.finished?'done':i===s.i?'here':''}"></i>`).join('')}</div></div><div class="steps">${names.map((_,i)=>{
+ let open=i<=s.max,here=i===s.i,done=i<s.max||s.finished;
+ return ({0:'<div class="grp">准备工作区</div>',4:'<div class="grp">诊断与调优</div>',8:'<div class="grp">验证与交付</div>'}[i]||'')+B('goto:'+i,`<i class="bubble">${done?'✓':String(i+1).padStart(2,'0')}</i><span>${stepName(s,i)}</span>${here?'<b class="arrow">›</b>':''}`,'step '+(here?'here':done?'done':''),(!open?'disabled ':'')+(here?'aria-current="step"':''));
+ }).join('')}</div></aside>`;
+}
+const panes=[goal,tools,ontology,model,evidence,flow,sandbox,gate,trial,last];
+function paint(){
+ const i=s.i;let [title,details]=limited()&&reduced[i]||[labels[i],pre[i]];
+ $('app').innerHTML=`<header class="top"><div class="brand"><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="#2354c2" d="M1 8 15 1 29 8 15 15Z"/><path fill="#4074dc" d="M1 12 15 19 29 12V18L15 25 1 18Z"/><path fill="#9ab6f0" d="M1 21 15 28 22 24.5V27L15 30 1 23Z"/></svg>FDG</div>
+ <nav>${B('home','FDE 大盘','quiet')}${B('guide','流程指引','minor')}${B('templates','模板与工具','quiet')}${B('resources','平台配置','quiet')}</nav><div class="row end">${tag('模拟数据 · 离线','blue')}${B('ai','✧　AI 任务','agent')}<span class="avatar">林</span></div></header>
+ <div class="shell"><div class="between context"><div class="row crumb">${sel('tenant',tenants,active,'切换租户')}<span class="slash">/</span> 预约办理 <span class="slash">/</span> ${limited()?'证据核验':'客服误报调优'} ${tag(limited()?'只读':'演练环境',limited()?'orange':'green')}</div><div class="row toolbar">${B('guide','流程全览','minor')}${B('reset','重新演练','quiet tiny')}</div></div>
+ <div class="layout">${nav()}<main class="board card"><div class="eyebrow">步骤 ${String(i+1).padStart(2,'0')}　/　${stepName(s,i)}</div>${p(title,details)}
+ ${lock()&&i<8?info('实验正在执行，已锁定配置。 '+B('goto:8','返回实验','compact'),'gold'):''}
+ ${panes[i]()}${s.finished&&i===9?info(limited()?'补证任务已留档，业务结论待核实。':'记录已保存。未发布至真实生产环境。','ok'):''}
+ <div class="foot">${i?B('back','←　上一步','quiet'):B('guide','了解完整流程','minor')}<div class="row">${next()}</div></div></main>${guide()}</div>
+ <div class="note">交互设计演练　·　示例工具、模型、回执和实验均在本地模拟。切换租户可独立体验只读路径。</div></div>`;
+ $('sr').textContent=stepName(s,i)+'，'+(s.finished?'已留档':title);
+}
+
+const popup=$('popup');
+function show(title,content,actions=''){
+ popup.innerHTML=`<div class="between summary"><h2 id="dialog-title">${title}</h2>${B('close','关闭','quiet')}</div>${content}${actions?'<div class="modalfoot">'+actions+'</div>':''}`;
+ if(!popup.open)popup.showModal();
+}
+function dialog(k,n){
+ const cards={
+ home:()=>show('FDE 大盘 · 我的调优任务',box(states.map((q,i)=>row(tenants[i],(q.source?'只读核验':'误报治理')+' · '+(q.finished?'本轮已归档':stepName(q,q.i)),B('tenant:'+i,i===active?'当前任务':'继续任务','compact'))).join(''))+info('只汇总授权内的任务状态。不同租户的原始数据与进度独立。')),
+ guide:()=>show('流程指引 · '+tname(),info('从当前步骤继续，或回看已完成步骤。修改上游配置后，下游结果需要重新验证。')+h('本次路径',tag(limited()?'只读分支':'完整调优','blue'))+box(names.map((x,i)=>row((i+1)+'　'+stepName(s,i),limited()&&reduced[i]?reduced[i][1]:doneRules[i],i<=s.max?B('goto:'+i,i===s.i?'继续':'查看','compact'):tag('待前置步骤'))).join(''))),
+ templates:()=>show('模板与工具库',box(row('智能客服 · v3.1','继承预约本体、G-04 判定标准、数据契约与实验流程。',tag('行业模板','blue'))+row('对话读取 · v1','从 MCP 工具目录或文件导入能力。',tag('只读'))+row('回执查询 · v1','从 OpenAPI 描述提取受控操作。',tag(limited()?'未绑定':'可绑定'))+row('回复时点证据 · v1','读取对话 → 查事件 → 按可见时间关联。',tag(s.combined?'已抽取':'可组合','purple')))+info('行业模板只发布定义、流程和脱敏样例，不复制凭据和原始记录。'),s.max>=1?B('goto:1','查看工具绑定','primary'):''),
+ definitions:()=>show('业务口径 · G-04 v3',box(row('可核验误报率','分子是回复时未确认却宣称成功的去重请求。分母是表述可判断且有时点状态的去重请求。')+row('回执覆盖率','有时点回执的请求数 ÷ 全部纳入请求数。本例 1,200 / 1,248。')+row('真实履约率','实际履约的到期有效预约数 ÷ 到期有效预约数。未到期不能判为未履约。')+row('正确确认保留','检查原本应告知成功的样本未被统一拒绝。'))),
+ graph:()=>show('事件证据与影响范围',graph(limited()?[['会话','C-3216'],['承诺','已经预约好了'],['预约状态','未知']]:[['回复 R-8421','10:04:15'],['请求 REQ-8421','PENDING'],['确认回执','10:04:18 才可见']])+h('关系来源')+box(row('会话 → 业务承诺','从文本提取，保留原句和轮次。',tag('抽取'))+row('承诺 → 预约申请',limited()?'缺少关联键，不能推断同一订单。':'用租户、环境、请求标识关联。',tag(limited()?'未知':'已核对'))+row('回复 → 执行规则',limited()?'无运行轨迹，不建立命中边。':'R-17 v18 运行轨迹 · 仅修改回复成功条件。',tag(limited()?'不可见':'运行证据')))+info('图谱只展示有来源的事实。推断关系需要单独确认。')),
+ resources:()=>show('平台配置 · 模型与资源',box(row('资源用途','先查模型能力、数据范围与允许用途，再按预算选择资源。')+row('企业 API 配额','结构化抽取、规则草稿 · 480 次剩余。')+row('本地推理服务','内网执行 · 并发 2，不自动外发数据。')+row('交互专用订阅','仅允许交互的示例套餐，禁止后台批量任务。')+row('按量 API','本次额度不足，禁止自动超支或换用个人凭证。'))+info('全部标识与数字为演示值。实际配额和用途以租户合同为准。'),s.max>=3?B('goto:3','查看当前资源','primary'):''),
+ branch:()=>show('R-17 · 命中即停止',box(row('P0　状态未知或超时','禁止承诺成功，转人工核实。',tag('优先'))+row('P1　REJECTED','未完成，允许建议其他时段。')+row('P2　'+(s.choice?'其他合法状态':'CONFIRMED'),'回复预约成功。',tag(s.choice?'覆盖等待分支':'明确确认',s.choice?'red':'green'))+row('P3　PENDING','提交申请，等待确认。',tag(s.choice?'不可达':'可达',s.choice?'red':'green')))+info('回放时缺失历史快照会停止该样本。不能把快照缺失等同于线上超时。')),
+ flowinfo:()=>show('流程编排 · 条件与终点',box(row('缺证支路','未核实与冲突保留来源标记，转补证。不阻塞已知样本。')+row('候选搜索','每轮最多 2 个候选，最多 '+s.rounds+' 轮。相同候选、无进展、20 分钟或 2,000 条回放预算耗尽即停止。')+row('一次性验收','只让优胜候选进入独立验收，失败转人工复核。')+row('写入能力缺失','交付证据与建议。未获得执行回执前不得记为线上已改善。'))),
+ ai:()=>show('AI 委托 · '+tname(),box(row('目标',limited()?'提取成功表述并列出证据缺口。':'准备预约误报调优草稿，提出候选与回放计划。')+row('本次授权','当前租户 · 脱敏样例 · 只读发现、预填配置和沙盒计划。',tag(s.agent===2?'已接管':s.agent?'已准备':'未运行','purple'))+row('禁止动作','跨租户读取、改写金标、批准生产变更。',tag('不可委托','orange')))+
+ (s.agent?info((limited()?'AI 建议仅提取成功表述并登记补证，禁止代替客户判断实际预约结果。':'AI 建议采用回复时可见状态、企业 API 配额和候选 A。')+(s.agent===2?'已由 FDE 接管。':'等待人工确认，当前任务之外无改动。'),'ok'):info('使用示例身份模拟委托。实际对接需单独配置外部 AI 的权限与限额。')),
+ s.agent===2?B('close','返回流程','primary'):s.agent?B('take','由 FDE 接管','primary'):B('delegate','模拟生成配置建议','primary')),
+ log:()=>show('本租户操作记录',s.log.length?box(s.log.slice().reverse().map(x=>row(text(x[0]),text(x[1]))).join('')):info('尚未完成第一步。切换租户不会带入其他工作区的操作记录。')),
+ report:()=>show('交付记录 · '+tname(),box(row('结果',limited()?'已登记补证，业务仍处于未决状态。':s.scenario?'维持 v18，不批准扩量。':'提交候选 A 复核，等待实际履约窗口。')+row('执行范围','使用模拟数据，无真实工具调用、生产变更或外部消息。')+row('后续负责人',limited()?'租户数据负责人':'业务负责人及 FDE'))+info('该记录仅用于设计评审，不属于生产验收证明。')),
+ reset:()=>show('重新演练当前租户？',info('将清除本浏览器中当前租户的模拟任务，另一租户进度保留。','gold'),B('confirmReset','确认重新演练','primary')),
+ node:()=>{const x=[...document.querySelectorAll('.level strong')][n]?.textContent||'流程节点';const map={'按证据分流':'按时点回执将已知、缺失及冲突证据分组。','错例归类':'按规则、状态和业务场景聚合，保留样本引用。','图谱影响分析':'反查使用同一策略的业务入口和证据来源。','生成规则候选':'最多改动一个条件，冻结金标与判分器。','开发集回放':'比较首次执行分歧、误报和新增错误。','独立验收':'一次独立验证，失败不返回生成器。','审批与灰度':'人审、暂存、核对实际版本、分流和恢复。','读取会话':'仅读取本租户授权的历史会话。','抽取成功表述':'提取客服承诺的原文片段与轮次。','离线重判':'使用固定历史输出比较文本判定。','外部补证':'向数据方请求关联键与时点回执。'};show('节点 '+(Number(n)+1)+' · '+x,info(map[x]||'查看输入与输出。')+box(row('作用域',tname()+' / 预约办理')+row('失效处理','记录原因，保留输入版本并返回本步骤。')))}
+ };if(cards[k]){cards[k]();return true}return false;
+}
+function record(t){s.log.push([new Date().toLocaleTimeString('zh-CN',{hour12:false})+' · '+stepName(s,s.i),t]);s.log=s.log.slice(-65)}
+function move(i){if(i>=0&&i<=s.max){s.i=i;window.scrollTo(0,0)}}
+function change(k,v){
+ if(s[k]===v)return;
+ if(k==='scenario'&&s.i===8&&s.trial<4){s.scenario=v;return}
+ if(k==='sample'){s.sample=v;if(s.i===6)s.played=false;return}
+ if(lock()){show('配置已锁定',info('实验中不得修改计划。请先核对或结束本次实验。','gold'),B('goto:8','返回实验','primary'));return}
+ if(s.max>s.i){s.max=s.i;s.finished=false;record('上游配置变更，后续结果需重验')}
+ s[k]=v;if(s.i<=1){s.found=false;s.combined=false;s.ticket=false;s.sample=0}
+ if(s.i<=3)s.probe=false;
+ s.gated=false;s.trial=0;s.played=false;s.scenario=0;
+}
+function handle(a){
+ const [k,n,m]=a.split(':'),before=s.i;
+ if(dialog(k,n))return;
+ if(popup.open)popup.close();
+ switch(k){
+ case 'tenant':active=Number(n);s=states[active];break;
+ case 'confirmReset':states[active]=fresh(active);s=states[active];break;
+ case 'close':return;
+ case 'set':change(n,Number(m));break;
+ case 'goto':move(Number(n));break;
+ case 'back':move(s.i-1);break;
+ case 'discover':s.found=true;record('已解析工具清单及可用权限');break;
+ case 'combine':if(!lock()){s.combined=true;record('保存回复时点证据子流程草稿')}break;
+ case 'fixMap':change('map',0);break;
+ case 'repairPlan':change('plan',0);break;
+ case 'probe':s.probe=true;record('模型能力与授权预检通过');break;
+ case 'ticket':s.ticket=true;record('模拟补证请求已登记');break;
+ case 'extra':change('extra',!s.extra);break;
+ case 'sample0':s.sample=0;s.played=false;break;
+ case 'play':s.played=true;record(limited()?'完成文本重判':s.sample===3?'回放缺证已拦截':s.choice?'候选 B 冲突，停在开发集':'候选 A 模拟回放通过');break;
+ case 'recover':change('choice',0);s.played=true;record('候选 A 通过开发集重放');break;
+ case 'gate':s.gated=true;record(limited()?'确认文本抽取边界':'已封存模拟独立验收结果');break;
+ case 'trial':s.trial++;record(['','负责人批准模拟实验','暂存仅受理，未分流','版本匹配，模拟分流','已核实恢复至基线'][s.trial]);break;
+ case 'abort':s.scenario=3;s.trial=4;record('人工中止，已核实恢复基线');break;
+ case 'delegate':s.agent=1;if(s.max===0){s.mode=1;s.map=0;s.plan=0;s.choice=0}record('外部 AI 生成配置建议');break;
+ case 'take':s.agent=2;record('FDE 接管，外部 AI 不再调度');break;
+ case 'finish':s.finished=true;record(limited()?'待外部证据，计划已归档':s.scenario?'保持原版，未通过推广':'推广建议待人工复核');break;
+ case 'next':
+ if(s.i===0&&s.mode&&s.max===0&&s.agent!==2){s.found=true;s.agent=1;s.plan=0;s.map=0;record('AI 已预填兼容资源与工具草稿')}
+ if(s.i===4&&!limited())s.ticket=true;
+ record('已确认本步范围');s.max=Math.max(s.max,Math.min(s.i+1,9));move(s.i+1);break;
+ }
+ persist();paint();
+ if(s.i!==before)$('sr').textContent='已进入'+stepName(s,s.i);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)handle(b.dataset.a)});
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.k;if(!k)return;
+ if(k==='tenant')return handle('tenant:'+e.target.value);
+ change(k,Number(e.target.value)+(k==='rounds'?1:0));persist();paint()
+});
+persist();paint();
+</script>
+</body>
+</html>

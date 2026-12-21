@@ -1,0 +1,149 @@
+# FDG 协议讨论稿 v0.1。用于评审流程语义，尚无执行引擎。
+# 同一模板可以绑定不同租户。以下标识均为示例，无凭据、客户地址或真实业务数据。
+protocol: fdg/0.1
+kind: WorkflowTemplate
+id: booking-reply-optimization
+revision: 1
+trigger:
+  event: dataset.snapshot.ready@1
+  # 编译时先解析目标实例组合和绑定版本。同一快照可在不同绑定上独立运行。
+  deduplicate_by: [tenant_id, environment, binding_id, binding_revision, scenario_id, snapshot_id, workflow_id, workflow_revision]
+  input: aligned_booking_cases@1
+
+# 任务启动时解析并锁定。生成器不得读取独立验收集。
+pins:
+  baseline: reply-policy@18
+  judge: claim-consistency@3
+  discovery: trigger.snapshot
+  development: booking-dev@5
+  acceptance: booking-holdout@7
+  allowed_change: reply.success.condition
+  approval_scope: [tenant_id, target_id, environment, candidate_digest, experiment_plan_digest]
+
+limits:
+  max_rounds: 3
+  max_candidates_per_round: 2
+  max_replay_cases: 2000
+  max_search_minutes: 20
+  on_exhausted: review
+
+entry: partition
+steps:
+  partition:
+    use: evidence.partition@1
+    input: pins.discovery
+    # 三项都满足才进已知分支。未宣称成功的可判样本也计入分母。
+    by: assessment.eligibility
+    params:
+      ontology: booking@1
+      group_by: [tenant_id, environment, request_id]
+      preserve_reasons: true
+    outputs: [known, unknown]
+    # 两条支路分别运行。补证不阻塞有证据的样本。
+    fan_out:
+      - { port: unknown, when: nonempty, to: request_evidence }
+      - { port: known, when: nonempty, to: diagnose }
+      - { port: known, when: empty, to: unverified }
+  request_evidence:
+    use: review.create_evidence_request@1
+    input: partition.unknown
+    "on": { recorded: evidence_requested, failed: review }
+  diagnose:
+    use: diagnosis.cluster@1
+    input: partition.known
+    params: { judge: pins.judge, group_by: [rule_id, status_at_reply] }
+    "on": { actionable: propose, no_issue: stable, insufficient: review }
+  propose:
+    use: optimizer.generate@1
+    input: [diagnose.clusters, pins.baseline, loop.previous_dev_feedback]
+    params: { change_only: pins.allowed_change, candidates: 2 }
+    "on": { ready: sandbox, none: review }
+  sandbox:
+    use: replay.compare_batch@1
+    input: [propose.candidates, pins.development, pins.baseline, pins.judge]
+    params:
+      execution: recorded_responses
+      external_writes: deny
+      compare: [first_divergence, false_claims, valid_confirmations, unknown_rate]
+    "on": { complete: select, incomplete: review }
+  select:
+    use: optimizer.rank@1
+    input: sandbox.results
+    params:
+      minimize: false_claims
+      require: [no_new_conflicts, no_loss_of_valid_confirmations, no_increase_in_unknown_rate]
+      require_improvement_over_baseline: true
+    "on": { qualified: holdout, no_winner: iterate }
+  iterate:
+    control: bounded_repeat
+    feedback: select.dev_feedback
+    to: propose
+    stop_on: [budget_exhausted, repeated_candidate_digest, no_progress, operator_stop]
+    otherwise: review
+  holdout:
+    use: evaluation.gate@1
+    input: [select.winner, pins.acceptance, pins.judge, pins.baseline]
+    params:
+      max_attempts_per_run: 1
+      require: [false_claims_reduced, valid_confirmations_preserved, unknown_rate_not_increased]
+      expose_examples_to_optimizer: false
+    "on": { pass: route, fail: review, inconclusive: review }
+  route:
+    control: capability_switch
+    require_all: [policy.stage@1, policy.verify@1, experiment.run@1, policy.restore@1]
+    "on": { available: approve, unavailable: handoff }
+  handoff:
+    use: review.create_change_request@1
+    input: [select.winner, holdout.report]
+    "on": { recorded: waiting_for_external_change, failed: review }
+  approve:
+    control: await_approval
+    scope: pins.approval_scope
+    plan: { unit: user, control_pct: 5, treatment_pct: 5, remaining: baseline }
+    "on": { approved: stage, rejected: stopped, expired: stopped }
+  stage:
+    use: policy.stage@1
+    input: [select.winner, approve.receipt]
+    params: { initial_traffic_pct: 0, persist_idempotency_key_before_send: true }
+    "on": { accepted: verify, timeout: verify, rejected: review }
+  verify:
+    use: policy.verify@1
+    input: [stage.idempotency_key, select.winner_digest]
+    optional_input: [stage.operation_id]
+    params: { lookup_by: idempotency_key, deadline_seconds: 120 }
+    "on": { ready_and_matched: experiment, mismatch: review, unknown: reconcile }
+  experiment:
+    use: experiment.run@1
+    input: [approve.plan, verify.receipt]
+    params:
+      primary: false_claim_rate
+      guardrails: [receipt_coverage, completed_bookings, handoff_rate]
+      max_duration_hours: 48
+      target_expiry_action: restore_baseline
+    # 保存原实验结论。即使目标已自动止流，仍要核实恢复回执。
+    "on": { improved: rollback, guardrail_breached: rollback, inconclusive: rollback, interrupted: rollback }
+  rollback:
+    use: policy.restore@1
+    input: [pins.baseline, approve.receipt]
+    params: { verify: [baseline_digest, zero_treatment_traffic], skip_write_if_already_restored: true }
+    "on": { verified: after_restore, unknown: reconcile, failed: reconcile }
+  after_restore:
+    control: switch
+    input: experiment.outcome
+    "on": { improved: recommend, guardrail_breached: restored, inconclusive: restored, interrupted: restored }
+  recommend:
+    use: review.create_promotion_proposal@1
+    input: [experiment.report, select.winner_digest, rollback.receipt]
+    "on": { recorded: pending_promotion, failed: review }
+
+# 终点表达实际结果。建议、待核实、暂停均不得写为已改善。
+outcomes:
+  - evidence_requested
+  - unverified
+  - stable
+  - review
+  - waiting_for_external_change
+  - stopped
+  - reconcile
+  - restored
+  - pending_promotion

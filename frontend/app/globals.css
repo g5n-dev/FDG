@@ -1,0 +1,341 @@
+html {
+  color-scheme: light;
+}
+body {
+  font-synthesis: weight;
+  -webkit-font-smoothing: antialiased;
+}
+button:disabled {
+  pointer-events: none;
+}
+.fdg-logo,
+.brand-line,
+.top-left,
+.top-right,
+.tenant-control,
+.context,
+.page-status {
+  display: flex;
+  align-items: center;
+}
+.fdg-logo {
+  gap: 8px;
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.fdg-logo svg {
+  color: var(--brand);
+  width: 31px;
+  height: 31px;
+}
+.fdg-logo strong {
+  font-size: 24px;
+  letter-spacing: -1px;
+  font-weight: 760;
+}
+.fdg-logo span {
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  padding-left: 10px;
+  line-height: 1.1;
+  font-weight: 550;
+}
+.brand-line {
+  padding: 0 18px;
+  min-height: 77px;
+  justify-content: space-between;
+}
+.fdg-shell {
+  grid-template-columns: 226px minmax(0, 1fr);
+}
+.fdg-shell .wb-side nav {
+  padding: 2px 13px 18px;
+  scrollbar-width: thin;
+}
+.fdg-shell .wb-side nav a {
+  font-size: 14px;
+  padding: 8px 13px;
+  font-weight: 460;
+  margin: 2px 0;
+  gap: 11px;
+  color: #465853;
+  line-height: 1.55;
+}
+.fdg-shell .wb-side nav a[aria-current] {
+  background: var(--forest);
+  color: #fff;
+  box-shadow: 0 2px 4px #0a2c2212;
+}
+.fdg-shell .wb-side nav a[aria-current] svg {
+  color: var(--mint);
+}
+.nav-title {
+  margin: 18px 13px 6px;
+  font-size: 11px;
+  font-weight: 550;
+  color: #697c75;
+  letter-spacing: 0.8px;
+}
+.wb-side nav > div:first-child .nav-title {
+  margin-top: 10px;
+}
+.fdg-shell .wb-user {
+  padding: 13px 18px;
+}
+.wb-user a {
+  color: var(--ink);
+}
+.wb-user .wb-avatar {
+  color: var(--brand);
+  border-radius: 50%;
+  background: #ddf4e9;
+}
+.wb-user a:hover {
+  text-decoration: none;
+  color: var(--brand);
+}
+.fdg-shell .wb-top {
+  min-height: 65px;
+  padding: 0 30px;
+}
+.top-left,
+.top-right {
+  gap: 16px;
+  min-width: 0;
+}
+.tenant-control {
+  position: relative;
+  gap: 7px;
+  min-width: 0;
+}
+.tenant-control > svg {
+  pointer-events: none;
+  position: absolute;
+  left: 10px;
+  color: #425f57;
+}
+.tenant-control > svg:last-child {
+  left: auto;
+  right: 9px;
+}
+.fdg-shell .tenant-control select {
+  appearance: none;
+  padding: 8px 30px 8px 34px;
+  max-width: 280px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px #142a2206;
+}
+.context {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.context b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.top-right .badge {
+  white-space: nowrap;
+}
+.top-right .ghost {
+  color: var(--muted);
+}
+.fdg-shell .wb-view {
+  max-width: 1580px;
+  padding: 26px 30px 44px;
+}
+.fdg-shell .panel {
+  box-shadow:
+    0 2px 3px #102c2903,
+    0 5px 20px #102c2903;
+}
+.fdg-shell .page-head h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+.fdg-shell h2 {
+  font-size: 16px;
+  font-weight: 620;
+}
+.fdg-shell h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.fdg-shell .btn,
+.fdg-shell button {
+  font-size: 13px;
+}
+.fdg-shell .btn.primary,
+.fdg-shell button.primary {
+  box-shadow: 0 2px 3px #0d633e15;
+}
+.page-status {
+  padding: 15vh 14px;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.spin {
+  animation: spin 1s infinite linear;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.fdg-shell .wb-side nav a[aria-current] {
+  font-weight: 600;
+}
+.fdg-shell .wb-side nav a svg {
+  flex: none;
+}
+.fdg-shell .wb-top .badge {
+  border-radius: 20px;
+  padding: 4px 10px;
+}
+.fdg-shell .wb-top #refresh {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+.nav-shade {
+  display: none;
+}
+@media (max-height: 855px) and (min-width: 831px) {
+  .fdg-shell .wb-side nav a {
+    padding-block: 6px;
+  }
+  .nav-title {
+    margin-top: 12px;
+  }
+  .brand-line {
+    min-height: 60px;
+  }
+}
+@media (max-width: 1120px) {
+  .fdg-shell {
+    grid-template-columns: 202px minmax(0, 1fr);
+  }
+  .fdg-shell .wb-view {
+    padding: 20px;
+  }
+  .fdg-shell .wb-top {
+    padding: 0 20px;
+  }
+  .brand-line {
+    padding: 0 13px;
+  }
+  .brand-line .fdg-logo {
+    gap: 6px;
+  }
+  .brand-line .fdg-logo span {
+    font-size: 11px;
+  }
+  .context {
+    display: none;
+  }
+}
+@media (max-width: 830px) {
+  .fdg-shell {
+    display: block;
+  }
+  .brand-line {
+    padding: 0 12px 0 15px;
+  }
+  .fdg-shell .wb-side {
+    width: min(85vw, 264px);
+  }
+  .fdg-shell.shown:after {
+    display: none;
+  }
+  .nav-shade,
+  .nav-shade:hover {
+    display: block;
+    position: fixed;
+    z-index: 6;
+    inset: 0;
+    background: #0e231f69;
+    border-radius: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .fdg-shell .wb-top {
+    padding: 0 12px;
+    min-height: 56px;
+    gap: 6px;
+  }
+  .fdg-shell .wb-view {
+    padding: 18px 14px 36px;
+  }
+  .fdg-shell .tenant-control select {
+    max-width: 47vw;
+  }
+  .top-left,
+  .top-right {
+    gap: 5px;
+  }
+  .fdg-shell .page-head h1 {
+    font-size: 22px;
+  }
+  .fdg-shell .wb-side nav a {
+    padding-block: 10px;
+  }
+  .fdg-shell .panel {
+    max-width: 100%;
+  }
+}
+@media (max-width: 380px) {
+  .tenant-control > svg:first-child {
+    display: none;
+  }
+  .fdg-shell .tenant-control select {
+    padding-left: 9px;
+    font-size: 12px;
+  }
+  .top-right .badge {
+    font-size: 10px;
+  }
+  .top-left,
+  .top-right {
+    gap: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Keep the full descriptor readable in the compact workspace rail. */
+.brand-line .fdg-logo {
+  display: grid;
+  grid-template-columns: 32px auto;
+  column-gap: 8px;
+  row-gap: 1px;
+}
+.brand-line .fdg-logo svg {
+  grid-row: 1 / 3;
+}
+.brand-line .fdg-logo strong {
+  font-size: 22px;
+  line-height: 1.08;
+}
+.brand-line .fdg-logo span {
+  padding-left: 0;
+  border-left: none;
+  font-size: 11px;
+  line-height: 1.25;
+}

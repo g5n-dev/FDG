@@ -1,0 +1,44 @@
+.venv/
+.env*
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.coverage*
+htmlcov/
+var/
+# FDG_DATA_DIR can be anywhere. The temporary file uses uid("credentials_").
+initial-accounts.txt
+credentials_????????????????????
+*.sqlite*
+*.log
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/out-verify/
+frontend/next-env.d.ts
+*.tsbuildinfo
+artifacts/
+.mypy_cache/
+.venv-asr/
+
+# Private database copies and local keys
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.bak
+*.pem
+*.key
+*.p12
+*.pfx
+# Local ASR model weights and Hugging Face cache directories
+model.bin
+*.onnx
+*.safetensors
+**/.cache/huggingface/
+models--Systran--faster-whisper-*/
+# Local distribution bundles at the repository root.
+/FDG-*.zip
+/FDG-*.zip.sha256

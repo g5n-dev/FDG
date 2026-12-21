@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>问卷题面预览 · FDG</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9eef6;color:#193050;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+header,.group{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{padding:12px 22px;justify-content:space-between;border-bottom:1px solid #d6dfed;background:white}b{font-size:16px}small{font-size:12px;color:#536885}button,a{font:inherit;color:#234c9b;padding:7px 12px;border:1px solid #d5dfed;background:white;border-radius:8px;text-decoration:none;cursor:pointer}button[aria-pressed=true]{background:#e9f1ff;border-color:#a4bdef;color:#1749b2;font-weight:600}a{color:white;background:#2556bf;border-color:#2556bf}
+main{padding:15px;display:flex;flex-direction:column;align-items:center;gap:10px}iframe{border:0;border-radius:14px;max-width:100%;width:390px;height:min(844px,calc(100dvh - 136px));min-height:480px;box-shadow:0 3px 18px #1c375722;background:white}
+@media(max-width:620px){header{padding:12px}main{padding:8px}button,a{padding:8px;font-size:13px}iframe{height:calc(100dvh - 172px)}}
+</style>
+</head>
+<body>
+<header><div><b>FDE · 受邀者视角</b>　<small>试填副本不占名额，不回传答卷</small></div><div class="group"><button aria-pressed="true">手机</button><button aria-pressed="false">桌面</button><a id="open" target="_blank" rel="noopener">打开独立答卷 ↗</a></div></header>
+<main><small id="dimensions" aria-live="polite"></small><iframe title="受邀者问卷试填" sandbox="allow-scripts"></iframe></main>
+<script>
+const frame=document.querySelector('iframe'), buttons=[...document.querySelectorAll('button')];
+const names=['review.html','label.html',...[1,2,3].flatMap(n=>['forms/label-'+n+'.html','forms/review-'+n+'.html'])];
+const item=names.includes(location.hash.slice(1))?location.hash.slice(1):names[0];
+frame.src=item;document.getElementById('open').href=item;
+function update(){document.getElementById('dimensions').textContent=(item.includes('label')?'预期盲标':'匿名盲评')+'　·　当前题面宽度 '+frame.clientWidth+' px　·　切换尺寸保留本页试填内容'}
+buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach((t,k)=>t.setAttribute('aria-pressed',String(i===k)));frame.style.width=i?'1152px':'390px';update()});
+window.addEventListener('resize',update);update();
+</script></body></html>

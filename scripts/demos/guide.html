@@ -1,0 +1,205 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FDG · 企业级 FDE 治理工具</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:light;scroll-padding-top:38px}body{margin:0;font:16px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#32465e;overflow-wrap:anywhere}a{color:#1255bf;text-decoration:none}a:hover{text-decoration:underline}
+aside{position:fixed;inset:0 auto 0 0;overflow:auto;width:235px;padding:29px 15px;background:#f6f8fc;border-right:1px solid #dce4ef}
+#logo{display:flex;align-items:center;gap:9px;color:#12284d;font-size:13px;font-weight:580;margin:0 12px 29px}#logo b{font:800 24px Arial;letter-spacing:-1px}#logo em{font-style:normal;color:#61718b;border-left:1px solid #d1dcea;padding-left:10px}
+nav b{display:block;margin:22px 13px 5px;font-size:12px;color:#7084a4;letter-spacing:.12em}
+nav a{display:block;padding:6px 14px;color:#365274;font-size:14px;font-weight:510;border-radius:7px;margin:2px 0}nav a:hover{background:#ecf1f8;text-decoration:none}nav a.now{background:#e2edff;color:#1457c2;font-weight:650}
+main{margin-left:235px;padding:35px 6vw 80px}
+article{max-width:960px;margin:auto}
+h1,h2,h3,h4,strong{color:#102849}h1,h2,h3{line-height:1.4;letter-spacing:-.025em}h1{font-size:31px;margin:26px 0 12px}
+h2{font-size:23px;border-top:1px solid #dae4f0;padding-top:30px;margin:36px 0 14px}
+h3{font-size:19px;margin:30px 0 13px}
+p,ol,ul{margin:0 0 17px}li{margin:8px 0}li p{margin:0}p[align]{font-size:14px}
+img{max-width:100%;display:block}blockquote{margin:18px 0;border-left:3px solid #3575d9;padding:14px 20px;background:#f4f8ff;color:#1a4476}blockquote p:last-child{margin:0}
+code{font:14px/1.65 ui-monospace,Menlo,monospace;color:#153e70;background:#eff4fb;padding:2px 5px;border-radius:4px}pre{padding:18px 21px;background:#102541;border-radius:10px;overflow:auto}pre code{font-size:13px;background:none;color:#e1f1ff;padding:0}
+.scroll{overflow:auto;border:1px solid #dce5ef;border-radius:10px;margin:22px 0}table{width:100%;font-size:14px;line-height:1.7;border-collapse:collapse}td,th{vertical-align:top;padding:12px 15px}th{text-align:left;background:#f2f6fc;color:#16365e}td{border-top:1px solid #dce5ef}td:first-child{font-weight:550;color:#223e63}tr:hover td{background:#f9fbff}
+figure{margin:22px 0;border:1px solid #d9e2ef;border-radius:12px;overflow:hidden;box-shadow:0 7px 22px #23489009}
+figcaption{display:flex;align-items:center;padding:10px 14px;gap:9px;flex-wrap:wrap;background:#f7f9fc;border-top:1px solid #d9e2ef;font-size:13px}
+figcaption b{margin-right:auto;color:#425b78}figcaption button{cursor:pointer;font:inherit;color:#17478a;background:white;border:1px solid #cbdbf1;border-radius:6px;padding:4px 11px}figcaption button:hover{background:#e9f2ff}button:disabled{opacity:.48;cursor:default}
+.chart{padding:15px 10px;max-width:100%;overflow:auto}.chart svg{min-width:620px;display:block;margin:auto}footer{margin-top:50px;padding:22px 0;border-top:1px solid #e0e8f0;color:#64799a;font-size:13px}
+@media(max-width:850px){aside{position:static;padding:12px 16px;width:auto;overflow:visible;border-bottom:1px solid #dbe4ee}#logo{margin:0 0 7px}nav{display:flex;gap:4px;overflow:auto}nav a{white-space:nowrap;padding:6px 10px}nav b{display:none}main{margin:0;padding:22px 17px 56px}h1{font-size:25px}h2{font-size:21px}td{min-width:125px}td,th{padding:10px}figcaption{padding:9px;gap:5px}figcaption button{padding:3px 8px}figcaption b{width:100%}body{font-size:15px}}
+
+#query{width:100%;border:1px solid #cdd9e9;border-radius:8px;padding:9px 12px;font-size:14px;color:#102849;background:white}
+#query:focus{outline:2px solid #5595e8}
+#hits{max-height:50vh;overflow:auto;font-size:13px}
+#hits a{display:block;margin:5px 0;padding:8px 10px;background:white;border-radius:7px}
+#hits small{display:block;font-size:12px;color:#566a87;line-height:1.55}
+#hits a:hover{background:#e2edff;text-decoration:none}
+#hits:not(:empty){margin:8px 0}
+@media(max-width:850px){#query{font-size:16px;margin-bottom:6px}}
+
+#scope{margin:28px 0 36px;border:1px solid #d3e0ef;border-radius:15px;overflow:hidden;background:white;font-size:15px}
+#scope .contextBar{background:#0d2548;color:white;padding:21px 23px}
+#scope .contextBar small{color:#9ec3fc;font-size:12px;letter-spacing:.08em}
+#scope h3{color:white;margin:3px 0 14px;font-size:21px}
+#scope .choices{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+#scope button{font:inherit;color:#c9dbf7;background:transparent;border:1px solid #3f6089;border-radius:7px;padding:7px 4px;cursor:pointer}
+#scope button:hover{background:#213e68}
+#scope button[aria-pressed=true]{background:#eaf5ff;color:#163d79;font-weight:620;border-color:#eaf5ff}
+#scope .path{display:flex;gap:13px;align-items:center;flex-wrap:wrap;font-size:14px;padding-top:18px;color:#a5eddf}
+#scope .path i{color:#7197c3;font-style:normal}
+#scope .options{display:flex;flex-wrap:wrap;gap:8px 19px;padding:16px 22px;background:#f3f7fc;border-bottom:1px solid #dfe8f2;align-items:center;font-size:14px}
+#scope label{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#scope input{accent-color:#165cc6;width:16px;height:16px;margin:0}
+#scope dl{margin:5px 22px 12px}
+#scope dl div{display:grid;grid-template-columns:125px 1fr;padding:13px 0;gap:8px;border-bottom:1px solid #e3eaf4}
+#scope dt{color:#193f75;font-weight:620}
+#scope dd{margin:0}
+#scope .notation{padding:0 22px 17px;color:#627795;font-size:13px}
+@media(max-width:640px){#scope .choices{grid-template-columns:repeat(2,1fr)}#scope .contextBar{padding:16px}#scope .options{padding:14px 16px;gap:10px 18px}#scope .options b{width:100%}#scope dl{margin:0 16px 12px}#scope dl div{grid-template-columns:1fr;gap:2px}#scope .notation{padding:0 16px 16px}#scope .path{gap:6px}#scope h3{font-size:19px}}
+</style></head><body><aside><a id="logo" href="#home"><svg width="30" height="30" viewBox="0 0 36 36" fill="#1b61d9"><path d="m1 10 17-8 17 8-17 8Z"/><path opacity=".82" d="M1 14l17 8 17-8v6l-17 8-17-8Z"/><path opacity=".55" d="M1 24l17 8 11-5v4l-11 5-17-8Z"/></svg><b>FDG</b> <em>项目文档</em></a><input id="query" type="search" aria-label="搜索全文" placeholder="搜索全文" autocomplete="off">
+<div id="hits" aria-live="polite"></div><nav><!--menu--></nav></aside><main><article></article></main>
+<template id="scope-template">
+  <section id="scope" aria-labelledby="scope-title">
+    <div class="contextBar">
+      <small>架构推演　/　项目适配</small>
+      <h3 id="scope-title">换一个项目，哪些判断仍然成立？</h3>
+      <div class="choices" role="group" aria-label="项目形态">
+        <button type="button">单模型应用</button><button type="button">RAG</button>
+        <button type="button">工具型 Agent</button><button type="button">多智能体协作</button>
+      </div>
+      <div class="path"></div>
+    </div>
+    <div class="options">
+      <b>已有输入与输出</b>
+      <label><input type="checkbox" name="trace" checked>读取运行轨迹</label>
+      <label><input type="checkbox" name="result">读取外部结果</label>
+      <label><input type="checkbox" name="replay">隔离回放授权</label>
+    </div>
+    <dl aria-live="polite">
+      <div><dt>按任务验收</dt><dd></dd></div>
+      <div><dt>按运行诊断</dt><dd></dd></div>
+      <div><dt>核对实际结果</dt><dd></dd></div>
+      <div><dt>下一步能做什么</dt><dd></dd></div>
+    </dl>
+    <div class="notation">交互式设计说明。假设已有独立判据和对应适配器。选项只改变示意结果，不连接项目，也不授予生产写入权限。</div>
+  </section>
+</template>
+
+<script>
+const pages=/*pages*/,media=/*media*/;
+
+const book=document.querySelector('article'),nav=[...document.querySelectorAll('nav a')],reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const query=document.querySelector('#query'),hits=document.querySelector('#hits')
+let index
+function searchBook(){
+  const term=query.value.trim().toLowerCase()
+  hits.replaceChildren()
+  if(!term) return
+  if(!index) index=Object.entries(pages).map(([key,markup])=>{
+    const doc=document.createElement('template')
+    doc.innerHTML=markup
+    doc.content.querySelectorAll('svg').forEach(el=>el.remove())
+    const title=doc.content.querySelector('h1')?.textContent||key
+    return {key,title,text:doc.content.textContent.replace(/\s+/g,' ').trim()}
+  })
+  const matches=index.filter(item=>item.text.toLowerCase().includes(term))
+  matches.sort((a,b)=>Number(b.title.toLowerCase().includes(term))-Number(a.title.toLowerCase().includes(term)))
+  hits.textContent=matches.length?'找到 '+matches.length+' 篇文档':'未找到相关文档'
+  for(const {key,title,text} of matches){
+    const link=document.createElement('a'),snippet=document.createElement('small')
+    const start=Math.max(0,text.toLowerCase().indexOf(term)-18)
+    link.href='#'+key
+    link.textContent=title
+    snippet.textContent=(start?'…':'')+text.slice(start,start+64)+(text.length>start+64?'…':'')
+    link.append(snippet)
+    link.onclick=()=>{query.value='';searchBook();window.scrollTo(0,0)}
+    hits.append(link)
+  }
+  hits.scrollTop=0
+}
+query.addEventListener('input',searchBook)
+query.addEventListener('keydown',event=>{
+  if(event.key==='Enter') hits.querySelector('a')?.click()
+  if(event.key==='Escape'){query.value='';searchBook();query.blur()}
+})
+
+function demo(fig){
+ fig.id='demo-'+fig.dataset.kind;
+ const set=media[fig.dataset.kind],n=set.slides.length;
+ fig.innerHTML='<img width="1040" height="754" style="height:auto;aspect-ratio:1040/754"><figcaption><b></b><button class="mode"></button><button class="prev">上一步</button><button class="next">下一步</button></figcaption>';
+ const img=fig.querySelector('img'),label=fig.querySelector('b'),[mode,prev,next]=fig.querySelectorAll('button');
+ img.alt=fig.getAttribute('aria-label');let pos=reduce?0:-1;
+ function paint(){
+   img.src=pos===-1?set.gif:set.slides[pos];
+   label.textContent=pos===-1?'循环播放 · 合成工作区':'步骤 '+(pos+1)+' / '+n;
+   mode.textContent=pos===-1?'分步查看':'播放 GIF'; prev.disabled=pos<=0;next.disabled=pos===n-1;
+ }
+ mode.onclick=()=>{pos=pos<0?0:-1;paint()};prev.onclick=()=>{pos=Math.max(0,pos-1);paint()};next.onclick=()=>{pos=Math.min(n-1,pos+1);paint()};paint()
+}
+
+function showScopeExplorer() {
+  const profiles = [
+    {
+      path: ['输入', '模型', '字段校验', '输出'],
+      outcome: '用同一批任务的字段金标核对正确性和格式，按任务报告成功率。',
+      trace: '对照提示词版本、原始输出和解析记录，区分模型生成偏差与后处理错误。',
+      result: '核对下游实际保存的字段和最终版本。', unknown: '接收方是否保存了正确的字段',
+      unit: '一条字段约束', measure: '字段正确率和格式错误率'
+    },
+    {
+      path: ['查询', '召回', '重排', '引用生成'],
+      outcome: '检查结论是否正确、引用能否支持关键陈述。引用不可读时单列缺证。',
+      trace: '对照索引版本与候选集，检查目标证据在哪一步缺失，或已被召回却未被引用。',
+      result: '核对被采纳的版本及可关联的后续修订。', unknown: '结果是否被采纳或随后被纠正',
+      unit: '一个重排阈值', measure: '证据命中率、引用准确率和延迟'
+    },
+    {
+      path: ['目标', '选择工具', '校验参数', '执行', '返回'],
+      outcome: '核对可见输出是否符合任务要求。动作实际生效需要另查执行事实。',
+      trace: '定位第一次选错工具、参数偏差或额外重试，检查当时的授权与输入。',
+      result: '用操作号关联执行回执和最终状态，检查是否重复写入。', unknown: '工具动作是否生效或产生重复写入',
+      unit: '一条工具调用前置条件', measure: '任务完成率、误触发和重复操作'
+    },
+    {
+      path: ['分解任务', '并行协作', '交接', '汇总'],
+      outcome: '按最终产物和任务约束验收。委派次数和各节点局部分数单独报告。',
+      trace: '按子任务标识和交接产物对齐分支，查找最早丢失约束的交接点。',
+      result: '核对最终版本的签收记录和后续返工。', unknown: '接收方是否采纳最终产物或要求返工',
+      unit: '一条交接字段约束', measure: '最终任务完成率、交接遗漏和总成本'
+    }
+  ]
+  book.querySelector('h2').before(document.querySelector('#scope-template').content.cloneNode(true))
+  const panel=book.querySelector('#scope')
+  const choices=[...panel.querySelectorAll('button')]
+  const [trace,result,replay]=panel.querySelectorAll('input')
+  const [goal,diagnosis,receipt,action]=panel.querySelectorAll('dd')
+  let current=2
+  function renderScope(){
+    const profile=profiles[current]
+    choices.forEach((el,i)=>el.setAttribute('aria-pressed',String(i===current)))
+    panel.querySelector('.path').innerHTML=profile.path.map(s=>'<span>'+s+'</span>').join('<i aria-hidden="true">→</i>')
+    goal.textContent=profile.outcome
+    diagnosis.textContent=trace.checked?profile.trace:'只能标记端到端偏差。内部步骤不可见，具体原因仍待验证。'
+    receipt.textContent=result.checked?profile.result:'缺少外部证据，无法确认'+profile.unknown+'。'
+    action.textContent=replay.checked?
+      '固定输入与版本，在沙盒中只改'+profile.unit+'，对照'+profile.measure+'。'+(trace.checked?'':'只有端到端差异可判，内部因果仍待验证。'):
+      '可以提出调整'+profile.unit+'的建议。交给有执行权限的负责人，并附上复验条件。'
+  }
+  choices.forEach((el,i)=>el.onclick=()=>{current=i;renderScope()})
+  panel.addEventListener('change',renderScope)
+  renderScope()
+}
+
+function change(){
+ const [k,anchor]=decodeURIComponent(location.hash.slice(1)||"home").split("::")
+ book.innerHTML=(pages[k]||pages.home)+'<footer><a href="#home">项目首页</a>　·　<a href="#docs/README">文档导航</a>　·　正文和演示可离线阅读。源码链接依赖项目目录，本机应用入口需先启动服务。</footer>';
+ book.querySelectorAll("figure").forEach(demo);
+ if(k==='docs/principles') showScopeExplorer();
+ if(k==='home'){
+   const link=document.createElement('a')
+   link.href='#docs/principles::scope'
+   link.textContent='切换项目类型与权限，查看可以验证什么 →'
+   const line=document.createElement('p')
+   line.append(link)
+   book.querySelector('h2').before(line)
+ }
+ nav.forEach(a=>a.classList.toggle('now',a.getAttribute('href')==='#'+k));
+ document.title=(book.querySelector('h1')?.textContent||'FDG')+' · 项目文档'
+ window.scrollTo(0,0);
+ if(anchor){const node=book.querySelector('[id="'+CSS.escape(anchor)+'"]')||[...book.querySelectorAll('h2,h3,h4')].find(h=>h.textContent.replace(/\s+/g,'-').toLowerCase()===anchor.toLowerCase());node?.scrollIntoView()}
+}
+addEventListener('hashchange',change);change()
+</script></body></html>

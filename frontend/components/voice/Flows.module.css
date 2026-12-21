@@ -1,0 +1,458 @@
+.root {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace,
+.builder,
+.setup,
+.simulator,
+.inspector,
+.footer,
+.simulation,
+.empty,
+.caption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
+  align-content: start;
+}
+.workspace {
+  border: none;
+  padding: 0;
+  margin: 0;
+  gap: 16px;
+  font-size: 14px;
+}
+.workspace :is(label, button, select, input, small) {
+  min-width: 0;
+}
+.workspace :is(select, input) {
+  font-size: 13px;
+  width: 100%;
+  min-height: 37px;
+}
+.workspace input[readonly] {
+  color: #546882;
+  background: #f4f6fb;
+}
+.workspace select[aria-invalid='true'] {
+  border-color: #e9b85b;
+}
+.workspace svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.workspace h2 small {
+  font-weight: 450;
+}
+.scope,
+.controls,
+.clone,
+.caption small,
+.success,
+.simulation li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.scope {
+  padding: 11px 13px;
+  background: #f0f6ff;
+  border-radius: 8px;
+  color: #325a91;
+  line-height: 1.6;
+  font-size: 13px;
+  align-items: flex-start;
+}
+.scope svg {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+}
+.setupGrid,
+.facts,
+.pair {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+.setupGrid:has(label:nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clone {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  flex-wrap: wrap;
+}
+.clone select {
+  flex: 1;
+  max-width: 410px;
+}
+.clone button {
+  flex: none;
+}
+.controls {
+  flex-wrap: wrap;
+}
+.controls button,
+.clone button,
+.simulator button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 7px 11px;
+  gap: 6px;
+}
+.empty {
+  border: 1px dashed #c9d6e8;
+  background: linear-gradient(115deg, #f6f9fd, #fcfdff);
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  min-height: 190px;
+  padding: 24px;
+  gap: 9px;
+  border-radius: 10px;
+}
+.empty b {
+  color: #263e60;
+  font-weight: 590;
+  font-size: 15px;
+}
+.empty svg {
+  height: 30px;
+  width: 30px;
+  color: #5880bd;
+}
+.root .empty p {
+  color: #5e728e;
+  font-size: 13px;
+  max-width: 440px;
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.55fr);
+  gap: 20px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.steps {
+  list-style: none;
+  padding: 0 6px 0 0;
+  margin: 0;
+  min-width: 0;
+  max-height: 535px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.steps li {
+  position: relative;
+  padding-bottom: 14px;
+  min-width: 0;
+}
+.steps li:last-child {
+  padding-bottom: 0;
+}
+.steps li:not(:last-child)::after {
+  content: '';
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 23px;
+  height: 14px;
+  border-left: 2px solid #d4e0ef;
+}
+.root .steps button {
+  font-weight: 400;
+  text-align: left;
+  width: 100%;
+  background: #f9fbfd;
+  border: 1px solid #e1e8f2;
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr);
+  gap: 11px;
+  align-items: start;
+  padding: 12px;
+  white-space: normal;
+  border-radius: 9px;
+}
+.root .steps button:hover {
+  border-color: #a3bfe7;
+}
+.root .steps button[aria-current='true'] {
+  background: #eef5ff;
+  border-color: #91b9f4;
+}
+.ordinal {
+  display: grid;
+  place-items: center;
+  height: 25px;
+  width: 25px;
+  background: white;
+  border-radius: 50%;
+  border: 1px solid #ccd9e9;
+  color: #5c718d;
+  font-size: 12px;
+  font-weight: 600;
+}
+.steps button[aria-current='true'] .ordinal {
+  background: #1659d6;
+  color: #fff;
+  border-color: #1659d6;
+}
+.caption {
+  gap: 5px;
+}
+.caption b {
+  font-size: 14px;
+  color: #263b56;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.root .caption small {
+  font-size: 12px;
+  line-height: 1.5;
+  gap: 5px;
+}
+.caption small:first-child {
+  color: #446290;
+}
+.steps button[aria-current='true'] .caption small:first-child {
+  color: #1659d6;
+}
+.caption svg {
+  width: 14px;
+  height: 14px;
+}
+.inspector {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.inspector .controls {
+  gap: 6px;
+}
+.inspector .controls button {
+  padding: 7px 8px;
+}
+.inspector .controls .danger {
+  color: #9f342a;
+}
+.help {
+  color: #546e90;
+  font-size: 13px;
+  line-height: 1.6;
+  border-left: 2px solid #b7ceec;
+  padding-left: 10px;
+}
+.root .amber {
+  color: #935814;
+}
+.facts {
+  padding-top: 4px;
+}
+.simulation {
+  border: 1px solid #dce7f3;
+  border-radius: 9px;
+  gap: 9px;
+  padding: 14px;
+  background: #f8fafd;
+}
+.simulation ol,
+.issues ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.simulation li {
+  padding: 10px 0;
+  border-top: 1px solid #e2e9f2;
+  gap: 10px;
+}
+.simulation li:last-child {
+  padding-bottom: 0;
+}
+.simulation li span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #cedcf1;
+  background: #fff;
+  font-size: 12px;
+  flex: none;
+  color: #426087;
+}
+.simulation li div {
+  flex: 1;
+  min-width: 0;
+}
+.simulation li strong {
+  font-size: 13px;
+  color: #2a598d;
+  text-align: right;
+  font-weight: 500;
+  max-width: 46%;
+}
+.simulation li b {
+  font-weight: 570;
+}
+.simulation li small {
+  display: block;
+  margin-top: 2px;
+}
+.simulation[data-flow-result='verified'] {
+  background: #f4fcf9;
+  border-color: #c4e9dd;
+}
+.simulation[data-flow-result='verified'] li strong {
+  color: #06735f;
+}
+.footer {
+  position: sticky;
+  bottom: 12px;
+  scroll-margin-block: 12px;
+  z-index: 2;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 16px #29476510;
+  border-radius: 11px;
+  background: #fff;
+}
+.footer .controls button {
+  min-height: 44px;
+}
+.footer .controls button:focus-visible {
+  outline: 3px solid #265ac8;
+  outline-offset: 2px;
+}
+.issues,
+.root .problem,
+.success {
+  padding: 10px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.issues {
+  color: #835112;
+  background: #fff7e8;
+  max-height: 135px;
+  overflow: auto;
+}
+.issues ul {
+  list-style: disc;
+  padding-left: 18px;
+}
+.root .problem {
+  color: #9c372b;
+  background: #fff1ee;
+}
+.success {
+  color: #086b59;
+  background: #eaf8f3;
+}
+@container (max-width:850px) {
+  .setupGrid:has(label:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editor {
+    gap: 14px;
+    grid-template-columns: minmax(210px, 0.8fr) minmax(0, 1.6fr);
+  }
+  .inspector {
+    padding-left: 14px;
+  }
+}
+@container (max-width:720px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inspector {
+    padding-left: 0;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .steps {
+    max-height: 263px;
+  }
+  .root .steps button {
+    padding: 10px;
+  }
+  .steps li {
+    padding-bottom: 10px;
+  }
+  .steps li:not(:last-child)::after {
+    height: 10px;
+  }
+  .caption {
+    gap: 2px;
+  }
+  .setupGrid,
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .setupGrid > label:last-child:not(:nth-child(4)) {
+    grid-column: 1/-1;
+  }
+  .footer {
+    position: static;
+  }
+}
+@container (max-width:500px) {
+  .setupGrid,
+  .facts,
+  .setupGrid:has(label:nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pair {
+    gap: 9px;
+  }
+  .workspace :is(select, input) {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .controls button,
+  .clone button,
+  .simulator button {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .controls {
+    gap: 6px;
+  }
+  .clone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .clone select {
+    max-width: 100%;
+  }
+  .empty {
+    min-height: 165px;
+    padding: 18px;
+  }
+  .footer {
+    padding: 12px;
+  }
+  .footer .controls {
+    width: 100%;
+  }
+  .footer .controls button {
+    flex: 1 0 auto;
+  }
+  .footer .controls button.reload {
+    flex-basis: 100%;
+  }
+  .inspector .controls button {
+    padding: 6px 7px;
+  }
+}

@@ -1,0 +1,64 @@
+# 通用服务契约。所有名称为拟议的逻辑标识，模板提供词汇和实现绑定。
+protocol: fdg/0.1
+kind: ServiceContract
+id: service-case
+revision: 1
+scope: [tenant_id, environment, scenario_id]
+identity:
+  case: [tenant_id, environment, scenario_id, case_id]
+  interaction: [tenant_id, channel_id, interaction_id]
+  action: [case_id, logical_operation_id]
+  feedback: [case_id, interaction_id, feedback_id]
+  deduplication: [tenant_id, event_source, event_id]
+  # 同一事项可跨会话，一次会话可包含多项事项。
+  relation: many_to_many
+states:
+  interaction: [active, ended, resumed]
+  execution: [unsent, accepted, executed, rejected, reconciling]
+  outcome: [unknown, pending, achieved, not_achieved, revoked]
+  evidence: [verified, missing, ambiguous, stale]
+  feedback: [not_asked, skipped, no_response, provided]
+  follow_up: [not_needed, queued, in_progress, awaiting_confirmation, closed, reopened]
+events:
+  service.observed@1:
+    required: [case_id, observed_at, occurred_at, evidence_ref, source_revision]
+    may_update: [evidence, outcome]
+  feedback.received@1:
+    required: [case_id, interaction_id, feedback_id, visibility_scope, purpose]
+    optional: [rating, redacted_note, requests_help]
+    may_update: [feedback, follow_up]
+  assistance.requested@1:
+    required: [case_id, interaction_id, reason, operation_id]
+    may_update: [follow_up]
+    allow_without_rating: true
+  interaction.ended@1:
+    required: [interaction_id, ended_at]
+    may_update: [interaction]
+  receipt.unverified@1:
+    required: [case_id, logical_operation_id, reason]
+    may_update: [execution, evidence]
+next_action:
+  semantics: first_match_with_fallback
+  rules:
+    - { when: user_needs_help, suggest: resume_or_request_assistance }
+    - { when: execution_uncertain, suggest: reconcile_existing_operation }
+    - { when: evidence_insufficient, suggest: request_verification }
+    - { when: outcome_pending, suggest: check_original_progress }
+    - { when: outcome_achieved, suggest: view_proof }
+    - { when: outcome_not_achieved_or_revoked, suggest: explain_and_offer_recovery }
+  fallback: show_verified_contact_channel
+  constraints: [permission_check, capability_check, preserve_case_context, no_automatic_resubmission]
+template_slots:
+  required: [identity_resolution, outcome_definition, evidence_authority, communication_policy, maturity_window]
+  optional: [progress_lookup, human_handoff, opt_in_notification, optimization_actions]
+examples:
+  appointment: { intermediate: submitted, achieved: confirmed, later_outcome: attended }
+  refund: { intermediate: approved, achieved: settled, later_outcome: not_reversed_after_window }
+  repair: { intermediate: dispatched, achieved: restoration_verified, later_outcome: no_recurrence_after_window }
+invariants:
+  - interaction_end_never_marks_case_achieved
+  - feedback_never_overwrites_authoritative_outcome
+  - unresolved_help_does_not_require_feedback
+  - missing_evidence_never_proves_failure
+  - reopening_does_not_repeat_external_effect
+  - template_export_excludes_tenant_records_and_secrets

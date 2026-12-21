@@ -1,0 +1,182 @@
+# 角色与租户隔离设计样例。仅说明拟议判定逻辑，不能直接充当授权引擎或生产配置。
+protocol: fdg/0.1
+kind: TenantRolePolicy
+id: scoped-service-tasks
+revision: 1
+defaults:
+  decision: deny
+  explicit_deny_overrides: true
+  current_context: [tenant_id, environment, scenario_id, active_role, purpose, auth_revision]
+  active_tenant_count: 1
+  active_role_count: 1
+  identity_from: verified_session
+  client_scope_is_authority: false
+  separate_privileges: [read, modify, execute, export, approve, delegate]
+  aggregate_view: explicit_per_tenant_grant_and_combination_grant
+  export: explicit_grant_only
+authorization:
+  all_required:
+    - active_membership_and_scope
+    - effective_role_allows_action
+    - purpose_and_resource_match
+    - active_grant_time
+    - row_and_field_projection
+    - valid_current_stage
+    - no_conflicting_participation
+  for_target_operations: [target_binding_supports_requested_capability]
+  for_assigned_tasks: [assigned_subject, assignment_revision, checkpoint, matching_task]
+  for_writes: [recheck_scope, expected_revision, idempotency_key, allowed_fields]
+  for_delegation: [current_principal_grant, named_tools, delegated_fields, delegated_budget, delegation_expiry]
+  grant_time: { clock: server, interval: "[valid_from, valid_until)" }
+  evidence_time:
+    require_both_before_or_at: [occurred_at, observed_at]
+    cutoff: authorized_checkpoint
+    same_turn_order: include_authorized_input_exclude_later_output
+  row_filter_before: [search, similarity, join, count, facets, graph, sort, summarization, export]
+  unauthorized_reference: generic_unavailable_no_existence_signal
+  mixed_write_batch: reject_before_any_write
+identity:
+  task: [tenant_id, environment, scenario_id, task_id, source_revision, assignment_id]
+  source: [tenant_id, environment, scenario_id, source_family_id, source_revision, case_id]
+  operation: [tenant_id, environment, scenario_id, task_id, source_revision, assignment_id, subject_id, action, operation_id]
+  projection_cache: [tenant_id, environment, scenario_id, purpose, task_id, source_revision, assignment_id, subject_id, active_role, checkpoint, auth_revision, visibility_revision]
+roles:
+  platform_admin:
+    scope: service_metadata
+    allow: [platform.manage_catalog, tenant.manage_lifecycle, platform.read_health]
+    deny: [tenant.read_content, secret.read, gold.read_answers, change.approve]
+  tenant_admin:
+    scope: current_tenant_administration
+    allow: [membership.manage, grant.request, binding.manage_references, grant.revoke]
+    deny: [grant.approve_own_request, secret.read, case.unrestricted_read]
+  grant_reviewer:
+    scope: assigned_restricted_access_request
+    allow: [grant.approve_scoped, grant.reject]
+    deny: [grant.approve_own_request, grant.extend_requested_scope, tenant.read_content]
+  fde:
+    scope: individually_granted_tenants
+    allow: [portfolio.read_authorized_counts, case.diagnose, candidate.create, development.replay, change.propose]
+    deny: [customer_data.merge, holdout.read_answers, change.approve]
+    # 当前租户单独授权给 FDE。汇总、诊断和其他租户的分发权均不继承。
+    conditional_grants:
+      questionnaire_delivery:
+        default: deny
+        requires: [current_tenant_fde_membership, explicit_delivery_grant, authorized_batch_scope, valid_grant_time]
+        scope: [tenant_id, environment, scenario_id, batch_scope, purpose, valid_from, valid_until]
+        operations:
+          selection: [candidate.search, candidate.preview, batch.confirm]
+          initiation: [questionnaire.create, questionnaire.preview_filtered, questionnaire.lock_revision]
+          distribution: [task.assign, task.reassign, invitation.send, invitation.remind, invitation.revoke]
+          quality: [questionnaire.check_completeness, questionnaire.read_anonymous_conflict_counts, evidence.request, questionnaire.request_independent_review]
+          collection: [questionnaire.read_progress, questionnaire.collect_authorized_summary, questionnaire.link_followup]
+        deny: [blind.read_submissions, annotation.submit_for_other, submission.edit, questionnaire.adjudicate_own, questionnaire.review_own, questionnaire.label_own, gold.freeze]
+        on_tenant_switch: recheck_for_new_tenant
+  blind_annotator:
+    scope: current_assignment
+    read: [anonymous_task_ref, redacted_input_prefix, selected_evidence, guideline, own_draft]
+    write: [expectation, evidence_refs, confidence, rationale, abstention]
+    allow: [annotation.save_own, annotation.submit_own, task.recuse, evidence.request]
+    deny: [future.read, sibling.read, peer.read, gold.freeze, export.create]
+  blind_reviewer:
+    scope: current_assignment
+    read: [anonymous_task_ref, authorized_checkpoint_evidence, rubric, randomized_outputs, own_draft]
+    write: [dimension_scores, preference, rationale, evidence_refs, abstention]
+    allow: [rating.save_own, rating.submit_own, task.recuse, evidence.request]
+    deny: [version.read_identity, peer.read, export.create]
+  adjudicator:
+    scope: assigned_dispute
+    allow: [dispute.submit_independent_answer, dispute.read_anonymous_differences_after_seal, dispute.resolve, evidence.request]
+    deny: [original_submission.replace, dispute.resolve_own]
+  gold_owner:
+    scope: assigned_dataset_and_partition
+    allow: [gold.check_lineage, gold.inspect_authorized_review, gold.freeze_resolved, gold.create_revision]
+    deny: [gold.freeze_disputed, original_submission.replace, holdout.share_with_optimizer]
+  business_approver:
+    scope: assigned_change_request
+    read: [target_scope, proposed_diff, aggregate_report, guardrails, recovery_plan]
+    allow: [change.approve, change.reject]
+    deny: [change.approve_own, change.edit_candidate, production.execute]
+  auditor:
+    scope: explicit_audit_assignment
+    allow: [audit.read_redacted, audit.check_decision_chain]
+    deny: [case.unrestricted_read, identity_mapping.unrestricted_read, task.act_for_other]
+  delegated_ai:
+    scope: intersection_of_agent_principal_tenant_and_task_grants
+    allow: [task.read_scoped, tool.invoke_explicitly_delegated, draft.propose]
+    deny: [expert.count_as_independent, change.approve, grant.delegate, gold.freeze]
+  change_executor:
+    scope: exact_approved_plan
+    allow: [policy.stage, policy.verify, experiment.run, policy.restore]
+    requires: [effective_capability_binding, signed_approval, matching_plan, independent_execution_identity]
+    pin: [tenant_id, target_id, environment, candidate_digest, experiment_plan_digest]
+    emergency_restore: separate_preapproved_reduction_only
+separation:
+  identity: verified_person_or_accountable_delegator
+  conflict_scope: [tenant_scoped_source_family, authorized_common_source_ref, related_candidate]
+  same_case_number_does_not_prove_shared_source: true
+  expert_pool_shared_fields: [qualification, language, domain, availability]
+  tenant_local: [membership, alias, task, submission, workload_details]
+  distinct_people_required:
+    - [questionnaire_initiator, same_batch_blind_annotator]
+    - [questionnaire_initiator, same_batch_blind_reviewer]
+    - [questionnaire_initiator, same_batch_adjudicator]
+    - [blind_slot_1, blind_slot_2]
+    - [candidate_author, blind_reviewer]
+    - [answer_author, blind_reviewer]
+    - [original_participant, adjudicator]
+    - [change_proposer, business_approver]
+    - [restricted_grant_requester, restricted_grant_approver]
+  prohibit_blind_assignment_after: [gold_exposure, candidate_authorship, selection_rationale_exposure]
+  on_shortage: wait_for_independent_expert
+  on_reassign: revoke_previous_assignment_and_start_empty_draft
+a2ui:
+  sequence: [authorize, filter_rows, project_fields_and_time, restrict_tools_and_catalog, generate, validate_surface, reauthorize_action]
+  blind_exclusions: [gold, peer_answers, hidden_prompt, model_identity, selection_score, selection_reason, unapproved_context, prefilled_verdict, future_events]
+  untrusted_content: [conversation, attachment, tool_result]
+  check_outputs: [text, component_paths, action_context, links, metadata, error_details, logs]
+  fallback: restricted_static_view
+lifecycle:
+  scope_partitions: [cache, model_session, vector_search, queue, attachment, draft, receipt, audit]
+  on_switch: [release_old_view, clear_preview_and_memory, disconnect_old_streams, reject_stale_updates, reauthorize]
+  on_revoke_or_expiry: [advance_auth_revision, stop_new_calls, invalidate_outstanding_downloads, reconcile_in_flight_writes]
+  job_rechecks: [data_read, dispatch, delivery]
+  export: [separate_grant, filtered_projection, named_recipient, short_expiry, recheck_download, record_receipt]
+  downloaded_copy: track_retention_no_remote_recall_guarantee
+audit:
+  fields: [tenant_id, active_role, subject_ref, accountable_principal, task_ref, purpose, action, decision, reason, policy_revision, auth_revision, prior_revision, new_revision, receipt_ref, server_time]
+  exclude: [raw_dialogue, credentials, hidden_answers, hidden_prompt]
+  identity_mapping: separate_restricted_store
+fixtures:
+  # 两组同名 MC-01 为独立合成记录。相同局部编号用于检验完整键可区分两份工作。
+  shared_local_values:
+    environment: test
+    scenario_id: booking
+    case_id: MC-01
+    task_id: T-01
+    source_revision: example@1
+    assignment_id: A-01
+    operation_id: submit-01
+    expert: expert-alpha
+  tenants:
+    - tenant_id: jiangcheng
+      display_name: 智能客服运营
+      capabilities: [dialogue, trace, authorized_control]
+      source_family_id: jc-family-01
+      initial_assignments_per_case: [2, 2, 1]
+      expected: { authorized_fde_assignment_count: 5, expert_alpha_count: 1, b2_observed_state: visible_to_authorized_diagnostician }
+    - tenant_id: hailan
+      display_name: 智能质检中心
+      capabilities: [dialogue]
+      source_family_id: hl-family-01
+      initial_assignments_per_case: [2]
+      expected: { authorized_fde_assignment_count: 2, expert_alpha_count: 1, b2_observed_state: unknown, production_actions: 0 }
+  expected:
+    aggregate_when_explicitly_authorized: 7
+    expert_alpha_other_assignments_visible: 0
+    hailan_draft_changes_after_jiangcheng_submit: 0
+    blind_b2_fields: [redacted_first_turn, redacted_B2u, own_empty_or_saved_draft, guideline]
+    at_exact_grant_expiry: deny
+    aggregate_only_fde_can_distribute: false
+    same_batch_initiator_can_blind_review: false
+    authorized_fde_can_read_individual_blind_answers: false
+    delivery_grant_follows_tenant_switch: false

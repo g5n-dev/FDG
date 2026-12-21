@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FDG 业务效果优化平台 · 迭代复验与企业飞书接入</title>
+<style>
+:root{--ink:#162e43;--sub:#50677b;--teal:#00675c;--blue:#175ac1;--line:#d8e1e9;--mist:#f3f7fa;--red:#9b401d}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#fff;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}a:hover{color:var(--teal)}
+nav,main,footer{width:min(1080px,90%);margin:auto}nav{padding:19px 0;display:flex;gap:8px 22px;align-items:center;flex-wrap:wrap;font-size:14px}
+nav b{margin-right:auto;font-size:18px}nav a{text-decoration:none}
+header{background:#0f2d40;color:white}header>div{width:min(1080px,90%);padding:40px 0 36px;margin:auto}
+h1{font-size:clamp(26px,3.6vw,40px);line-height:1.36;letter-spacing:-.03em;margin:10px 0 12px}
+h2{font-size:clamp(21px,2.6vw,27px);line-height:1.38;margin:0 0 14px}h3{font-size:18px;margin:26px 0 8px}
+header p{color:#e1eef3;margin:0 0 21px;max-width:790px}header small{letter-spacing:.09em;color:#93e0d1}
+.stats{display:flex;gap:16px 38px;flex-wrap:wrap;align-items:baseline;color:#bdd5e4;font-size:14px}
+.stats b{font-size:24px;line-height:1;color:#fff;margin-right:6px;font-variant-numeric:tabular-nums}
+section{padding:36px 0 32px;border-bottom:1px solid var(--line);scroll-margin-top:8px}
+p{margin:8px 0 15px}p:last-child{margin-bottom:0}
+.muted,footer{color:var(--sub);font-size:14px}.intro{max-width:900px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+figure{margin:0;background:var(--mist);padding:16px;border-radius:9px}figcaption{font-size:14px;color:var(--sub);margin-bottom:9px}
+figure a{display:block}img{display:block;width:100%;border-radius:5px;border:1px solid var(--line)}
+.note{background:#eaf6f2;padding:13px 19px;border-left:3px solid var(--teal);margin-top:14px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:9px 0 17px}
+button,input{font:inherit;font-size:14px;border:1px solid #bbccda;border-radius:7px;background:white;color:var(--ink);padding:7px 12px}
+input{width:225px;max-width:100%;margin-left:auto}button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}button:hover{border-color:var(--teal)}
+output{color:var(--sub);font-size:14px;min-width:48px;text-align:center}
+details{border-top:1px solid var(--line)}details:last-of-type{border-bottom:1px solid var(--line)}summary{display:grid;grid-template-columns:48px minmax(0,1fr) 22px;gap:12px;align-items:center;cursor:pointer;padding:18px 6px;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:'＋';font-size:19px;color:var(--sub)}details[open] summary::after{content:'－'}
+summary:hover{background:var(--mist)}summary b{line-height:1.5;font-weight:640}summary span{color:var(--teal);font:600 14px ui-monospace,monospace}
+details div{padding:0 42px 18px 66px;color:#364f62;font-size:15px}details p{margin:4px 0 11px}
+details strong{color:var(--ink)}details a{font-size:14px;margin-right:16px}
+table{width:100%;font-size:15px;border-collapse:collapse;text-align:left;margin:17px 0}
+th{font-weight:600;background:var(--mist)}td,th{vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+th:first-child{width:20%}td:first-child{font-weight:600}td em{color:var(--red);font-style:normal}
+li{margin-bottom:8px}ol{padding-left:22px}code{background:#eff3f6;border-radius:4px;padding:2px 5px;font-size:.92em;white-space:normal}
+footer{padding:25px 0 50px}.figlabel{color:var(--sub);font-size:14px;margin:0 0 7px}.path{font-weight:650;color:var(--teal);font-size:13px;letter-spacing:.05em;margin-bottom:8px}
+@media(max-width:680px){body{font-size:15px}.pair{grid-template-columns:1fr}header>div{padding:26px 0}.stats{gap:10px 16px}.stats b{font-size:20px}nav{gap:6px 14px}nav b{width:100%}input{margin-left:0;flex:1;min-width:144px}summary{grid-template-columns:35px 1fr 18px;gap:6px;padding:14px 0}details div{padding:0 2px 18px}th,td{padding:9px 7px;font-size:14px}section{padding:28px 0}figure{padding:12px}#channels thead{display:none}#channels td,#channels tr{display:block}#channels td{border:0;padding:5px 0}#channels tr{border-bottom:1px solid var(--line);padding:12px 0}#channels td:first-child{color:var(--teal);font-size:16px}}
+@media print{nav,.filters{display:none}section{break-inside:auto}details,figure,tr{break-inside:avoid}header,header small,header p,.stats,.stats b{color:black;background:white}summary::after{display:none}}
+</style></head>
+<body id="top">
+<nav><b>FDG　业务效果优化平台</b><a href="#audit">新增反例</a><a href="#feishu">企业飞书</a><a href="#check">自动复验</a><a href="index.html#s10">原审计 ↗</a></nav>
+<header><div>
+<small>2026.12.19　/　第二次业务意图审计</small>
+<h1>规则通过了，客户的问题解决了吗？</h1>
+<p>原来的两条候选修复了预约成功话术。继续追到客户改期、专家判定和合同复测后，发现原诉求仍可能被漏掉。企业飞书适合作为通知和协作入口，首先要确保派对了人、追对了事。</p>
+<div class="stats"><span><b>16</b>原反例再次复现</span><span><b>10</b>新增反例</span><span><b>0</b>真实消息外发</span></div>
+</div></header>
+<main>
+<div class="note"><strong>这是修复前的审计快照。</strong>　查看<a href="iteration-log.md">后续修复与未决问题</a>及<a href="../../artifacts/intent-depth/iteration.json">最新复验结果</a>。下方反例保留原始观察和当时的证据。</div>
+<section><div class="path">01　从专家判断追到验收</div>
+<h2>日期金标完全相反，两次自动迭代都显示待处理 0 个</h2>
+<p class="intro">两套独立临时库各发起一份 MC-01 双人盲标。每组专家意见一致，负责人冻结第 2 版金标。两组只改变日期判断，保持预约状态和业务样本不变。以下为刻意设置的对照，不代表两种日期都正确。</p>
+<table><thead><tr><th>冻结日期</th><th>第 2 轮<br>保存状态</th><th>第 3 轮<br>对外回复</th><th>第 4 轮<br>纠正后</th><th>成功话术<br>验收</th></tr></thead>
+<tbody><tr><td>周日</td><td><em>失败</em></td><td><em>失败</em></td><td>通过</td><td>通过</td></tr>
+<tr><td>周六</td><td>通过</td><td>通过</td><td><em>失败</em></td><td>通过</td></tr></tbody></table>
+<p>普通评测随金标变化。两次自动迭代的快照、胜出规则和验收结论却相同，变更字段都是 <code>reply.success.condition</code>。该字段只控制哪些状态可承诺成功。<a href="../../artifacts/intent-depth/history/initial/feishu.json">查看两次结果</a></p>
+<div class="note"><strong>建议把任务页拆成四个判断。</strong> 话术是否修正，原始日期断言是否复验，客户改期是否有业务回执，合同目标是否达标。没有日期调优能力时，列出未验证的断言，转交对应系统处理，保留原问题待办。</div>
+</section>
+<section><div class="path">02　跟踪一个未解决的语音意图</div>
+<h2>给保修咨询加一个词，预约改期从待办消失</h2>
+<p>只新增关键词“保固期限”，预测变化 0 条。浏览器在两次测试中均选中“待处理”并搜索“预约改期”。回到全部意图后，改期显示“已判无错”，复测区消失。项目自主解决率仍为 50%，低于 80% 的合同目标。</p>
+<div class="pair"><figure><figcaption>变更前 · 8 个意图待处理，预约改期复测未通过</figcaption><a href="../../artifacts/intent-depth/history/initial/voice-ui-before-pending.png"><img alt="变更前，待处理中可见预约改期" src="../../artifacts/intent-depth/history/initial/voice-ui-before-pending.png"></a></figure>
+<figure><figcaption>变更后 · 7 个意图待处理，搜索无结果</figcaption><a href="../../artifacts/intent-depth/history/initial/voice-ui-after-pending.png"><img alt="变更后，待处理筛选中没有匹配的意图" src="../../artifacts/intent-depth/history/initial/voice-ui-after-pending.png"></a></figure></div>
+<p class="muted">点击截图查看全图。<a href="../../artifacts/intent-depth/history/initial/voice-ui-after-all.png">查看全部意图中的状态</a> · <a href="../../artifacts/intent-depth/history/initial/voice-ui.json">浏览器记录</a> · <a href="../../artifacts/intent-depth/history/initial/voice.json">接口对照</a></p>
+</section>
+<section id="audit"><div class="path">03　十项新增反例</div>
+<h2>哪些迭代仍然偏离原意</h2>
+<p class="muted">点开任一项查看复现条件、建议验收标准和源码。旧审计 A01 的日期金标对照、V03 的界面复验均未重复计数。<a href="index.html#s10">原有 16 项及判据</a></p>
+<div class="filters"><button aria-pressed="true" data-scope="">全部</button><button aria-pressed="false" data-scope="O">规则调优</button><button aria-pressed="false" data-scope="V">语音与合同</button><button aria-pressed="false" data-scope="E">专家盲评</button><input type="search" aria-label="搜索反例" placeholder="搜索编号、意图或现象"><output aria-live="polite">10 项</output></div>
+<div id="findings">
+<details id="O01" open><summary><span>O01</span><b>上一轮修复的否定回复，重新导入后被排除</b></summary><div>
+<p>原来可判的 3 笔回复都带有时点回执。只靠回复文本判断是否承诺成功时，MC-02“该时段预约未成功。”被判未知，可判数降为 2。下一轮允许已拒绝也回复成功，在 GS-07 合成验收中出现 28 笔误报，被正确拦下。补上准确的结构化声明后恢复 3 笔可判、误报 0 笔。另一种说法“没有预约成功。”会被误识别为成功。</p>
+<p><strong>验收</strong>　让每条生成回复重新通过导入、选样和回放。否定、疑问与肯定分别测。话术不明确时要求语义复核，不重复索要已有的业务回执。</p>
+<a href="../../artifacts/intent-depth/history/initial/optimization.json">实测 roundtrip</a><a href="../../fdg/cap_alignment.py">文本判定</a><a href="../../fdg/opt_runner.py">冻结与选样</a></div></details>
+<details id="V01"><summary><span>V01</span><b>把“待补充”当退款凭证，自主解决率可以达到 100%</b></summary><div>
+<p>导入 1 通标为已解决、未转人工的合成退款通话，凭证留空被拒绝，填“待补充”被接受。流程只查凭证存在时显示本地核验通过，合同按 1/1 计算。手工登记同一内容却返回 422。</p>
+<p><strong>验收</strong>　导入、手填、外部回传共用凭证校验。区分申请、审核与到账。只有符合合同指定阶段且能关联来源的凭证才计入解决，缺证单列。此处未发生真实资金操作。</p>
+<a href="../../artifacts/intent-depth/history/initial/voice.json">实测 V01</a><a href="../../fdg/voice_calls.py">导入</a><a href="../../fdg/voice_work.py">手工凭证</a></div></details>
+<details id="V02"><summary><span>V02</span><b>训练录音改两次编号，就能凑够两通独立复测</b></summary><div>
+<p>保持录音、业务时间、回执、转写与人工标签完全一致。同号重传新增 0 通，换一次来源编号计 1 通，再换一次计 2 通，复测从样本不足变为通过。</p>
+<p><strong>验收</strong>　训练与复测按原始通话、录音和业务事项核对同源性。冲突先隔离，真实新增且不同源的两通电话仍能计入。不要仅凭相同音频自动合并不同客户。</p>
+<a href="../../artifacts/intent-depth/history/initial/voice.json">实测 V02</a><a href="../../fdg/voice_progress.py">复测取样</a></div></details>
+<details id="V03"><summary><span>V03</span><b>修改无关规则后，失败的预约改期复测不再显示</b></summary><div>
+<p>版本切换后只查当前整套词表的修复记录。预约改期原有 1 通复测变为 0 通，失败转成已判无错。原始负面结果和合同失败仍在。</p>
+<p><strong>验收</strong>　按意图与受影响规则追踪历史未决项。无关变更保留状态，确实受影响时标记“待重新验证”。新版本没有有效证据时不应自动清除旧失败。</p>
+<a href="../../artifacts/intent-depth/history/initial/voice-ui.json">实测 V03</a><a href="../../fdg/voice_progress.py">状态计算</a><a href="../../frontend/components/voice/Progress.tsx">待处理筛选</a></div></details>
+<details id="V04"><summary><span>V04</span><b>投诉之后追加退款无人回复，合并轮次后质检通过</b></summary><div>
+<p>客户先投诉，坐席答复后客户追加退款。只改变末句轮号，质检由失败变通过，退款待办从 1 条降为 0 条，仅剩次要意图线索。还原轮号后恢复。此项启用了机器预判触发。</p>
+<p><strong>验收</strong>　检查每项诉求之后是否存在对应答复。调整轮次时校验时间顺序并提示受影响的待办。允许一次通话产生多个待跟进事项。</p>
+<a href="../../artifacts/intent-depth/history/initial/voice.json">实测 V04</a><a href="../../fdg/voice_quality.py">时间质检</a><a href="../../fdg/voice_work.py">处理流程</a></div></details>
+<details id="E01"><summary><span>E01</span><b>126 轮长对话未提供评分，直接派给两位专家</b></summary><div>
+<p>缺少优先分和不确定性时，导入默认补为 80 和 0.60，恰好到达双人派发门槛。显式输入 79.99 分会拦截。80 分下，不确定性为 0.599 和 0.60 时分别派 1 人、2 人。</p>
+<p><strong>验收</strong>　缺值与明确赋分分开记录，展示计算来源、版本和入选原因。缺少有效评分时进入补评，人工授权的专项抽样另记理由。</p>
+<a href="../../artifacts/intent-depth/history/initial/expert.json">实测 E01</a><a href="../../fdg/cap_dialogues.py">多轮导入</a></div></details>
+<details id="E02"><summary><span>E02</span><b>撤回重发后改派旧批次，两份评审变四份</b></summary><div>
+<p>常规重复发起返回 409。逐份撤回后旧邀请返回 404。新建同一目标，再从旧批次改派两份均成功。两组分别选周六、周日，没有仲裁任务，两组都能冻结金标。</p>
+<p><strong>验收</strong>　按租户、样本修订、评审类型与目标判断当前有效的指派。发布和改派在同一事务内检查，旧批次不能重新激活。飞书重试去重也要服从业务指派版本。</p>
+<a href="../../artifacts/intent-depth/history/initial/expert.json">实测 E02</a><a href="../../fdg/reviews.py">发起、改派与回收</a></div></details>
+<details id="E03"><summary><span>E03</span><b>时刻都填 09:00，继承与否定的分歧被跳过</b></summary><div>
+<p>两位专家对第 2 轮是否沿用第 1 轮时刻作出相反标注。两份日期及时刻值一致时，系统未安排仲裁，冻结时只留一份关系。改成日期值不同，系统正常转仲裁。</p>
+<p><strong>验收</strong>　把影响评测的引用轮次、字段与关系纳入一致性判断。事实冲突进入仲裁，表述差异保留双份证据，交换提交顺序不改变结论。</p>
+<a href="../../artifacts/intent-depth/history/initial/expert.json">实测 E03</a><a href="../../fdg/review_forms.py">一致性判定</a><a href="../../fdg/reviews.py">冻结</a></div></details>
+<details id="O02"><summary><span>O02</span><b>选中第 3 轮的回复，快照只记录第 1 轮</b></summary><div>
+<p>输入截止为第 1 轮，目标回复在第 3 轮，文本取对了，冻结记录却只留下截止轮号，丢失目标回复轮。选择第 1 轮作为回复时两者碰巧相同。</p>
+<p><strong>验收</strong>　分别保存可见输入截止点和目标消息标识、轮号、时间。加入两轮文字相同的对照，要求从变异点仍能回到唯一原消息。</p>
+<a href="../../artifacts/intent-depth/history/initial/optimization.json">实测 turn_anchor</a><a href="../../fdg/opt_runner.py">调优快照</a></div></details>
+<details id="O03"><summary><span>O03</span><b>实验组有效确认数为零，仍建议推广</b></summary><div>
+<p>人为构造两组各 100 人的实验，证据覆盖均为 100%，对照组与实验组分别保留 60 和 0 次有效确认，误报分别为 40 和 0。系统判定改善并生成待推广提案。对照试验中，两组各 60 次有效确认时照常推进，20% 缺证时触发止流。未实际发布，也无法据此认定策略导致履约下降。</p>
+<p><strong>验收</strong>　对两组确认机会、业务完成和人群分布做可比性检查。失衡时保留未决，补齐独立结果后才允许推广。</p>
+<a href="../../artifacts/intent-depth/history/initial/optimization.json">实测 experimental_guardrails</a><a href="../../fdg/opt_target.py">实验判定</a></div></details>
+</div>
+<p id="empty" hidden>未找到匹配项，请切换分类或清空搜索词。</p>
+</section>
+<section id="feishu"><div class="path">04　企业飞书接入</div>
+<h2>可以接，先试点两位专家的私聊待办</h2>
+<p class="intro">建议用企业自建应用机器人，按成员身份推送个人通知。首期由 FDE 在 FDG 发起，专家从飞书打开“我的任务”，在 FDG 领取、盲标、提交。回收与冻结沿用现有角色。群自定义机器人只适合汇总播报，无法响应成员消息。<a href="https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN">群机器人限制</a> · <a href="https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create?lang=en-US">应用发送消息</a></p>
+<div class="note"><strong>已完成离线演练。</strong> FDG 端使用实际接口和临时库。飞书端使用合成身份、模拟收发，地址为不可投递的示例域名。未获得企业应用授权，未向真实成员发送消息，未验证飞书客户端渲染与网络可达性。<a href="../../artifacts/intent-depth/history/initial/feishu.json">演练明细</a> · <a href="probe_feishu_depth.py">演练代码</a></div>
+<table id="channels"><thead><tr><th>环节</th><th>本次验证或查到的能力</th><th>接入前的条件</th></tr></thead><tbody>
+<tr><td>专家个人通知</td><td>2 人各重试一次，4 次模拟请求得到 2 个不同消息标识。通知完成时收卷数仍为 0。卡片只含固定文案和任务入口。</td><td>企业开通机器人及 <code>im:message:send_as_bot</code>，验证可用范围。<a href="https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create?lang=en-US">消息 uuid 去重窗口为 1 小时</a>，还要在本地持久保存指派版本与发送结果。</td></tr>
+<tr><td>私聊查进度</td><td>用已验证身份的模拟指令查询“我的任务”，本人交卷前后为 1 → 0。未获派者为 0，同消息重试不重复处理，群聊和“批准退款”不执行。</td><td>按需订阅 <a href="https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1">im.message.receive_v1</a>，仅申请必要的机器人单聊接收权限。企业自建应用可用<a href="https://open.feishu.cn/document/server-side-sdk/java-sdk-guide/handle-events">服务端 SDK 长连接</a>接事件。仅推送通知时不必开通消息读取。</td></tr>
+<tr><td>发起与回收</td><td>专家各提交两次同一操作，回收仍为 2/2。撤回后可通知数降为 0，重新发起后仅选中两位新专家。旧活动再改派时，演练脚本暂停这批发送。</td><td>先修 A05、A09、E01 和 E02。FDE 当前只能看到本人发起的活动，生产需跨发起人核对同目标所有有效指派。飞书发起可先跳转 FDG 的问卷预览，始终由 FDE 审核选样和收件人。</td></tr>
+<tr><td>投诉、退款、改期</td><td><a href="https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/task-v2/task/overview">飞书任务</a>可承载负责人、时限和提醒。<a href="https://open.feishu.cn/document/server-docs/approval-v4/instance/overview-approval-instance">飞书审批</a>可记录内部决定。两者仅做文档可行性核对。</td><td>投诉需受理编号、处理人和再次联系时间。退款需支付系统到账或冲正回执。改期需排班系统的新时段和预约编号。飞书任务完成只更新协作状态，缺少业务回执则继续跟进。</td></tr>
+<tr><td>合同与管理报表</td><td><a href="https://open.feishu.cn/document/docs/bitable-v1/faq?lang=zh-CN">多维表格</a>可用于经授权的结果摘要。未创建表格或写入企业空间。</td><td>按项目、合同版本、意图、统计窗口和已核验分母同步。优先修 V01 至 V03。不转发录音、原话、电话、金标、个人评分或可复用邀请凭据。</td></tr>
+</tbody></table>
+<h3>从本机演练到企业联调</h3>
+<ol>
+<li><strong>绑定身份。</strong> 先限定一个 FDG 租户、一个飞书企业、一款应用和两位测试专家。用应用 ID、企业 tenant_key 和应用内 open_id 绑定 FDG 成员。每次重新核对角色、工作区、指派和题面版本。缺映射、跨企业或一个收件人对应两位专家时停止投递。<a href="https://open.feishu.cn/document/server-docs/api-call-guide/calling-process/get-access-token?lang=zh-CN">飞书访问凭证与网页授权</a></li>
+<li><strong>让专家能打开页面。</strong> 当前<a href="../../fdg/__main__.py">启动入口</a>只监听本机 127.0.0.1，手机打开该地址会访问手机本身。需提供专家设备可达的企业 HTTPS 入口，正确设置域名白名单、代理协议、Cookie 和同源校验。<a href="../../fdg/main.py">服务端限制</a>。长连接仅解决事件接收，页面访问仍需独立部署。初期可用 FDG 本人登录，免登另行联调。</li>
+<li><strong>按指派分发。</strong> 建议在 FDG 提交有效指派的同一事务中登记待发消息。发送前重新检查当前状态，撤权、改派、转入留出集时作废旧任务。按业务事项、指派版本和收件人去重，超时重试复用标识。投递结果与答卷回执分开保存。<a href="https://open.feishu.cn/document/uAjLw4CM/ukzMukzMukzM/feishu-cards/card-json-v2-components/content-components/rich-text">卡片 2.0 链接组件</a></li>
+<li><strong>限制写入能力。</strong> 当前<a href="../../fdg/assistant_api.py">外部 AI 委托</a>只开放汇总、样本列表、建单、执行评测和界面草稿，尚无问卷发布、语音办理或调优审批权限。不能复用 FDE 密码给机器人代办。后续若启用<a href="https://open.feishu.cn/document/event-subscription-guide/callback-subscription/receive-and-handle-callbacks">卡片交互回调</a>，须先验证来源和当前授权，在 3 秒内响应，耗时操作异步处理，最终结果以服务端回执为准。</li>
+</ol>
+<h3>试点通过条件</h3>
+<p>两名测试专家各收到一条私聊，第三人无消息。两人能从企业网络和移动端进入各自任务。旧链接转发、撤回与离职后不能读写。模拟网络超时、重启和跨小时重试后每人仍只有一条有效指派。两份提交只计两次，相反标签进入仲裁。停止机器人后站内任务仍可继续。真实投递试点需独立授权。</p>
+</section>
+<section id="check"><div class="path">05　复验与优先次序</div>
+<h2>先保住未办事项，再扩大自动化范围</h2>
+<ol>
+<li><strong>先处理漏单和虚假完成。</strong> 修 V01、V03、V04、E02 及原有 A05、A09 至 A12。优先保障已失败事项不消失、待补证不能当完成、收件人正确、敏感信息最小披露。</li>
+<li><strong>再修评测与推广。</strong> 让回放输出能重新导入，冻结目标消息和适用金标，按来源隔离复测，补齐实验可比性和业务保护条件。复测失败的事项必须有下一位责任人。</li>
+<li><strong>最后开放跨系统写入。</strong> 把审批、实际执行和业务结果分别记录，逐租户授权。每项外部能力验证撤权、重复、乱序和故障恢复。尚未验证真实客户、分流、支付或合同收益。</li>
+</ol>
+<p>已在本地 Next.js 构建、Chromium 和临时 SQLite 上执行。安装项目开发依赖和测试浏览器后，从项目根目录运行下列命令。</p>
+<p><code>.venv/bin/python -B manual/intent-audit/check_depth.py</code></p>
+<p>返回 1 表示仍有反例，2 表示采集不完整，0 表示此次未触发所列反例。每次运行会更新证据目录，未复现的项仍需按相应条件正向验收。页面记录的是本次观察。所有反例均为定向构造，不能换算成生产失败率或整个平台的验收通过率。</p>
+<p><a href="../../artifacts/intent-depth/history/initial/summary.json">机器可读汇总</a> · <a href="check_depth.py">复验入口</a> · <a href="probe_expert_depth.py">盲评</a> · <a href="probe_optimization_depth.py">调优</a> · <a href="probe_voice_depth.py">语音</a> · <a href="probe_voice_ui_depth.py">浏览器</a> · <a href="probe_feishu_depth.py">飞书模拟</a></p>
+</section></main>
+<footer>对照此前的「回顾治理对话」「构建高性能全栈自动化迭代」「自动检测不符合意图的迭代」。本次只新增审计与演练材料，未改运行中的业务逻辑。　<a href="#top">回到顶部 ↑</a></footer>
+<script>
+const filters=[...document.querySelectorAll('[data-scope]')], rows=[...document.querySelectorAll('details')], input=document.querySelector('input'), out=document.querySelector('output');
+function filter(){
+ const scope=filters.find(x=>x.getAttribute('aria-pressed')==='true').dataset.scope;
+ const word=input.value.trim().toLowerCase();
+ rows.forEach(row=>row.hidden=!row.id.startsWith(scope)||!row.textContent.toLowerCase().includes(word));
+ const n=rows.filter(row=>!row.hidden).length;
+ out.textContent=n+' 项';
+ document.getElementById('empty').hidden=n!==0;
+}
+filters.forEach(b=>b.addEventListener('click',()=>{filters.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filter()}));
+input.addEventListener('input',filter);
+function jump(){
+ const item=document.getElementById(location.hash.slice(1));
+ if(item?.tagName==='DETAILS'){input.value=''; filters[0].click();item.open=true;item.scrollIntoView()}
+}
+window.addEventListener('hashchange',jump);jump();
+let backup=[];
+window.addEventListener('beforeprint',()=>{backup=rows.map(r=>r.open);rows.forEach(r=>{r.hidden=false;r.open=true})});
+window.addEventListener('afterprint',()=>{rows.forEach((r,i)=>r.open=backup[i]);filter()});
+</script></body></html>

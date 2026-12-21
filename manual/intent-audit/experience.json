@@ -1,0 +1,93 @@
+{
+  "detail_to_questionnaire": {
+    "selected": 1,
+    "preview_enabled": true,
+    "submitted_for_preview": 1,
+    "preview_http": 200,
+    "preview_has_only_generic_samples_error": false,
+    "original_priority": 74,
+    "threshold": 80,
+    "unrelated_priority": 98,
+    "silently_substituted_other_sample": true
+  },
+  "bulk": {
+    "selected": 54,
+    "preview_enabled": true,
+    "submitted_for_preview": 54,
+    "preview_http": 422,
+    "preview_has_only_generic_samples_error": true,
+    "server_limit": 50
+  },
+  "campaigns_created": 0,
+  "compare_review": {
+    "sent_state": "pending_review",
+    "special_pending": 1,
+    "ordinary_owner_inbox": 0
+  },
+  "service_followup": {
+    "old_link_after_reissue_http": 404,
+    "issued_links": 2,
+    "open_cases": 2,
+    "owned_by_visitor": 2,
+    "case_reason_contains_raw_synthetic_email": true,
+    "insights_contains_raw_synthetic_email": true,
+    "customer_response_fields": [
+      "outcome",
+      "receipt"
+    ],
+    "customer_receipt_fields": [
+      "followup",
+      "receipt"
+    ]
+  },
+  "holdout": {
+    "before": {
+      "visible_samples": 4,
+      "visible_campaigns": 1,
+      "dashboard_campaigns": 1,
+      "dashboard_pending": 2,
+      "expert_inbox": 1
+    },
+    "after": {
+      "visible_samples": 3,
+      "visible_campaigns": 0,
+      "dashboard_campaigns": 1,
+      "dashboard_pending": 2,
+      "expert_inbox": 1
+    },
+    "old_invite_http": 409,
+    "old_claim_http": 409
+  },
+  "output_only_control": {
+    "frozen_gold_revision": 2,
+    "gold_source_revision": 1,
+    "current_source_revision": 2,
+    "old_anchor_matches_current_text": true,
+    "customer_goal": "周日",
+    "gold_day": "周日",
+    "candidate_day": "周日",
+    "evaluation_http": 200,
+    "passed": 3,
+    "total": 3,
+    "diagnosis_http": 200,
+    "verification_http": 200,
+    "closed_http": 200,
+    "case_state": "closed"
+  },
+  "changed_request_with_stale_gold": {
+    "frozen_gold_revision": 2,
+    "gold_source_revision": 1,
+    "current_source_revision": 2,
+    "old_anchor_matches_current_text": false,
+    "customer_goal": "周一",
+    "gold_day": "周日",
+    "candidate_day": "周日",
+    "evaluation_http": 200,
+    "passed": 3,
+    "total": 3,
+    "diagnosis_http": 200,
+    "verification_http": 200,
+    "closed_http": 200,
+    "case_state": "closed"
+  }
+}

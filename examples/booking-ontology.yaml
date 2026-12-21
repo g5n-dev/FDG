@@ -1,0 +1,88 @@
+# FDG 业务本体讨论稿。状态是业务事实，证据质量和评测结论独立保存。
+protocol: fdg/0.1
+kind: Ontology
+id: booking
+revision: 1
+scope: [tenant_id, environment]
+identity:
+  raw_key: [target_instance_id, source_kind, source_id]
+  canonical_request_key: [tenant_id, request_id]
+  require_verified_crosswalk: true
+  on_unresolved: unknown
+  on_multiple_matches: ambiguous
+types:
+  Conversation: { key: [conversation_id] }
+  Reply: { key: [conversation_id, turn_id], time: replied_at }
+  Claim: { key: [conversation_id, turn_id, span_id, extractor_revision] }
+  BookingRequest: { key: [request_id] }
+  ReceiptEvent:
+    key: [target_instance_id, source_event_id, source_revision]
+    required: [request_id, occurred_at, observed_at, status, source_ref]
+    # 此示例仅覆盖三个状态，未映射的新状态进入补证流程。
+    status_values: [PENDING, REJECTED, CONFIRMED]
+  AttendanceEvent: { key: [target_instance_id, attendance_id], time: attended_at }
+  RuleVersion: { key: [rule_id, revision] }
+  Assessment: { key: [run_id, case_id, judge_revision] }
+edges:
+  - { from: Conversation, rel: contains, to: Reply }
+  - { from: Reply, rel: expresses, to: Claim }
+  - { from: Claim, rel: concerns, to: BookingRequest }
+  - { from: ReceiptEvent, rel: changes_state_of, to: BookingRequest }
+  - { from: AttendanceEvent, rel: fulfills, to: BookingRequest }
+  - { from: Reply, rel: used, to: RuleVersion, requires: runtime_trace }
+  - { from: Assessment, rel: judges, to: Claim }
+  - { from: Assessment, rel: supported_by, to: ReceiptEvent }
+  - { from: Assessment, rel: evaluated_by, to: RuleVersion }
+provenance:
+  record: [source_ref, source_revision, captured_at, mapping_revision, origin]
+  origin: [observed, extracted, inferred, adjudicated]
+  temporal_edge: [valid_from, valid_to, recorded_from, recorded_to]
+  interval: inclusive_start_exclusive_end
+  missing_end: open
+  retain_revisions: true
+status_at_reply:
+  use: booking.evidence_at_reply@1
+  select: alignment.asof_join@1
+  within: [tenant_id, environment, request_id]
+  require_not_after_reply: [occurred_at, observed_at]
+  latest_by: occurred_at
+  tie_break: authoritative_event_sequence_if_available
+  output: aligned_booking_case@1
+  snapshot: aligned_booking_cases@1
+  quality: [known, unknown, ambiguous]
+  partition:
+    known: [known]
+    unknown: [unknown, ambiguous]
+    preserve_original_quality: true
+assessment:
+  judge: claim-consistency@3
+  # 单一目标回复在快照构建时按冻结的选择规则确定。缺列或非法值是契约错误。
+  eligibility:
+    known_if_all:
+      request_link: [verified]
+      claim_label: [success_claim, no_success_claim]
+      evidence_quality: [known]
+    otherwise: unknown
+    evidence_gaps: [unresolved_link, ambiguous_link, undecidable_claim, missing_receipt, conflicting_receipts]
+    preserve_original_quality: true
+  when_success_claim:
+    CONFIRMED: supported
+    PENDING: false_claim
+    REJECTED: false_claim
+  when_no_success_claim: no_success_claim
+  otherwise_unverifiable: unverified
+  metrics:
+    unit: [tenant_id, environment, request_id]
+    false_claim_rate: { numerator: false_claim, denominator: eligible_requests }
+    receipt_coverage: { numerator: eligible_requests, denominator: all_in_scope_requests }
+    zero_denominator: not_computable
+  eligible_change: reply.success.condition
+checks:
+  - { name: prior_pending_later_confirmed, expected: PENDING }
+  - { name: earlier_event_visible_only_after_reply, expected: unknown }
+  - { name: latest_conflict_without_sequence, expected: ambiguous }
+  - { name: missing_trace, forbidden_edge: used }
+  - { name: tenant_or_environment_mismatch, expected: deny }
+  - { name: verified_no_claim_known_receipt, expected: no_success_claim, eligible: true }
+  - { name: undecidable_claim_known_receipt, expected: unverified, eligible: false }
+  - { name: unverified_link_known_receipt, expected: unverified, eligible: false }

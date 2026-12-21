@@ -1,0 +1,35 @@
+{
+  "scope": "isolated synthetic public API flow",
+  "rules": [
+    {
+      "persisted": true,
+      "method": "contains",
+      "revision": 1,
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "persisted": false,
+      "method": "exact",
+      "revision": 2,
+      "passed": 0,
+      "total": 1
+    }
+  ],
+  "close_using_saved_report_http": 200,
+  "tools_for_fde": [
+    "summary.read",
+    "sample.list",
+    "case.create",
+    "evaluation.run",
+    "surface.propose"
+  ],
+  "surface_fields": [
+    "/sample/title",
+    "/sample/score",
+    "/sample/turns",
+    "/sample/evidence"
+  ],
+  "io_result_registration_http": 409,
+  "io_result_registration_message": "当前租户未开放内部轨迹接入。"
+}

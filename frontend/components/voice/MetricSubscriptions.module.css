@@ -1,0 +1,375 @@
+.trigger {
+  grid-column: 2 / -1;
+  justify-self: end;
+  white-space: nowrap;
+}
+.dialog {
+  width: min(710px, calc(100vw - 28px));
+  max-width: none;
+  max-height: min(88dvh, 850px);
+  position: fixed;
+  margin: auto;
+  color: var(--ink);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid #dbe4ef;
+  box-shadow: 0 24px 72px #11294a3d;
+  font: 13px/1.6 var(--font);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dialog::backdrop {
+  background: #11274266;
+}
+.dialog svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.header,
+.dialog :is(h2, h3, a),
+.row,
+.between,
+.entry,
+.amount,
+.tabs,
+.error,
+.notice {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.header,
+.between,
+.entry {
+  justify-content: space-between;
+}
+.header {
+  padding: 15px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog h2 {
+  font-size: 17px;
+}
+.dialog h2 svg {
+  width: 20px;
+  height: 20px;
+}
+.dialog h2 svg,
+.dialog h3 svg {
+  color: var(--brand);
+}
+.dialog h3 {
+  font-size: 14px;
+}
+.dialog h3 span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.dialog small,
+.dialog p {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #556a86;
+}
+.dialog .warning {
+  color: #a1510d;
+}
+.dialog button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 7px 11px;
+}
+.header button {
+  padding: 6px 9px;
+}
+.row,
+.between,
+.entry,
+.tabs {
+  flex-wrap: wrap;
+}
+.body,
+.section,
+.form,
+.fields,
+.dialog label,
+.detail,
+.event {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 17px 22px 22px;
+  gap: 19px;
+  align-content: start;
+}
+.section {
+  gap: 9px;
+}
+.form {
+  border: 1px solid #dce5f0;
+  background: #f7f9fd;
+  border-radius: 11px;
+  padding: 15px;
+  margin: 0;
+}
+.fields {
+  grid-template-columns: minmax(0, 1.65fr) minmax(125px, 1fr) minmax(0, 1fr);
+}
+.dialog label {
+  align-content: start;
+  gap: 5px;
+  font-weight: 560;
+}
+.dialog input,
+.dialog select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  font-weight: 400;
+  height: 38px;
+}
+.amount span {
+  font-weight: 500;
+  color: #4e6079;
+  white-space: nowrap;
+}
+.dialog .restore {
+  font-size: 12px;
+  color: #1a57bb;
+  padding: 3px 4px;
+  background: none;
+  border-color: transparent;
+}
+.restore svg {
+  height: 13px;
+  width: 13px;
+}
+.form > .row {
+  gap: 6px 15px;
+  font-size: 12.5px;
+  color: #4d607a;
+}
+.form > .row strong {
+  color: var(--ink);
+}
+.form > .between small {
+  flex: 1 1 215px;
+}
+.tabs {
+  gap: 7px;
+}
+.tabs button {
+  padding: 7px 14px;
+}
+.error,
+.notice {
+  color: #9b3329;
+  background: #ffefee;
+  padding: 10px 13px;
+  border-radius: 8px;
+}
+.notice {
+  color: #0b6953;
+  background: #e6f7ef;
+}
+.detail,
+.event {
+  gap: 4px;
+}
+.entry,
+.event {
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 9px;
+}
+.detail {
+  flex: 1 1 238px;
+}
+.event a {
+  font-size: 12.5px;
+  gap: 2px;
+}
+.event a svg {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 585px) {
+  .dialog {
+    width: calc(100vw - 18px);
+    max-height: 94dvh;
+  }
+  .header {
+    padding: 12px 14px;
+  }
+  .header h2 {
+    font-size: 16px;
+  }
+  .body {
+    padding: 13px;
+    gap: 15px;
+  }
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .fields > label:first-child {
+    grid-column: 1 / -1;
+  }
+  .form,
+  .entry,
+  .event {
+    padding: 12px;
+  }
+  .dialog select,
+  .dialog input {
+    padding-inline: 6px;
+  }
+  .tabs button {
+    flex: 1;
+    padding-inline: 7px;
+  }
+  .form > .between button {
+    width: 100%;
+  }
+}
+.focus {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: #f0f4fa;
+  border: 1px solid #dae3ef;
+}
+.focusLabel {
+  flex: none;
+  display: grid;
+  gap: 1px;
+  font-size: 12px;
+  color: #3d577e;
+}
+.focusLabel strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.focus .focusLabel small {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.chips {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+  gap: 7px;
+  padding: 2px;
+}
+.focus .chips button {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  text-align: left;
+  gap: 1px 9px;
+  align-items: center;
+  flex: none;
+  color: #294363;
+  border: 1px solid #dbe3ef;
+  background: white;
+  padding: 5px 9px;
+  line-height: 1.4;
+  font-size: 12.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.focus .chips button:hover {
+  border-color: #7ba2e1;
+}
+.focus .chips button:focus-visible {
+  outline-offset: -2px;
+}
+.chips .origin {
+  font-size: 11.5px;
+  color: #5a708b;
+}
+.chips b {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: #526c8a;
+  font-size: 11.5px;
+  font-weight: 570;
+}
+.focus button[data-result='hit'] {
+  background: #fffbf1;
+  border-color: #eac886;
+}
+.chips button[data-result='hit'] b {
+  color: #9a4a08;
+}
+.chips button[data-result='unknown'] b {
+  color: #667589;
+}
+@container (max-width: 450px) {
+  .focus {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+  .focusLabel strong svg {
+    display: none;
+  }
+  .focus .chips button {
+    padding: 4px 6px;
+    gap: 1px 6px;
+    font-size: 12px;
+  }
+}
+
+.stripError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff5e5;
+  color: #84490b;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.stripError button {
+  min-height: 44px;
+  color: var(--brand);
+  border-color: #b6d7c7;
+  background: white;
+}
+.stripError button:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 60px;
+  background: #f0f7f4;
+  color: #275748;
+  border-radius: 10px;
+  font-size: 13px;
+}

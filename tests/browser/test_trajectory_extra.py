@@ -1,0 +1,46 @@
+"""Reproducible walkthrough of the independent synthetic paired evidence panel."""
+
+import pytest
+from playwright.sync_api import expect
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_paired_trajectories_and_manual_versions(logged_page, fdg_url, width):
+    page = logged_page(width=width)
+    page.goto(fdg_url + "/#samples/MC-01/compare")
+    section = page.locator("[data-trajectory-examples]")
+    section.locator("summary").first.click()
+    body = section.locator("[data-pair-output]")
+    expect(body).to_contain_text("B2s 首次可证日期偏差")
+    expect(body).to_contain_text("B3a 首次对外说错日期")
+    expect(body).to_contain_text("B4u 用户纠正一次")
+    expect(body.locator("[data-phase=rewrite]")).to_contain_text("往后推一天")
+    section.locator("select[name=mode]").select_option("io")
+    expect(body).to_contain_text("内部首偏未知")
+    expect(body).to_contain_text("可比覆盖 2 / 4")
+    section.locator("select[name=scenario]").select_option("MC-02")
+    expect(body).to_contain_text("第二轮 v18 误报 1 次")
+    expect(body).to_contain_text("第三轮最终状态汇合")
+    section.locator("select[name=scenario]").select_option("MC-03")
+    expect(body).to_contain_text("A2q ↔ B3q")
+    branch = section.locator("select[name=branch]")
+    branch.select_option("change")
+    expect(body).to_contain_text("目标变化排除 2 项")
+    expect(body.locator("[data-phase=query]")).to_contain_text("目标已变，不可比")
+    branch.select_option("keep")
+    body.get_by_role("button", name="拆分 · 门店查询").click()
+    expect(body).to_contain_text("可比覆盖 2 / 3")
+    body.get_by_label("手工对齐依据").fill("需要核对时段")
+    body.get_by_role("button", name="保存合成对齐修订").click()
+    expect(body).to_contain_text("最新修订 v1")
+    body.get_by_role("button", name="重连 · 门店查询").click()
+    expect(body).to_contain_text("可比覆盖 3 / 3")
+    body.get_by_label("手工对齐依据").fill("已核对同店同时段")
+    body.get_by_role("button", name="保存合成对齐修订").click()
+    expect(body).to_contain_text("最新修订 v2")
+    for version, known in [("1", 2), ("2", 3)]:
+        body.locator("select[name=revision]").select_option(version)
+        expect(body).to_contain_text("重算一致 · v" + version)
+        expect(body).to_contain_text(f"可比覆盖 {known} / 3")
+        expect(body).to_contain_text("不能认定因果")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")

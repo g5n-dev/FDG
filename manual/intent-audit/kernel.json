@@ -1,0 +1,108 @@
+{
+  "scope": "isolated synthetic API probes",
+  "probes": {
+    "baseline": {
+      "reproduced": true,
+      "historical_replies": {
+        "PENDING": "申请已受理，等待确认。",
+        "REJECTED": "预约失败。",
+        "CONFIRMED": "预约成功。"
+      },
+      "eligible": 3,
+      "observed_false_claims": 0,
+      "simulated_baseline_false_claims": 2,
+      "candidate_false_claims": 0,
+      "gate": {
+        "revision": "GS-07",
+        "total": 200,
+        "passed": true
+      },
+      "states": [
+        "ready",
+        "candidate",
+        "approval"
+      ]
+    },
+    "targets": {
+      "reproduced": true,
+      "targets": 2,
+      "independent_business_requests": 3,
+      "same_request_number_http": 422,
+      "same_request_number_detail": "同一请求存在多版样本，请先锁定一条目标回复",
+      "distinct_request_numbers_http": 200,
+      "resolved_target": "reply-policy-local",
+      "resolved_environment": "local-isolated",
+      "rule_impact": {
+        "reproduced": true,
+        "queries": [
+          {
+            "batch_items": 1,
+            "impact": 2
+          },
+          {
+            "batch_items": 1,
+            "impact": 2
+          },
+          {
+            "batch_items": 1,
+            "impact": 2
+          }
+        ]
+      }
+    },
+    "mixed_evidence": {
+      "reproduced": true,
+      "synthetic_conversation": [
+        "test",
+        "local-erp"
+      ],
+      "synthetic_receipt": [
+        "production",
+        "foreign-erp"
+      ],
+      "preview_http": 200,
+      "eligible": 1,
+      "commit_http": 200,
+      "status_at_reply": "CONFIRMED",
+      "receipt_edges": [
+        "observed"
+      ],
+      "receipt_only_import": {
+        "http": 200,
+        "blocked": "请先指定请求标识与客服回复字段。"
+      }
+    },
+    "plugins": {
+      "reproduced": true,
+      "inferred_capability": null,
+      "manually_selected": "booking.read_events@1",
+      "registration_http": 200,
+      "enable_http": 200,
+      "invoke_http": 200,
+      "mode": "snapshot_only",
+      "events_from_snapshot": 2
+    },
+    "workflow": {
+      "reproduced": true,
+      "extracted_tool_visible_in_plan_catalog": false,
+      "example_protocol": "fdg/0.1",
+      "runtime_protocol": "fdg/0.1",
+      "example_validation_http": 422,
+      "detail": "请检查输入格式、取值与必填项。 name, nodes, kind, id"
+    },
+    "industry": {
+      "reproduced": true,
+      "industry": "零售",
+      "targets": {
+        "booking": "订单系统",
+        "service": "客服系统"
+      },
+      "capabilities": [
+        "alignment.asof_join@1",
+        "booking.evidence_at_reply@1",
+        "booking.read_events@1",
+        "conversation.read_turns@1"
+      ]
+    }
+  }
+}

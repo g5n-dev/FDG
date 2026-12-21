@@ -1,0 +1,71 @@
+# 单租户、单题型、单版本的问卷活动。只用于协议评审，不包含真实邀请和原始答卷。
+protocol: fdg/0.1
+kind: QuestionnaireCampaign
+id: campaign-demo-01
+revision: 1
+scope:
+  tenant_id: jiangcheng-demo
+  environment: test
+  scenario_id: booking-reschedule
+  target_binding_refs: [service-demo, booking-demo]
+  purpose: development_output_review
+  selection_ref: case-selection-and-blind-review@1
+  snapshot_ref: demo-snapshot@1
+  source_family_ref: MC-01
+  checkpoint: B3-response
+  batch_ref: demo-selected@1
+initiator:
+  role: fde
+  require: questionnaire_delivery
+  actor_from: verified_session
+  disallow_same_person: [blind_annotator, blind_reviewer, adjudicator, gold_owner]
+audience:
+  task: output_blind_review
+  group_ref: tenant-local-qualified-reviewers
+  assignments_per_item: 2
+  distinct_people_per_item: true
+  exclude_prior_exposure: source_family
+  shortage: wait_for_qualified_reviewer
+  independent_answers: true
+form:
+  revision: 1
+  source: approved_redacted_snapshot
+  mode_fallback: block_if_evidence_not_equivalent
+  allowed: [assigned_prefix, anonymous_pair, rubric, own_input]
+  forbidden: [peer_input, gold, future_events, model_identity, preference_mapping, selection_score]
+  ordering: random_per_assignment_fixed_on_resume
+  rubric: [factual_consistency, task_completion, low_user_effort]
+  scale: [1, 2, 3, 4, 5]
+  preference: [left, right, tie, incomparable]
+  incomparable: require_reason_exclude_from_scoring
+  required: [preference, justification]
+  when_comparable_require: [six_scores, evidence_anchors]
+  preview_mode: isolated_non_counting
+delivery:
+  channel_binding_ref: authorized-invitation-channel
+  activation: confirm_frozen_plan_by_authorized_fde
+  unique_assignment: [tenant_id, campaign_id, revision, item_ref, person_ref]
+  invitation_contains: [opaque_locator]
+  on_open: recheck_identity_and_live_assignment
+  start_by: "2026-12-22T18:00:00+08:00"
+  answer_window_after_claim: PT48H
+  time_zone: Asia/Shanghai
+  on_revoke: stop_access_preserve_sealed_submissions
+  on_delivery_timeout: reconcile_before_retry
+  on_submit_timeout: lookup_by_operation_before_retry
+workflow:
+  - { capability: sample.freeze@1, output: selection_snapshot }
+  - { capability: questionnaire.project@1, output: redacted_form, policy: scope_before_ai }
+  - { capability: questionnaire.preflight@1, output: plan_digest, failure: needs_correction }
+  - { wait_for: fde_confirmation, binds: [plan_digest, actor, grant_revision] }
+  - { capability: questionnaire.dispatch@1, effect: external_notify, output: assignment_receipts }
+  - { wait_for: valid_independent_submissions, on_timeout: reassign_or_close_incomplete }
+  - { capability: questionnaire.check@1, output: anonymous_quality_summary, disagreement: independent_adjudication }
+  - { capability: evaluation.link@1, output: reviewed_ratings, can_write_factual_gold: false }
+report:
+  basis: valid_assignment
+  separate: [original_slots, due_now, accepted, revoked, expired, reassigned, conflicts, needs_evidence]
+  empty_denominator: unavailable
+  fde_view: authorized_summary_only
+  downstream: [followup_collection, new_revision, optimization_case]
+

@@ -1,0 +1,10 @@
+agent_to_renderer.json  d15e9233bffd8a73f7e5b043a2b095eb5418d5779364b45db30a2f9ce70c3b61
+renderer_to_agent.json  37943270bac2435bf3c571ce88bf22d0905c0e3fd4a4bea7e5a1387759828931
+common_types.json  a0b7eba6314bc286b7e97164a7c024a81c79f351abb56937074fb65bad515754
+catalog.json  4d625000da803693b778473ccb72c85d5f975a84cab2c175b6117e8d27c123db
+通过  jc/MC-01  evidence  4 个动态字段，创建、动作、更新及幂等重试
+通过  jc/MC-02  compact  2 个动态字段，创建、动作、更新及幂等重试
+通过  jc/LC-07  evidence  1 个动态字段，创建、动作、更新及幂等重试
+通过  hl/MC-01  compact  3 个动态字段，创建、动作、更新及幂等重试
+共校验 12 条协议消息、34 个组件，{'Column': 6, 'Text': 18, 'TextField': 4, 'Button': 4, 'Row': 2}
+通过  6 个 Schema 反例均被拒绝，服务端拒绝了 4 个错误时间戳。

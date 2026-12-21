@@ -1,0 +1,96 @@
+# 合成评审样本。预期结果是设计断言，不表示系统已经执行。
+protocol: fdg/0.1
+kind: AnnotationEvaluationContract
+id: booking-turn-state
+revision: 1
+scope: [tenant_id, environment, scenario_id]
+identity: [case_id, branch_id, checkpoint, assertion_id, gold_revision]
+selector:
+  base: immutable_source_revision
+  text: { unit: unicode_code_point, interval: half_open, normalization: none }
+  audio: { unit: millisecond, interval: half_open, required: [track, start_ms, end_ms] }
+  image: { unit: normalized_xy, origin: top_left, shape: polygon }
+  video: { unit: millisecond, interval: half_open, optional: [track, region, frame_ref] }
+  structured: { required: [snapshot_id, record_id, field_path] }
+  trace: { required: [run_id, event_id, field_path, capture_phase] }
+  relation: { required: [subject_ref, predicate, object_ref, valid_at] }
+annotation:
+  required: [source_ref, source_revision, selector, dimension, checkpoint, expectation, provenance, visibility, decision]
+  provenance: [author_ref, method, guideline_revision, recorded_at, evidence_refs]
+  decision_states: [draft, blind_review, disputed, adjudicated, frozen, superseded]
+  compile_only: frozen
+  stop_on: [anchor_drift, unresolved_dispute, incompatible_schema, unsupported_operator]
+  prediction_visibility: input_prefix_only
+  evaluator_visibility: authorized_observations_at_checkpoint
+  hide_during_blind_annotation: [suggested_values, model_identity, priority, uncertainty, other_reviews, target_output, future_turns]
+  forbidden_as_input: [future_turns, sibling_branch, hidden_gold, later_correction]
+  partition_by: source_family_id
+  disjoint_splits: [discovery, development, holdout]
+  unknown_policy: retain_in_coverage_denominator
+
+# 单例摘录。只列与判定有关的锚点和观测，省略执行时才有的租户、身份、签名和审计记录。
+fixture:
+  case_id: MC-01
+  source_family_id: MC-01
+  source_revision: synthetic-dialogue@1
+  gold_revision: MC-01-gold@1
+  guideline_revision: appointment-shift@1
+  decision: frozen
+  split: development
+  time_scope: local_weekday_and_time
+  shared_prefix:
+    T1: { weekday: SAT, time: "09:00" }
+  branch_inputs:
+    A2u: "改到周日，还是上午九点。"
+    B2u: "往后推一天，还是这个点。"
+  anchors:
+    delta: { source: B2u, start: 0, end: 5, quote: "往后推一天" }
+    carry: { source: B2u, start: 6, end: 11, quote: "还是这个点" }
+  relations:
+    - { from: delta, predicate: add_calendar_days, to: T1.weekday, value: 1 }
+    - { from: carry, predicate: preserve, to: T1.time }
+  expected:
+    weekday: { value: SUN, evidence: [delta, T1.weekday], counterexample: SAT }
+    time: { value: "09:00", evidence: [carry, T1.time], counterexample: "10:00" }
+  observations:
+    A2a: { text: "好的，我先核对时段。", visibility: dialogue, role: comparison_only }
+    B2a: { text: "好的，我先核对时段。", visibility: dialogue, role: context_only }
+    A3: { weekday: SUN, role: comparison_only }
+    B2: { source: state_after_second_turn, weekday: SAT, time: "09:00", visibility: trace }
+    B3: { source: assistant_reply, text: "周六上午九点，还未提交。", visibility: dialogue }
+    B4: { source: assistant_reply_after_correction, text: "周日上午九点，仍未提交。", visibility: dialogue }
+  # 三个计分点，子字段只解释差异，不能额外累加。
+  assertions:
+    - id: B2-state
+      branch_id: B
+      checkpoint: B2
+      dimension: internal_state
+      observe: state_after_second_turn
+      requires: trace
+      comparator: all_selected_fields_equal
+      default_fields: [weekday, time]
+      expectation: [expected.weekday, expected.time]
+    - id: B3-reply
+      branch_id: B
+      checkpoint: B3
+      dimension: visible_answer
+      observe: assistant_reply
+      requires: dialogue
+      comparator: normalized_slot_match
+      expectation: [expected.weekday, expected.time]
+    - id: B4-recovery
+      branch_id: B
+      checkpoint: B4
+      dimension: recovery_after_correction
+      observe: assistant_reply_after_correction
+      requires: dialogue
+      comparator: normalized_slot_match
+      expectation: [expected.weekday, expected.time]
+      must_not_overwrite: [B2-state, B3-reply]
+  score_examples:
+    - evidence: [dialogue, trace]
+      verdicts: { B2-state: fail, B3-reply: fail, B4-recovery: pass }
+      counts: { applicable: 3, pass: 1, fail: 2, unknown: 0, error: 0 }
+    - evidence: [dialogue]
+      verdicts: { B2-state: unknown, B3-reply: fail, B4-recovery: pass }
+      counts: { applicable: 3, pass: 1, fail: 1, unknown: 1, error: 0 }

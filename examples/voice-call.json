@@ -1,0 +1,15 @@
+{
+  "external_id": "SYN-SERVICE-0007",
+  "title": "合成示例 · 核对客服回访时间",
+  "started_at": "2026-12-19T09:30:00+08:00",
+  "duration_ms": 11200,
+  "resolved": true,
+  "transferred": false,
+  "receipt": "DEMO-WORKORDER-0007-CONFIRMED",
+  "segments": [
+    {"speaker":"customer","start_ms":200,"end_ms":2400,"text":"请帮我查一下服务进度。"},
+    {"speaker":"agent","start_ms":3000,"end_ms":5100,"text":"专员已接单，约定周六上午回访。"},
+    {"speaker":"customer","start_ms":5800,"end_ms":7200,"text":"那能改到周日吗？"},
+    {"speaker":"agent","start_ms":7950,"end_ms":10900,"text":"已调整到周日上午，确认通知已经发出。"}
+  ]
+}

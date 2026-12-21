@@ -1,0 +1,131 @@
+# FDG 选样与盲评设计样例。所有样本均为合成数据，expected 是待验证的断言。
+protocol: fdg/0.1
+kind: SelectionPolicy
+id: case-selection-and-blind-review
+revision: 1
+scope: [tenant_id, environment, scenario_id, purpose]
+batch:
+  pin: [snapshot_id, query_revision, recall_revision, policy_revision, score_revision, uncertainty_revision, rubric_revision]
+  preview_only_until_confirmed: true
+  repeat_submission_key: [tenant_id, environment, scenario_id, purpose, batch_id, candidate_id, task_type, expert_slot]
+  processing_order: [authorize, recall, assemble_context, deduplicate, validate_score, apply_threshold, route_by_uncertainty, assign]
+retrieval:
+  access_filter_before_search: true
+  eligible_splits: [discovery, development]
+  denied_splits: [holdout]
+  combine: union
+  supported_combinations: [union, intersection]
+  sources:
+    - { kind: search, modes: [text, structured, semantic], query_ref: booking-relevant-turns@1 }
+    - { kind: rule, rule_ref: long-context-change@1 }
+    - { kind: event, event_ref: requested-change@1 }
+  keep: [source_revision, selector, match_reason, recall_source, query_revision]
+context:
+  unit: turn
+  numbering: one_based
+  window: { before: 3, after: 3, inclusive: true, clip_to_source: true }
+  backlinks: [active_constraint, correction, superseded_constraint, source_event]
+  require_original_evidence: true
+  summary_use: navigation_only
+  missing_context: request_evidence
+  visibility:
+    selector: authorized_full_source
+    expected_label: prefix_through_user_input
+    observed_rating: authorized_evidence_through_checkpoint
+    recovery: authorized_evidence_through_recovery_checkpoint
+    enforce_on: [view, expand, export, search, agent, attachment]
+deduplication:
+  within: [tenant_id, environment, scenario_id, purpose]
+  identity: [source_revision, case_id, branch_id, event_anchor, annotation_target]
+  merge: [overlapping_windows, retrieval_reasons, evidence_refs]
+  never_merge_by_text_alone: true
+  different_revision: link_previous_task
+selection:
+  source: tenant_priority
+  choose_one_per_batch:
+    tenant_priority: { input: priority_score, range: [0, 100], direction: high_first, transform: identity }
+    business_score:
+      input: business_score
+      range: [0, 100]
+      require_explicit_direction: true
+      transforms: { high_first: identity, low_first: subtract_from_100 }
+  normalized_range: [0, 100]
+  compare_before_rounding: true
+  threshold: { operator: gte, value: 80 }
+  on_invalid_score_or_direction: pending_validation
+  on_below_threshold: retained_not_queued
+  order: [priority_desc, candidate_id_asc]
+routing:
+  after_threshold_only: true
+  uncertainty: { input: U, range: [0, 1], higher_means: more_uncertain, version_required: true }
+  on_invalid_uncertainty: queued_assignment_blocked
+  first_match:
+    - { when: { field: U, operator: gte, value: 0.60 }, initial_experts: 2, independent: true }
+    - { otherwise: true, initial_experts: 1, independent: true }
+  on_shortage: wait_for_distinct_qualified_experts
+blind_tasks:
+  expected_label:
+    hide: [model_identity, source_version_name, priority_score, U, retrieval_reason, predictions, other_answers, expert_identity, future_events, hidden_gold]
+    submit: [expectation, evidence_refs, confidence, reason]
+    alternatives: [insufficient_evidence, not_applicable, recusal]
+    seal_individual_submissions: true
+  rating:
+    separate_from_initial_label_count: true
+    disallow_self_review: true
+    hide: [model_identity, source_version_name, priority_score, U, retrieval_reason, other_answers, expert_identity, hidden_gold]
+    display_order: randomized_per_reviewer
+    mapping_visibility: authorized_audit_only
+    rubric_ref: service-rating@1
+    example_rubric:
+      dimensions: [factual_consistency, task_completion, interaction_effort]
+      scale: [1, 2, 3, 4, 5]
+      higher_means: better
+      preference: [left, right, tie, incomparable]
+      unscored: [incomparable, insufficient_evidence]
+      disagreement: { absolute_dimension_gap_gte: 2 }
+    order: [score_dimensions, cite_evidence, select_preference]
+    update_current_selection_score: false
+  adjudication:
+    insufficient_evidence: request_evidence
+    triggers: [critical_field_conflict, opposite_preference, disagreement_threshold_met]
+    require_new_expert: true
+    stages: [independent_answer, reveal_anonymous_differences, record_decision_and_reason]
+    unresolved: block_freeze
+gold:
+  contract_ref: booking-turn-state@1
+  partition_by: source_family_id
+  family_members: [original, window, rewrite, sibling_branch]
+  disjoint: [discovery, development, holdout]
+  require: [resolved_evidence, authorized_review, immutable_revision]
+  rating_auto_promote: false
+  forbid_holdout_feedback: [search, vector_retrieval, recommendations, exports, optimizer, agent]
+audit:
+  include: [snapshot_id, retrieval_reasons, anchors, dedup_links, raw_score, transform, priority_score, U, thresholds, assignments, recusals, visibility, submission_time, adjudication, gold_revision]
+  identity_map: restricted
+  agreement_basis: pre_adjudication_independent_answers
+fixtures:
+  # 以下是已召回并去重的路由输入摘录，不代表生产记录或对现有金标重复派单。
+  score_revision: synthetic-priority@1
+  uncertainty_revision: synthetic-uncertainty@1
+  candidates:
+    - candidate_id: LC-07
+      priority_score: 97
+      U: 0.82
+      total_turns: 126
+      event_turn: 91
+      constraint_turns: [3]
+      expected:
+        selector_window_inclusive: [88, 94]
+        selector_expand_through: 126
+        expected_label_cutoff: turn_91_user_input
+        experts: 2
+    - { candidate_id: MC-01, priority_score: 92, U: 0.78, expected: { experts: 2 } }
+    - { candidate_id: MC-02, priority_score: 86, U: 0.28, expected: { experts: 1 } }
+    - { candidate_id: MC-03, priority_score: 74, U: 0.89, expected: { experts: 0, state: retained_not_queued } }
+  expected: { candidates: 4, queued: 3, initial_assignments: 5, deferred: 1 }
+  boundaries:
+    - { priority_score: 79.99, U: 0.99, expected_experts: 0 }
+    - { priority_score: 80, U: 0.599, expected_experts: 1 }
+    - { priority_score: 80, U: 0.60, expected_experts: 2 }
+    - { priority_score: 90, U: null, expected_state: queued_assignment_blocked }
+    - { priority_score: 101, U: 0.40, expected_state: pending_validation }

@@ -1,0 +1,81 @@
+# 示例工具集。演示外部工具发现、语义映射、租户绑定和子流程抽取。
+protocol: fdg/0.1
+kind: ToolCollection
+id: booking-evidence
+revision: 1
+sources:
+  - id: booking-service
+    adapter: discover.openapi@1
+    source_ref: catalog://booking-api/rev-12
+    allow_operations: [getOrderEvents]
+  - id: conversation-toolbox
+    adapter: discover.mcp@1
+    source_ref: catalog://conversation-tools/rev-3
+    allow_operations: [get_turns]
+
+# 外部接口按其原语义导入，统一能力由映射或子流程实现。
+tools:
+  - id: read_events
+    origin: { source: booking-service, operation: getOrderEvents }
+    provides: booking.read_events@1
+    input: booking_request_ref@1
+    output: booking_event_log@1
+    effects: external_read
+    evidence: [request_id, occurred_at, observed_at, status, source_ref]
+    replay: snapshot_only
+  - id: read_turns
+    origin: { source: conversation-toolbox, operation: get_turns }
+    provides: conversation.read_turns@1
+    input: conversation_ref@1
+    output: conversation_turns@1
+    effects: external_read
+    evidence: [turn_id, replied_at, request_id, redacted_text, source_ref]
+    replay: snapshot_only
+  - id: evidence_at_reply
+    origin: { subflow: evidence_flow }
+    provides: booking.evidence_at_reply@1
+    input: booking_case_ref@1
+    output: aligned_booking_case@1
+    effects: external_read
+    replay: snapshot_only
+    outcomes: [known, unknown, ambiguous]
+
+# 把三个节点抽取为一个工具。保留内部版本和每个事件的来源。
+subflows:
+  evidence_flow:
+    input: booking_case_ref@1
+    steps:
+      turns: { use: conversation.read_turns@1, input: input.conversation_ref }
+      events: { use: booking.read_events@1, input: input.request_ref }
+      join:
+        use: alignment.asof_join@1
+        input: [turns.output, events.output, input.reply_turn_id]
+        params:
+          match: [tenant_id, request_id]
+          business_time: occurred_at
+          available_time: observed_at
+          cutoff: replied_at
+          missing: unknown
+          conflicting_latest_events: ambiguous
+    return: join.output
+
+# 每个租户独立安装与授权。实际密钥不会出现在工具集或流程模板里。
+binding_example:
+  tenant: tenant-demo
+  environment: test
+  scenario: booking
+  targets:
+    booking-service: { instance: booking-test, credential_ref: secret-ref-01 }
+    conversation-toolbox: { instance: customer-service-test, credential_ref: secret-ref-02 }
+  allowed_actions: [booking.read_events@1, conversation.read_turns@1, booking.evidence_at_reply@1]
+  export_to_agent: [booking.evidence_at_reply@1]
+  outbound_fields: [request_ref, reply_turn_id, status_at_reply, evidence_refs, evidence_quality]
+  operator_approval: required_before_enable
+
+acceptance_cases:
+  - { input: confirmed_before_reply, expect: known, status: CONFIRMED }
+  - { input: pending_at_reply_confirmed_later, expect: known, status: PENDING }
+  - { input: no_record_before_reply, expect: unknown }
+  - { input: conflicting_events_at_same_time, expect: ambiguous }
+  - { input: other_tenant_request, expect: denied_before_execution }
+  - { input: missing_sandbox_snapshot, expect: blocked_without_network }

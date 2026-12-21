@@ -1,0 +1,150 @@
+{
+  "started": "2026-12-19T07:56:01.550766+00:00",
+  "status": "passed",
+  "steps": [
+    {
+      "name": "python-lint",
+      "seconds": 0.04,
+      "code": 0
+    },
+    {
+      "name": "python-types",
+      "seconds": 1.18,
+      "code": 0
+    },
+    {
+      "name": "frontend-lint",
+      "seconds": 3.44,
+      "code": 0
+    },
+    {
+      "name": "next-build",
+      "seconds": 4.56,
+      "code": 0
+    },
+    {
+      "name": "frontend-types",
+      "seconds": 2.18,
+      "code": 0
+    },
+    {
+      "name": "backend",
+      "seconds": 49.29,
+      "code": 0
+    },
+    {
+      "name": "lifecycle",
+      "seconds": 2.05,
+      "code": 0
+    },
+    {
+      "name": "tenant-collision",
+      "seconds": 0.59,
+      "code": 0
+    },
+    {
+      "name": "recovery-native",
+      "seconds": 4.15,
+      "code": 0
+    },
+    {
+      "name": "recovery-next",
+      "seconds": 7.17,
+      "code": 0
+    },
+    {
+      "name": "compatibility",
+      "seconds": 13.25,
+      "code": 0
+    },
+    {
+      "name": "next-browser",
+      "seconds": 170.64,
+      "code": 0
+    },
+    {
+      "name": "dashboard",
+      "seconds": 0.5,
+      "code": 0
+    },
+    {
+      "name": "mixed-http",
+      "seconds": 1.15,
+      "code": 0
+    }
+  ],
+  "tests": {
+    "backend": {
+      "tests": 204,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "recovery-native": {
+      "tests": 4,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "recovery-next": {
+      "tests": 4,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "compatibility": {
+      "tests": 9,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "next": {
+      "tests": 65,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "distinct_tests": 278,
+  "executions": 286,
+  "coverage_percent": 96.69,
+  "performance": {
+    "dashboard": {
+      "driver": "httpx-ASGI",
+      "sqlite": "3.45.3",
+      "scenario": "dashboard",
+      "generated": 1000,
+      "visible_jc": 904,
+      "requests": 40,
+      "concurrency": 4,
+      "statuses": {
+        "200": 40
+      },
+      "errors": 0,
+      "rps": 495.92,
+      "median_ms": 7.85,
+      "p95_ms": 9.65,
+      "p99_ms": 10.65,
+      "passed": true
+    },
+    "mixed-http": {
+      "driver": "httpx-Uvicorn-loopback",
+      "sqlite": "3.45.3",
+      "scenario": "mixed",
+      "generated": 10000,
+      "visible_jc": 9004,
+      "requests": 150,
+      "concurrency": 12,
+      "statuses": {
+        "200": 150
+      },
+      "errors": 0,
+      "rps": 406.61,
+      "median_ms": 32.18,
+      "p95_ms": 43.22,
+      "p99_ms": 47.7,
+      "passed": true
+    }
+  },
+  "finished": "2026-12-19T08:00:21.745764+00:00"
+}

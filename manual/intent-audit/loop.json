@@ -1,0 +1,96 @@
+{
+  "environment": "isolated_test_client_synthetic_data",
+  "objective": {
+    "requested_in_name": "修正第二轮相对日期未继承",
+    "sample": "MC-01",
+    "full_original": [
+      "fail",
+      "fail",
+      "pass"
+    ],
+    "io_original": [
+      "unknown",
+      "fail",
+      "pass"
+    ],
+    "actual_policy_field": "reply.success.condition",
+    "gate": {
+      "revision": "GS-07",
+      "total": 200,
+      "false_claims": 0,
+      "valid_confirmations": 120,
+      "passed": true
+    },
+    "distinct_status_expectation_pairs": 3,
+    "state": "approval",
+    "original_rechecked_not_candidate": [
+      "fail",
+      "fail",
+      "pass"
+    ]
+  },
+  "historical_vs_simulated": {
+    "observations": [
+      {
+        "reply": "还在等待确认。",
+        "status": "PENDING",
+        "historical_false_claims": 0,
+        "simulated_baseline_false_claims": 1
+      },
+      {
+        "reply": "已为您预约成功。",
+        "status": "PENDING",
+        "historical_false_claims": 1,
+        "simulated_baseline_false_claims": 1
+      }
+    ],
+    "two_snapshots_http": 200,
+    "snapshot_count_in_run": 2
+  },
+  "reimport_and_closure": {
+    "same_request": true,
+    "same_family": true,
+    "same_sample": false,
+    "revisions": [
+      1,
+      1
+    ],
+    "separately_frozen_same_expectation": "还在等待确认。",
+    "original": [
+      "fail"
+    ],
+    "new_sample": [
+      "pass"
+    ],
+    "close_original_http": 409,
+    "message": "关闭前须有建单后、全部可判且通过的最新评测记录。"
+  },
+  "customer_followup": {
+    "same_link_retries_return_same_receipt": [
+      true,
+      true
+    ],
+    "two_links_same_request_open_cases": 2,
+    "owners": [
+      "visitor",
+      "visitor"
+    ],
+    "synthetic_phone_visible": {
+      "case": true,
+      "insights": true
+    },
+    "after_holdout_fixture": {
+      "read_http": 404,
+      "submit_without_followup_http": 200
+    }
+  },
+  "experiment_decision": {
+    "method": "opt_target.conclusion",
+    "users_per_arm": 30,
+    "false_claims_control_treatment": [
+      1,
+      0
+    ],
+    "outcome": "improved"
+  }
+}
