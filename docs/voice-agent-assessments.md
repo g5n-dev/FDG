@@ -129,6 +129,129 @@ python -m fdg.tau_voice ./retail/results.json ./airline > task-summary.json
 
 FDG 仅离线复算导入范围的结果，不运行候选模型、不重新裁决上游奖励，也不向官方榜单提交。比较批次前应核对任务清单、运行条件和覆盖数。
 
+## 分层评测配置与批次对比
+
+完整接入工作区的 FDE 可在当前合同下打开「评测配置与对比」。选定数据来源及指标后保存配置，再用该配置为不同数据集或模型版本保存批次。
+
+| 层 | 可以回答的问题 | 指标示例 |
+|---|---|---|
+| 单项与轮次 | 哪个能力或轮次出现偏差 | TTS 词错率、人工标注打断意图准确率 |
+| 整段对话 | 对话是否及时、顺畅地恢复 | 打断恢复质量、平均响应时延 |
+| 端到端任务 | 实际完成了多少业务任务 | 业务回执成功率、τ-Voice 任务成功率 |
+
+1. 在「评测配置」选择内部样本、已导入的 τ-Voice 报告、外部任务回执或第三方汇总。内部样本和外部任务回执每份配置对应一个场景。按层选指标，可设置「至少」或「至多」阈值。第三方汇总须填写可核对的「方法口径版本」。
+2. 在「创建评测批次」填写数据集名称及版本、模型名称及版本。内部样本按每行 `任务 ID,样本 ID` 提交映射，也可从当前场景的样本列表选取。批次中每个任务 ID 和样本 ID 各自唯一，样本的模型名和版本须与批次一致。τ-Voice 选择当前合同下已保存的报告。第三方汇总填写结构化 JSON。
+3. 选择基线和候选批次后查看对比表。同一指标只有版本化 ID、方法、层、单位、聚合方式和比例系数一致时才计算差值。外部方法口径版本也须一致。相同定义且两次都有有效值时可查看汇总差值，不同指标或口径保留两侧原值和各自的覆盖。
+
+**配对口径。** 两个批次均未填写命名空间时，同名同版数据集可使用相同任务 ID 匹配。跨数据集配对时，在两个批次填相同的「共同任务命名空间」，再用相同任务 ID 表示同一任务。配对差值只使用两侧该指标均有有效观测的共同任务，分子和分母从这个交集重新汇总。差值以候选减基线计算，百分比指标以百分点显示。「查看配对任务」在工作区内展示共同任务及双方计分证据的分子和分母。只含汇总的来源可比较同口径的汇总值，需结合各自样本构成解读。
+
+**阈值与覆盖。** 「分母」是指标实际用于计分的数量，如参考词元数。「覆盖」是有效观测数与计划数。配置了阈值的指标按当前有效值判定达标或未达标，缺少有效值或来源标记为部分结果时，判定为缺证。比较阈值结果时一并核对覆盖与缺失数。
+
+**保存和交付。** 配置保存适配器、指标定义和阈值。批次保存使用的配置、源数据指纹、内部标注修订及计算结果。后续改标会更新实时统计，已保存批次仍可按当时的结果回看。使用新编号保存新配置或批次。批次报告和对比表支持下载汇总，内容包含指标及统计数据，省略模型、数据集和批次标识、任务 ID、逐句内容、录音和个人标注。外发前核对小样本统计的分发范围。
+
+### 配置与运行 API
+
+以下路径均接在本手册 [API](#api) 的合同评测前缀后。只读和写入均校验工作区、项目和合同版本。每份配置最多 40 项指标，每次内部或外部回执批次最多 500 个样本，总请求上限 12 MiB。
+
+| 请求 | 用途 |
+|---|---|
+| `GET /evaluations/catalog` | 查看适配器、支持的输入和各层指标定义 |
+| `GET /evaluations/plans` · `POST /evaluations/plans` | 浏览和保存配置，可用 `GET /evaluations/plans/{id}` 读取已保存定义 |
+| `GET /evaluations/runs` · `POST /evaluations/runs` | 浏览和保存批次，可用 `GET /evaluations/runs/{id}` 读取固定报告 |
+| `GET /evaluations/compare?left={基线}&right={候选}` | 返回两侧指标、汇总差值及配对统计。配置与批次列表可按 `offset`、`limit` 分页 |
+| `GET /evaluations/compare/cases?left={基线}&right={候选}&metric={指标ID}` | 查看共同任务的受保护明细，可按 `offset`、`limit` 分页 |
+
+同一合同内，相同编号和内容的写入可重试。相同编号的内容冲突返回 409。
+
+### 内部数据配对示例
+
+先用 `POST /samples` 导入四条 `service` 样本，`model` 都用 `demo-agent`，`locale` 用 `zh-CN`，各自填写样本标题。为每条样本提供 `expected_final_state: "BOOKED"` 和有效的 `outcome_reference`，例如 `receipt-base-shared`。用下表填写样本 `id`、模型 `version` 和证据中的 `observed_final_state`。
+
+| 样本 ID | 模型版本 | 实际终态 |
+|---|---|---|
+| `base-shared` | `v1` | `BOOKED` |
+| `base-only` | `v1` | `PENDING` |
+| `new-shared` | `v2` | `PENDING` |
+| `new-only` | `v2` | `BOOKED` |
+
+向 `POST /evaluations/plans` 提交下列配置。
+
+```json
+{"id":"booking-plan","name":"预约成功率","adapter":"inhouse@1","metric_ids":["service.task_success@1"],"thresholds":{"service.task_success@1":{"op":"gte","value":50}}}
+```
+
+将下列两个对象分别提交给 `POST /evaluations/runs`。
+
+```json
+{"id":"base","name":"基线","plan_id":"booking-plan","dataset":{"name":"售前改约","version":"1","case_namespace":"booking-v1"},"model":{"name":"demo-agent","version":"v1"},"input":{"scenario":"service","samples":[{"case_id":"shared","sample_id":"base-shared"},{"case_id":"base","sample_id":"base-only"}]}}
+```
+
+```json
+{"id":"candidate","name":"候选","plan_id":"booking-plan","dataset":{"name":"售后改约","version":"2","case_namespace":"booking-v1"},"model":{"name":"demo-agent","version":"v2"},"input":{"scenario":"service","samples":[{"case_id":"shared","sample_id":"new-shared"},{"case_id":"new","sample_id":"new-only"}]}}
+```
+
+`GET /evaluations/compare?left=base&right=candidate` 会显示两个批次的成功率均为 50%。共同任务 `shared` 从 100% 降到 0%，配对差值为 −100 个百分点，共同任务数为 1。
+
+### 外部数据示例
+
+如果外部任务与内部任务使用同一条终态达标规则，可选 `task-receipt@1`，并复用内部的 `service.task_success@1` 指标。为上面的预约任务在新配置选择「智能客服」，然后向新批次提供以下输入。模型执行方负责验证回执来源和终态代码。把批次的数据集 `case_namespace` 设为 `booking-v1`，即可用同一任务 `shared` 与 `base` 做跨来源配对。
+
+```json
+{"scenario":"service","cases":[{"case_id":"shared","expected_final_state":"BOOKED","observed_final_state":"PENDING","outcome_reference":"receipt-partner-shared"}]}
+```
+
+保存 `tau-voice@1` 配置，将 `metric_ids` 设为 `["tau-voice.task_success@1"]`。以上文保存的 `tau-demo-01` 为基线时，运行请求使用 `"input":{"benchmark_id":"tau-demo-01"}`，另填批次、数据集和模型字段。观测任务成功率为 50%，有效试验为 2 次。指标按任务、语种与领域组合汇总，分母与试验覆盖数可以不同。
+
+第三方汇总的最小配置与运行如下，分别提交给 `POST /evaluations/plans` 和 `POST /evaluations/runs`。
+
+```json
+{"id":"vendor-plan","name":"供应商裁决","adapter":"external@1","method_profile":"vendor.binary-v1","metric_ids":["external.task_success@1"]}
+```
+
+```json
+{"id":"vendor-baseline","name":"供应商基线","plan_id":"vendor-plan","dataset":{"name":"预约外部评测","version":"1"},"model":{"name":"demo-agent","version":"v1"},"input":{"metrics":{"external.task_success@1":{"numerator":8,"denominator":10,"known":10,"total":12}}}}
+```
+
+该批次的成功率为 80%，覆盖 10/12。另两个可选汇总指标是 `external.wer@1` 和 `external.response_ms@1`。第三方服务负责任务执行与裁决，FDG 接收获准交付的结果。外部方法或裁决规范变化时更新 `method_profile`。
+
+### 注册数据适配器
+
+部署方可在启动前加载受信任的 Python 代码注册新的结果格式。以下适配器接收已判定通过数、已判定数和计划数，展示为端到端任务层指标。它只提供汇总，返回的任务级计分为空对象。
+
+```python
+from fdg.assessment_runs import Adapter, Metric, register_adapter
+
+metric = Metric(
+    id="delivery.success@1", label="交付成功率", layer="task", unit="%",
+    method="delivery.binary-receipt@1", factor=100,
+)
+
+
+def measure_delivery(payload, metrics):
+    keys = {"passed", "reviewed", "planned"}
+    if set(payload) != keys or any(type(payload[key]) is not int for key in keys):
+        raise ValueError("请填写成功、已判和计划数。")
+    passed, reviewed, planned = (payload[key] for key in ("passed", "reviewed", "planned"))
+    if not 0 <= passed <= reviewed <= planned:
+        raise ValueError("请核对交付结果和覆盖数。")
+    return {
+        metric.id: {
+            "numerator": passed, "denominator": reviewed,
+            "known": reviewed, "total": planned,
+        }
+        for metric in metrics
+    }, {}
+
+
+register_adapter(Adapter(
+    id="delivery@1", label="交付评测", description="读取交付服务的汇总。",
+    kind="external", input_kind="json", metrics=lambda: [metric],
+    measure=measure_delivery,
+))
+```
+
+注册后可在界面选择该适配器并导入如 `{"passed":9,"reviewed":10,"planned":12}` 的对象。可配对的比例指标还可返回每个稳定任务 ID 的分子和分母。修改评测定义时使用新版本，已保存配置保留注册时的定义。[适配器和对比实现](../fdg/assessment_runs.py)
+
 ## 报告交付
 
 「导出报告」下载选中场景的聚合 JSON，包括项目和合同版本、量表版本、来源与分母统计，以及模型、版本、语种切片。音频、逐句原文、工具参数和个人标注留在原工作区。发给工作区之外的读者前，按获准范围核对模型标识、合同标识和小样本切片。下载操作在当前浏览器生成文件，投递由获准的渠道完成。

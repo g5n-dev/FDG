@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import (
     voice_asr,
+    voice_assessment_runs,
     voice_assessments,
     voice_calls,
     voice_cycles,
@@ -44,6 +45,7 @@ for module in (
     voice_quality,
     voice_asr,
     voice_assessments,
+    voice_assessment_runs,
     voice_flows,
     voice_work,
     voice_progress,
@@ -111,6 +113,7 @@ def init(db):
         voice_labels,
         voice_quality,
         voice_assessments,
+        voice_assessment_runs,
         voice_flows,
         voice_work,
     ):

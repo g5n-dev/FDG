@@ -1,7 +1,7 @@
 """Versioned offline operators for speech and conversation assessments."""
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 import json
 import logging
@@ -530,6 +530,7 @@ class Operator:
     factor: float = 1
     percentiles: bool = False
     restricted: bool = False
+    layer: str | None = None
 
 
 OPERATORS: dict[str, Operator] = {}
@@ -554,6 +555,10 @@ def register(
         raise ValueError(f"Duplicate operator ID or unknown scenario: {operator.id}")
     if operator.source not in {"automatic", "human"} or not isfinite(operator.factor):
         raise ValueError("Invalid source or factor.")
+    if operator.layer not in (None, "component", "conversation", "task"):
+        raise ValueError(
+            "The assessment layer must be component, conversation, or task."
+        )
     catalog = SCENARIOS[operator.scenario]["evidence"]
     additional_fields = {}
     for key, spec in (evidence_fields or {}).items():
@@ -1197,13 +1202,19 @@ def _value(op, numerator, denominator):
 
 
 def evaluate(
-    sample: dict, annotations: list[dict], *, include_restricted: bool = True
+    sample: dict,
+    annotations: list[dict],
+    *,
+    include_restricted: bool = True,
+    operator_ids: Collection[str] | None = None,
 ) -> dict:
     """Compute one result per registered operator for this sample's scenario."""
     results = {}
     for key, op in OPERATORS.items():
-        if op.scenario != sample["scenario"] or (
-            op.restricted and not include_restricted
+        if (
+            op.scenario != sample["scenario"]
+            or (op.restricted and not include_restricted)
+            or (operator_ids is not None and key not in operator_ids)
         ):
             continue
         status = "missing"

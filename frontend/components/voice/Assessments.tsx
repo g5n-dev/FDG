@@ -7,6 +7,7 @@ import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
 import AssessmentTimeline, { type Bounds, type TimeSpan } from './AssessmentTimeline'
 import TauVoice from './TauVoice'
+import EvaluationRuns from './EvaluationRuns'
 import { clock, encodeAudio, useVoiceAudio } from './Calls'
 import { display, type Context } from './model'
 import v from './Voice.module.css'
@@ -1175,6 +1176,7 @@ export default function Assessments({ api, path: contractPath, session, board }:
   if (!catalog.data) return <Pending {...catalog} />
   const scenarios = catalog.data.scenarios
   const tauVoice = catalog.data.benchmarks?.['tau-voice']
+  const canCompare = session.user.role === 'fde' && session.user.mode === 'full' && !session.user.is_agent
   const scenario = Object.hasOwn(scenarios, selected) ? selected : Object.keys(scenarios)[0]
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
@@ -1190,9 +1192,19 @@ export default function Assessments({ api, path: contractPath, session, board }:
             {tauVoice}
           </button>
         )}
+        {canCompare && (
+          <button
+            aria-pressed={selected === 'evaluation-runs'}
+            onClick={() => setSelected('evaluation-runs')}
+          >
+            评测配置与对比
+          </button>
+        )}
       </div>
       {tauVoice && selected === 'tau-voice' ? (
         <TauVoice key={path} api={api} path={path + '/benchmarks/tau-voice'} />
+      ) : canCompare && selected === 'evaluation-runs' ? (
+        <EvaluationRuns key={path} api={api} path={path} />
       ) : (
         <AssessmentScene
           key={path + '/' + scenario}

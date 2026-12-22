@@ -14,6 +14,7 @@ CHECK = Path(__file__).resolve().parents[1] / "scripts/check_distribution.py"
 # Keep the reviewed list independent from the candidate and the checker.
 BACKEND = [
     "fdg/assessment_ops.py",
+    "fdg/assessment_runs.py",
     "fdg/assistant_api.py",
     "fdg/cap_alignment.py",
     "fdg/cap_dialogues.py",
@@ -56,6 +57,7 @@ BACKEND = [
     "fdg/voice.py",
     "fdg/voice_alternatives.py",
     "fdg/voice_asr.py",
+    "fdg/voice_assessment_runs.py",
     "fdg/voice_assessments.py",
     "fdg/voice_calls.py",
     "fdg/voice_cycles.py",
@@ -144,6 +146,8 @@ REVIEW_PATHS = [
     "scripts/result_access.py",
     "tests/test_agent_batch_preflight.py",
     "tests/test_assessment_ops.py",
+    "tests/test_assessment_runs.py",
+    "tests/test_voice_assessment_runs.py",
     "tests/test_tau_interaction.py",
     "tests/test_tau_voice.py",
     "tests/test_voice_assessments.py",
@@ -243,6 +247,7 @@ ENTRYPOINTS = [
     "tests/browser/test_trajectory_extra.py",
     "tests/browser/conftest.py",
     "tests/next/conftest.py",
+    "tests/next/test_evaluation_runs_ui.py",
     "tests/next/test_tau_voice_ui.py",
     "tests/next/test_voice_assessments_ui.py",
     "tests/next/test_voice_calls_ui.py",

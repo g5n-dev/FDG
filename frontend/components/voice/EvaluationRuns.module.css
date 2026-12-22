@@ -1,0 +1,114 @@
+.metrics {
+  display: grid;
+  gap: 12px;
+  max-height: 26rem;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid #dce6e1;
+  border-radius: 9px;
+}
+
+.metricGroup {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 8px;
+}
+
+.metricGroup legend,
+.samplePicker summary {
+  color: #274f42;
+  font-size: 13px;
+  font-weight: 630;
+}
+
+.metricGroup legend {
+  padding: 8px 8px 0;
+}
+
+.metricRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 46px;
+  padding: 5px;
+  border-bottom: 1px solid #e1e9e5;
+}
+
+.metricOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.metricOption span,
+.value,
+.batch {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.threshold {
+  display: flex;
+  gap: 8px;
+}
+
+.threshold input {
+  width: 90px;
+}
+
+.samplePicker {
+  padding: 12px;
+  border: 1px solid #dce6e1;
+  background: #f6f9f7;
+  border-radius: 8px;
+}
+
+.samplePicker summary {
+  cursor: pointer;
+}
+
+.samplePicker[open] > div {
+  margin-top: 12px;
+}
+
+.batch {
+  background: #f3f7f5;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.pairedCases summary {
+  cursor: pointer;
+  color: #08765f;
+  font-size: 13px;
+}
+
+.caseList,
+.caseList li {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.caseList ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.caseList li {
+  border-top: 1px solid #e1e9e5;
+  padding-top: 6px;
+}
+
+@container voice (max-width:850px) {
+  .caseList {
+    max-width: 100%;
+  }
+}
