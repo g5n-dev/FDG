@@ -206,7 +206,7 @@ function checked(lines: DraftLine[], duration: number): Segment[] {
 }
 
 // Read the PCM samples directly. No microphone, remote codec or synthetic waveform.
-function inspectWave(bytes: ArrayBuffer, peaks = false) {
+export function inspectWave(bytes: ArrayBuffer, peaks = false) {
   if (!bytes.byteLength || bytes.byteLength > wavLimit) throw Error('录音不能为空或超过 8 MiB。')
   const data = new DataView(bytes)
   function tag(at: number) {
@@ -279,7 +279,7 @@ function inspectWave(bytes: ArrayBuffer, peaks = false) {
   }
   return { duration, envelope }
 }
-async function attachment(file: Blob, name: string): Promise<Attachment> {
+export async function attachment(file: Blob, name: string): Promise<Attachment> {
   if (file.size > wavLimit) throw Error('录音大小不能超过 8 MiB。')
   const { duration } = inspectWave(await file.arrayBuffer())
   return { name, file, duration }
