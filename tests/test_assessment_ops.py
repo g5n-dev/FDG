@@ -145,7 +145,7 @@ def test_tts_human_ratings_use_one_value_per_review_and_tags_use_sample_counts()
 def test_quality_micro_averages_keep_explicit_no_findings_and_missing_distinct():
     inputs = [
         {
-            "expected_violations": ["missed", "found", "found"],
+            "expected_violations": ["missed", "found"],
             "detected_violations": ["found", "wrong"],
             "critical_violations": ["missed"],
         },
@@ -257,3 +257,332 @@ def test_registered_operators_compose_with_empty_reports_and_fail_independently(
         assert result["coaching.objective_coverage@1"]["value"] == 50
     finally:
         OPERATORS.pop(operator.id, None)
+
+
+def test_industry_tts_operators_cover_slo_signal_and_model_scores():
+    rich = row(
+        sample(
+            "tts",
+            {
+                "first_audio_ms": 250,
+                "synthesis_ms": 900,
+                "reference_pinyin": ["bao1", "guo3", "yi3"],
+                "transcript_pinyin": ["bao1", "guo3", "yi3"],
+                "clipped_samples": 4,
+                "total_samples": 1000,
+                "silence_ms": 300,
+                "pause_ms": 240,
+                "syllable_count": 12,
+                "loudness_lufs": -20,
+                "snr_db": 32,
+                "utmos_v2": 4.2,
+                "utmos_model": "utmosv2-2024",
+                "dnsmos_sig": 4.0,
+                "dnsmos_bak": 4.5,
+                "dnsmos_ovrl": 3.8,
+                "dnsmos_model": "dnsmos-p835",
+                "secs_wavlm": 0.82,
+                "speaker_ref_id": "ref-01",
+                "secs_model": "wavlm-large-sv",
+            },
+            duration=2000,
+        )
+    )
+    metrics = rich["metrics"]
+    assert metrics["tts.first_audio_slo@1"]["value"] == 100
+    assert metrics["tts.pinyin_cer@1"]["value"] == 0
+    assert metrics["tts.clipping@1"]["value"] == pytest.approx(0.4)
+    assert metrics["tts.silence_ratio@1"]["value"] == 15
+    assert metrics["tts.pause_ratio@1"]["value"] == 12
+    assert metrics["tts.speech_rate@1"]["value"] == 360
+    assert metrics["tts.loudness@1"]["value"] == -20
+    assert metrics["tts.snr@1"]["value"] == 32
+    assert metrics["tts.utmos_v2@1"]["value"] == pytest.approx(4.2)
+    assert metrics["tts.dnsmos_ovrl@1"]["value"] == pytest.approx(3.8)
+    assert metrics["tts.secs_wavlm@1"]["value"] == pytest.approx(0.82)
+    # Missing model-score evidence stays missing, never zero.
+    bare = row(sample("tts", {"first_audio_ms": 400}, duration=1000))
+    assert bare["metrics"]["tts.first_audio_slo@1"]["value"] == 0
+    assert bare["metrics"]["tts.utmos_v2@1"]["status"] == "missing"
+    assert bare["metrics"]["tts.secs_wavlm@1"]["status"] == "missing"
+    # SECS requires the reference id; a score alone is not enough.
+    partial = row(sample("tts", {"secs_wavlm": 0.9}))
+    assert partial["metrics"]["tts.secs_wavlm@1"]["status"] == "missing"
+
+
+def test_pinyin_cer_exposes_polyphone_misreading_invisible_to_hanzi_cer():
+    evidence = {
+        "reference_text": "银行",
+        "transcript": "银行",
+        "reference_pinyin": ["yin2", "hang2"],
+        "transcript_pinyin": ["yin2", "xing2"],
+    }
+    metrics = evaluate(sample("tts", evidence), [])
+    assert metrics["tts.cer@1"]["value"] == 0
+    assert metrics["tts.pinyin_cer@1"]["value"] == 50
+
+
+def test_percentiles_add_p99_and_small_cohort_caution():
+    rows = [
+        row(sample("tts", {"first_audio_ms": value}, duration=1000))
+        for value in range(100, 1100, 100)
+    ]
+    report = summarize(rows)["metrics"]["tts.first_audio@1"]
+    assert report["p50"] == 500 and report["p95"] == 1000 and report["p99"] == 1000
+    assert report["n_values"] == 10 and report["percentile_caution"] is True
+    large = [
+        row(sample("tts", {"first_audio_ms": value}, duration=1000))
+        for value in range(1, 101)
+    ]
+    report = summarize(large)["metrics"]["tts.first_audio@1"]
+    assert report["p99"] == 99 and report["percentile_caution"] is False
+
+
+def test_service_tool_diagnostics_split_name_arguments_and_order():
+    expected = [
+        {"name": "lookup", "arguments": {"id": "A"}},
+        {"name": "update", "arguments": {"date": "周日"}},
+    ]
+    actual = [
+        {"name": "update", "arguments": {"date": "周日"}, "success": True},
+        {"name": "lookup", "arguments": {"id": "B"}, "success": True},
+    ]
+    metrics = evaluate(
+        sample(
+            "service",
+            {"expected_tool_calls": expected, "tool_calls": actual},
+        ),
+        [],
+    )
+    assert metrics["service.tool_match@1"]["value"] == 0
+    assert metrics["service.tool_name_recall@1"]["value"] == 100
+    assert metrics["service.tool_arg_accuracy@1"]["value"] == 50
+    assert metrics["service.tool_order@1"]["value"] == 50
+    hallucination = evaluate(
+        sample(
+            "service",
+            {"expected_tool_calls": [], "tool_calls": [{"name": "x", "arguments": {}}]},
+        ),
+        [],
+    )
+    assert hallucination["service.no_tool_hallucination@1"]["value"] == 0
+    clean = evaluate(
+        sample("service", {"expected_tool_calls": [], "tool_calls": []}), []
+    )
+    assert clean["service.no_tool_hallucination@1"]["value"] == 100
+
+
+def test_service_intent_slot_and_containment_metrics():
+    evidence = {
+        "expected_intents": ["reschedule", "query"],
+        "detected_intents": ["reschedule"],
+        "expected_slots": ["日期=周日", "时段=下午"],
+        "extracted_slots": ["日期=周日"],
+        "escalated": False,
+        "receipt_id": "R-1",
+        "resolved": True,
+        "response_ms": 800,
+        "handle_ms": 12000,
+    }
+    metrics = evaluate(sample("service", evidence), [])
+    assert metrics["service.intent_precision@1"]["value"] == 100
+    assert metrics["service.intent_recall@1"]["value"] == 50
+    assert metrics["service.intent_f1@1"]["value"] == pytest.approx(200 / 3)
+    assert metrics["service.intent_sequence@1"]["value"] == 0
+    assert metrics["service.slot_f1@1"]["value"] == pytest.approx(200 / 3)
+    assert metrics["service.joint_goal@1"]["value"] == 0
+    assert metrics["service.containment@1"]["value"] == 100
+    assert metrics["service.verified_containment@1"]["value"] == 100
+    assert metrics["service.response@1"]["value"] == 800
+    assert metrics["service.aht@1"]["value"] == 12000
+    abandoned = evaluate(
+        sample("service", {"escalated": False, "receipt_id": "R-2", "resolved": False}),
+        [],
+    )
+    assert abandoned["service.containment@1"]["value"] == 100
+    assert abandoned["service.verified_containment@1"]["value"] == 0
+
+
+def test_pass_k_requires_k_receipted_trials_per_task():
+    def trial(task, index, resolved):
+        return row(
+            sample(
+                "service",
+                {
+                    "task_id": task,
+                    "trial_index": index,
+                    "receipt_id": f"R-{task}-{index}",
+                    "resolved": resolved,
+                },
+            )
+        )
+
+    rows = [
+        trial("t1", 1, True),
+        trial("t1", 2, True),
+        trial("t1", 3, True),
+        trial("t1", 4, True),
+        trial("t2", 1, True),
+        trial("t2", 2, False),
+        trial("t2", 3, True),
+        trial("t2", 4, True),
+        trial("t3", 1, True),  # fewer than k trials: excluded
+    ]
+    report = summarize(rows, "service")["metrics"]["service.pass_k@1"]
+    assert report["value"] == 50
+    assert (report["numerator"], report["denominator"]) == (1, 2)
+    assert report["scope"] == "cohort"
+    # Per-sample evaluation never runs cohort operators.
+    assert "service.pass_k@1" not in rows[0]["metrics"]
+    empty = summarize([], "service")["metrics"]["service.pass_k@1"]
+    assert empty["status"] == "missing" and empty["value"] is None
+
+
+def test_qa_macro_averages_expose_long_tail_rules_and_verdict_errors():
+    rows = [
+        row(
+            sample(
+                "qa",
+                {
+                    "expected_violations": ["common", "rare"],
+                    "detected_violations": ["common"],
+                },
+            )
+        ),
+        row(
+            sample(
+                "qa",
+                {"expected_violations": ["common"], "detected_violations": ["common"]},
+            )
+        ),
+    ]
+    metrics = summarize(rows, "qa")["metrics"]
+    # Micro recall (2/3) hides the rare-rule miss; macro recall averages the
+    # per-rule recalls: common 2/2 = 100%, rare 0/1 = 0% → 50%.
+    assert metrics["qa.recall@1"]["value"] == pytest.approx(200 / 3)
+    assert metrics["qa.rule_macro_recall@1"]["value"] == 50
+    assert metrics["qa.rule_macro_precision@1"]["value"] == 100
+    # Per-rule F1: common 1.0, rare 0.0 → macro 50%.
+    assert metrics["qa.rule_macro_f1@1"]["value"] == 50
+    verdicts = [
+        row(sample("qa", {"gold_pass": False, "machine_pass": True})),
+        row(sample("qa", {"gold_pass": True, "machine_pass": True})),
+        row(sample("qa", {"gold_pass": True, "machine_pass": False})),
+    ]
+    metrics = summarize(verdicts, "qa")["metrics"]
+    assert metrics["qa.verdict_agreement@1"]["value"] == pytest.approx(100 / 3)
+    assert metrics["qa.false_pass@1"]["value"] == 100
+    assert metrics["qa.false_fail@1"]["value"] == 50
+
+
+def test_weighted_kappa_rewards_adjacent_disagreement_and_flags_paradox():
+    def reviewed(scores):
+        return row(
+            sample("tts", {}),
+            [
+                {"reviewer": f"r{i}", "ratings": {"naturalness": score}, "tags": []}
+                for i, score in enumerate(scores)
+            ],
+        )
+
+    perfect = summarize([reviewed([4, 4]), reviewed([2, 2])], "tts")
+    assert perfect["metrics"]["tts.rating_kappa@1"]["value"] == 1
+    adjacent = summarize([reviewed([4, 5]), reviewed([2, 3])], "tts")
+    distant = summarize([reviewed([1, 5]), reviewed([1, 5])], "tts")
+    assert (
+        adjacent["metrics"]["tts.rating_kappa@1"]["value"]
+        > distant["metrics"]["tts.rating_kappa@1"]["value"]
+    )
+    # Single-category cohort: chance agreement undefined, keep undefined.
+    paradox = summarize([reviewed([5, 5])], "tts")
+    assert paradox["metrics"]["tts.rating_kappa@1"]["status"] == "undefined"
+    solo = summarize([reviewed([4])], "tts")
+    assert solo["metrics"]["tts.rating_kappa@1"]["status"] == "missing"
+
+
+def test_coaching_grounding_critical_difficulty_and_progress():
+    turns = [
+        {"role": "user", "text": "我想改期。"},
+        {"role": "assistant", "text": "请问您希望改到哪天？"},
+    ]
+    evidence = {
+        "turns": turns,
+        "feedback_quotes": ["请问您希望改到哪天？", "不存在的原话"],
+        "expected_objectives": ["clarify", "confirm"],
+        "covered_objectives": ["clarify"],
+        "critical_objectives": ["clarify"],
+        "expected_difficulty": 3,
+        "observed_difficulty": 3,
+    }
+    metrics = evaluate(sample("coaching", evidence), [])
+    assert metrics["coaching.quote_grounded@1"]["value"] == 50
+    assert metrics["coaching.critical_pass@1"]["value"] == 100
+    assert metrics["coaching.difficulty_match@1"]["value"] == 100
+    missed = evaluate(
+        sample(
+            "coaching",
+            {
+                "expected_objectives": ["clarify", "confirm"],
+                "covered_objectives": ["confirm"],
+                "critical_objectives": ["clarify"],
+            },
+        ),
+        [],
+    )
+    assert missed["coaching.critical_pass@1"]["value"] == 0
+
+    def attempt(trainee, index, score):
+        return row(
+            sample(
+                "coaching",
+                {
+                    "trainee_id": trainee,
+                    "scenario_id": "reschedule",
+                    "attempt_index": index,
+                    "rubric_score": score,
+                },
+            )
+        )
+
+    rows = [
+        attempt("u1", 1, 60),
+        attempt("u1", 2, 80),
+        attempt("u2", 1, 70),  # single attempt: excluded
+    ]
+    progress = summarize(rows, "coaching")["metrics"]["coaching.improvement@1"]
+    assert progress["value"] == 20
+    assert (progress["numerator"], progress["denominator"]) == (20, 1)
+    assert summarize([attempt("u2", 1, 70)], "coaching")["metrics"][
+        "coaching.improvement@1"
+    ]["status"] == "missing"
+
+
+def test_new_evidence_pairing_and_subset_rules_are_enforced():
+    for scenario, evidence in [
+        ("service", {"expected_slots": ["日期周日"]}),
+        ("service", {"task_id": "t1"}),
+        ("service", {"trial_index": 1}),
+        ("coaching", {"rubric_score": 80}),
+        (
+            "coaching",
+            {
+                "expected_objectives": ["a"],
+                "critical_objectives": ["b"],
+            },
+        ),
+        ("tts", {"loudness_lufs": 5}),
+        ("tts", {"secs_wavlm": 1.5}),
+        ("tts", {"utmos_v2": 0}),
+    ]:
+        with pytest.raises(ValueError):
+            validate_evidence(scenario, evidence)
+    validate_evidence(
+        "coaching",
+        {
+            "trainee_id": "u1",
+            "scenario_id": "s1",
+            "attempt_index": 1,
+            "rubric_score": 80,
+        },
+    )
+    validate_evidence("service", {"task_id": "t1", "trial_index": 1})
