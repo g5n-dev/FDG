@@ -92,6 +92,8 @@ def valid_evidence(out, skip=None):
                     passed=True,
                     errors=0,
                     p95_ms=200,
+                    attempts=verify.PERF_ATTEMPTS,
+                    p95_ms_all=[200] * verify.PERF_ATTEMPTS,
                 )
             )
         )

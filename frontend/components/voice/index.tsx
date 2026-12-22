@@ -51,6 +51,7 @@ const Work = dynamic(() => import('./Work'))
 const ImportCall = dynamic(() => import('./Calls').then((x) => x.ImportCall))
 const CallDetail = dynamic(() => import('./Calls').then((x) => x.CallDetail))
 const Annotate = dynamic(() => import('./Annotate'))
+const Assessments = dynamic(() => import('./Assessments'))
 type Call = {
   id: string
   title: string
@@ -73,6 +74,7 @@ type Call = {
 const tabs = [
   ['', '通话与质检'],
   ['replay', '评测任务'],
+  ['assessments', 'TTS 与 Agent 评测'],
   ['tree', '变异点树'],
   ['assistant', '智能助手'],
   ['progress', '意图迭代'],
@@ -741,7 +743,7 @@ function Project(
           合同指标{result(board.report.verdict)}
         </span>
       </div>
-      {!['flows', 'progress', 'work', 'replay', 'assistant', 'tree'].includes(tab) && (
+      {!['flows', 'progress', 'work', 'replay', 'assistant', 'tree', 'assessments'].includes(tab) && (
         <North {...context} />
       )}
       <nav className={s.tabs} aria-label="语音项目视图">
@@ -757,6 +759,8 @@ function Project(
       </nav>
       {tab === 'replay' ? (
         <Replay {...context} id={id} />
+      ) : tab === 'assessments' ? (
+        <Assessments {...context} />
       ) : tab === 'tree' ? (
         <ReplayTree {...context} id={id} />
       ) : tab === 'assistant' ? (

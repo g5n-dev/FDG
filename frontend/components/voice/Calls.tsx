@@ -284,7 +284,7 @@ async function attachment(file: Blob, name: string): Promise<Attachment> {
   const { duration } = inspectWave(await file.arrayBuffer())
   return { name, file, duration }
 }
-function encodeAudio(file: Blob) {
+export function encodeAudio(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(Error('未能读取录音，请重新选择文件。'))
@@ -1075,9 +1075,8 @@ export function ImportCall({ api, go, projectId, version, mode }: ImportProps) {
 type Clip = { url: string; duration: number; envelope: number[]; error: string }
 const emptyAudio: Clip = { url: '', duration: 0, envelope: [], error: '' }
 
-async function recording(id: string, session: Session, signal: AbortSignal) {
+async function recording(path: string, session: Session, signal: AbortSignal) {
   const headers = new Headers({ 'X-Tenant': session.user.tenant, 'X-CSRF-Token': session.csrf })
-  const path = '/api/voice/calls/' + encodeURIComponent(id) + '/audio'
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await fetch(path, {
       signal,
@@ -1105,14 +1104,18 @@ async function recording(id: string, session: Session, signal: AbortSignal) {
 }
 
 export function useCallAudio(id: string, session: Session, enabled: boolean) {
+  return useVoiceAudio('/api/voice/calls/' + encodeURIComponent(id) + '/audio', session, enabled)
+}
+
+export function useVoiceAudio(path: string, session: Session, enabled: boolean) {
   const [attempt, setAttempt] = useState(0)
   const [current, setCurrent] = useState<Clip & { key: string }>()
-  const key = JSON.stringify([session.user.tenant, session.view, id, attempt])
+  const key = JSON.stringify([session.user.tenant, session.view, path, attempt])
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     let url = ''
-    recording(id, session, controller.signal)
+    recording(path, session, controller.signal)
       .then((bytes) => {
         if (controller.signal.aborted) return
         const { duration, envelope } = inspectWave(bytes, true)
@@ -1126,7 +1129,7 @@ export function useCallAudio(id: string, session: Session, enabled: boolean) {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [enabled, key, id, session])
+  }, [enabled, key, path, session])
   const ready = enabled && current?.key === key ? current : null
   return { ...(ready ?? emptyAudio), loading: enabled && !ready, reload: () => setAttempt((x) => x + 1) }
 }

@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -24,11 +25,74 @@ def go(page, fdg_url, route, heading):
     # not enough for connections/tools in run 50820376235: in next mode the
     # heading is rendered by web/capabilities.js after a dynamic import and
     # an async targets fetch, so two concurrent admin contexts can push that
-    # render chain past 15s. 30s matches Playwright's default navigation
-    # timeout; the assert is unchanged and fast renders return immediately.
+    # render chain past 15s. 30s passed main run 50829555668 but still failed
+    # connections/tools[390] in PR run 50833849913: the extra assessments UI
+    # cases raise parallel load enough to push the same render chain past 30s.
+    # 60s keeps real headroom; the assert is unchanged and fast renders return
+    # immediately.
+    #
+    # A missing heading is not always slowness, and the two failure states seen
+    # so far need opposite recoveries.
+    #
+    # 1. The dynamic import behind connections/tools/ontology/models fails
+    #    (frontend/components/ModulePage.tsx for next mode, web/app.js for
+    #    native). Its catch branch replaces the view with the 「暂时无法打开此页」
+    #    panel, so the heading never arrives no matter how long the budget is.
+    #    Only page.reload() resets the module graph: an already-rejected
+    #    import() promise stays rejected, so the app's own 「重试」 button never
+    #    re-requests the chunk.
+    #
+    # 2. The app itself rewrote the URL. When a peer workspace change triggers
+    #    recheck(), Workbench.tsx calls replaceHash('') -> location.replace('#'),
+    #    and the store resolves the empty hash to the landing route. The page
+    #    then sits on a real, fully rendered view that is simply not the one
+    #    asked for. Run 50876716300 dumped exactly this: three identical bodies
+    #    showing 租户与成员 / 成员与角色 while the test waited for 目标实例, with
+    #    neither a heading nor the error panel.
+    #
+    # page.reload() cannot fix state 2 -- it reloads the URL the app already
+    # rewrote, so every attempt lands on the same wrong view (measured: after
+    # clearing the hash, reload leaves the page on #dashboard and the heading
+    # never appears). Re-applying the hash through goto() does fix it, because
+    # the changed fragment fires hashchange and route() renders the view again
+    # (measured: the same cleared-hash page recovers on goto()).
+    #
+    # So each attempt reloads to reset the module graph and then re-applies the
+    # route. Assertions and the expected heading are unchanged; only the
+    # transient failures become recoverable.
+    for _ in range(3):
+        outcome = _heading_or_error(page, heading)
+        if outcome == "ready":
+            return
+        page.reload()
+        page.goto(fdg_url + "/#" + route)
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(
-        timeout=30000
+        timeout=60000
     )
+
+
+def _heading_or_error(page, heading):
+    """Return "ready" once the heading shows, "error" on the app error panel."""
+    deadline = time.monotonic() + 30
+    heading_locator = page.get_by_role("heading", name=heading, exact=True)
+    error_locator = page.get_by_text("暂时无法打开此页", exact=True)
+    while time.monotonic() < deadline:
+        if error_locator.count():
+            return "error"
+        if heading_locator.count():
+            expect(heading_locator).to_be_visible(timeout=5000)
+            return "ready"
+        page.wait_for_timeout(100)
+    # Report what the page actually holds, so a CI failure names its own cause
+    # instead of a bare element(s) not found. The URL matters as much as the
+    # body: a rewritten fragment (the app resolved an empty hash to its landing
+    # route) and a view that never rendered look identical without it.
+    try:
+        body = page.locator("body").inner_text(timeout=2000)[:300]
+    except Exception as exc:  # pragma: no cover - diagnostic only
+        body = f"<unreadable: {exc}>"
+    print(f"\n[go] no heading and no error panel for {heading!r}; url={page.url!r}; body={body!r}")
+    return "timeout"
 
 
 def fits(page):

@@ -13,6 +13,7 @@ CHECK = Path(__file__).resolve().parents[1] / "scripts/check_distribution.py"
 # selected from the README, Makefile and the checked-in verification workflow.
 # Keep the reviewed list independent from the candidate and the checker.
 BACKEND = [
+    "fdg/assessment_ops.py",
     "fdg/assistant_api.py",
     "fdg/cap_alignment.py",
     "fdg/cap_dialogues.py",
@@ -53,6 +54,7 @@ BACKEND = [
     "fdg/voice.py",
     "fdg/voice_alternatives.py",
     "fdg/voice_asr.py",
+    "fdg/voice_assessments.py",
     "fdg/voice_calls.py",
     "fdg/voice_cycles.py",
     "fdg/voice_evaluation.py",
@@ -139,7 +141,11 @@ REVIEW_PATHS = [
     "tests/browser/test_result_access.py",
     "scripts/result_access.py",
     "tests/test_agent_batch_preflight.py",
+    "tests/test_assessment_ops.py",
+    "tests/test_voice_assessments.py",
     "tests/test_voice_calls.py",
+    "tests/test_voice_contract.py",
+    "tests/test_voice_cycles.py",
     "tests/test_review_partition.py",
     "manual/02-reviews.md",
     "manual/06-engineering.md",
@@ -233,12 +239,14 @@ ENTRYPOINTS = [
     "tests/browser/test_trajectory_extra.py",
     "tests/browser/conftest.py",
     "tests/next/conftest.py",
+    "tests/next/test_voice_assessments_ui.py",
     "tests/next/test_voice_calls_ui.py",
     "scripts/check_distribution.py",
     "scripts/check_python_install.py",
     "scripts/dependency_inventory.py",
     "docs/distribution-audit.md",
     "docs/release-checklist.md",
+    "docs/voice-agent-assessments.md",
 ]
 
 # Keep the explicit entry points above even when a checkout is itself incomplete.
