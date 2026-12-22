@@ -32,7 +32,7 @@ def _field(kind, label, description, *, example=None, restricted=False):
 TURNS = _field(
     "object_list",
     "对话轮次",
-    "按原顺序导入。证据轮次从 1 开始，支持 user、assistant、agent、customer、system、tool。",
+    "按原顺序导入，证据轮次从 1 开始。语音轮次可成对填写 start_ms 和 end_ms。",
     example=[
         {"role": "user", "text": "我想改约。"},
         {"role": "assistant", "text": "请问您希望改到哪天？"},
@@ -268,10 +268,94 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     },
 }
 
+AGENT_SCENARIOS = ("service", "qa", "coaching")
+INTERRUPTION_INTENTS = {
+    "correction": "纠正信息",
+    "clarification": "请求澄清",
+    "add_information": "补充信息",
+    "change_topic": "切换话题",
+    "take_floor": "接过话轮",
+    "stop_playback": "要求停止当前播报",
+    "human_handoff": "要求转人工",
+    "backchannel": "简短应和",
+    "other": "其他意图",
+}
+INTENT_TAG_PREFIX = "interruption_intent_"
+INTENT_EVIDENCE = ("reference_interruption_intents", "predicted_interruption_intents")
+for _scenario in AGENT_SCENARIOS:
+    _spec = SCENARIOS[_scenario]
+    _spec["interruption_intents"] = INTERRUPTION_INTENTS
+    _spec["ratings"]["interruption_recovery"] = _rating(
+        "打断恢复质量",
+        "发生打断时，评估能否适时让出话轮、识别打断意图、调整后续响应并恢复任务。",
+    )
+    _spec["evidence"].update(
+        task_goal=_field("text", "端到端任务目标", "说明用户请求与本次验收条件。"),
+        expected_final_state=_field(
+            "text",
+            "预期终态代码",
+            "在任务执行前定义可核验的目标状态，例如 REFUNDED。",
+            restricted=True,
+        ),
+        observed_final_state=_field(
+            "text",
+            "回执终态代码",
+            "填写实际执行回执中的状态代码，与预期严格匹配。",
+            restricted=True,
+        ),
+        outcome_reference=_field(
+            "text",
+            "终态证据编号",
+            "填写可复核的任务回执或评测器结果编号。",
+            restricted=True,
+        ),
+        task_elapsed_ms=_field(
+            "number",
+            "端到端任务耗时（ms）",
+            "实测从任务请求到取得最终结果的总时长，包含工具等待。",
+        ),
+        turn_timing_complete=_field(
+            "boolean",
+            "完整轮次时间轴",
+            "全部用户与 Agent 发言都具有有效起止时间时确认完整。",
+        ),
+        reference_interruption_intents=_field(
+            "object_list",
+            "金标打断意图",
+            "按打断方的轮次记录已核对的意图。空列表表示金标中无打断意图。",
+            example=[{"turn": 3, "intent": "correction"}],
+        ),
+        predicted_interruption_intents=_field(
+            "object_list",
+            "模型识别的打断意图",
+            "记录模型在各打断轮次识别的意图。空列表表示模型未输出打断意图。",
+            example=[{"turn": 3, "intent": "clarification"}],
+        ),
+    )
+    _spec["tags"].update(
+        agent_interruption="Agent 打断用户",
+        user_barge_in="用户打断 Agent",
+        speech_overlap="双方语音重叠",
+        interruption_recovered="打断后已恢复",
+        interruption_recovery_failed="打断后未恢复",
+    )
+    _spec["tags"].update(
+        {
+            INTENT_TAG_PREFIX + code: f"打断意图 · {label}"
+            for code, label in INTERRUPTION_INTENTS.items()
+        }
+    )
+
 MAX_MS = 7_200_000
 MAX_LIST_ITEMS = 250
 MAX_TEXT = 32_000
-TURN_ROLES = frozenset({"user", "assistant", "agent", "customer", "system", "tool"})
+SPEAKER_ROLES = {
+    "user": "user",
+    "customer": "user",
+    "assistant": "agent",
+    "agent": "agent",
+}
+TURN_ROLES = frozenset({*SPEAKER_ROLES, "system", "tool"})
 EXPLICIT_WORD_LOCALES = {"zh", "yue", "ja", "th", "lo", "km", "my"}
 EXPLICIT_WORD_SCRIPT = re.compile(
     r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\U00020000-\U000323af]"
@@ -307,12 +391,28 @@ def _valid_object_list(key, value):
             return False
         if key == "turns":
             if (
-                set(item) != {"role", "text"}
+                set(item)
+                not in ({"role", "text"}, {"role", "text", "start_ms", "end_ms"})
                 or not isinstance(item["role"], str)
                 or item["role"] not in TURN_ROLES
                 or not isinstance(item["text"], str)
                 or len(item["text"]) > 4000
                 or not item["text"].strip()
+            ):
+                return False
+            if "start_ms" in item and not (
+                type(item["start_ms"]) is int
+                and type(item["end_ms"]) is int
+                and 0 <= item["start_ms"] < item["end_ms"] <= MAX_MS
+            ):
+                return False
+        elif key in INTENT_EVIDENCE:
+            if (
+                set(item) != {"turn", "intent"}
+                or type(item["turn"]) is not int
+                or item["turn"] < 1
+                or not isinstance(item["intent"], str)
+                or item["intent"] not in INTERRUPTION_INTENTS
             ):
                 return False
         elif (
@@ -330,6 +430,29 @@ def _valid_object_list(key, value):
     return True
 
 
+def _validate_interruption_evidence(evidence):
+    turns = evidence.get("turns", ())
+    if evidence.get("turn_timing_complete"):
+        spoken = [turn for turn in turns if turn["role"] in SPEAKER_ROLES]
+        if "turns" not in evidence or any("start_ms" not in turn for turn in spoken):
+            raise ValueError(
+                "完整时间轴必须提供对话轮次及所有用户与 Agent 的发言时间。"
+            )
+        last_end = {"user": 0, "agent": 0}
+        for turn in sorted(spoken, key=lambda t: t["start_ms"]):
+            role = SPEAKER_ROLES[turn["role"]]
+            if turn["start_ms"] < last_end[role]:
+                raise ValueError("完整时间轴中同一方的发言区间不能重叠。")
+            last_end[role] = turn["end_ms"]
+    for key in INTENT_EVIDENCE:
+        items = evidence.get(key, ())
+        indexes = {item["turn"] for item in items}
+        if len(indexes) != len(items) or any(
+            i > len(turns) or turns[i - 1]["role"] not in SPEAKER_ROLES for i in indexes
+        ):
+            raise ValueError("打断意图必须关联实际发言的唯一轮次。")
+
+
 def validate_evidence(scenario, evidence):
     """Validate declarative sample evidence before persisting it."""
     fields = SCENARIOS[scenario]["evidence"]
@@ -341,8 +464,10 @@ def validate_evidence(scenario, evidence):
         kind = fields[key]["kind"]
         if kind == "text":
             valid = isinstance(value, str) and len(value) <= MAX_TEXT
-            if key == "receipt_id":
+            if key in {"receipt_id", "outcome_reference"}:
                 valid = valid and len(value) <= 250 and valid_reference(value)
+            if key in {"expected_final_state", "observed_final_state"}:
+                valid = valid and 0 < len(value) <= 160 and value == value.strip()
         elif kind == "number":
             minimum = fields[key].get("minimum", 0)
             maximum = fields[key].get("maximum", MAX_MS)
@@ -362,6 +487,8 @@ def validate_evidence(scenario, evidence):
             valid = _valid_object_list(key, value)
         if not valid:
             raise ValueError(f"{fields[key]['label']}的类型或范围有误。")
+    if scenario in AGENT_SCENARIOS:
+        _validate_interruption_evidence(evidence)
     try:
         encoded = json.dumps(evidence, ensure_ascii=False).encode("utf-8")
     except UnicodeEncodeError as exc:
@@ -651,6 +778,176 @@ def _objective_coverage(sample, _):
         )
 
 
+def interruption_events(sample: dict) -> list[dict] | None:
+    """Return cross-party overlaps from the complete, validated speech timeline."""
+    evidence = sample["evidence"]
+    if sample["scenario"] not in AGENT_SCENARIOS or not evidence.get(
+        "turn_timing_complete"
+    ):
+        return None
+    timeline: dict[str, list[tuple[int, int, int]]] = {"user": [], "agent": []}
+    for index, turn in enumerate(evidence["turns"], start=1):
+        role = SPEAKER_ROLES.get(turn["role"])
+        if role:
+            timeline[role].append((turn["start_ms"], turn["end_ms"], index))
+
+    user, agent = sorted(timeline["user"]), sorted(timeline["agent"])
+    i = j = 0
+    events = []
+    # Intervals within each party are disjoint. Intersect the two timelines
+    # directly so duplicated text or a silent gap cannot count as speech.
+    while i < len(user) and j < len(agent):
+        user_start, user_end, user_turn = user[i]
+        agent_start, agent_end, agent_turn = agent[j]
+        start, end = max(user_start, agent_start), min(user_end, agent_end)
+        if start < end:
+            delay = None
+            if agent_start > user_start:
+                kind = "agent_interruption"
+                turn, related = agent_turn, user_turn
+            elif user_start > agent_start:
+                kind = "user_barge_in"
+                turn, related = user_turn, agent_turn
+                delay = agent_end - user_start
+            else:
+                kind = "speech_overlap"
+                turn, related = user_turn, agent_turn
+            events.append(
+                {
+                    "kind": kind,
+                    "turn": turn,
+                    "related_turn": related,
+                    "start_ms": start,
+                    "end_ms": end,
+                    "stop_delay_ms": delay,
+                }
+            )
+        if user_end <= agent_end:
+            i += 1
+        if agent_end <= user_end:
+            j += 1
+    return events
+
+
+def _task_success(sample, _):
+    evidence = sample["evidence"]
+    if _has(
+        evidence, "expected_final_state", "observed_final_state", "outcome_reference"
+    ):
+        return Measurement(
+            int(evidence["expected_final_state"] == evidence["observed_final_state"])
+        )
+
+
+def _interrupted_task_success(sample, annotations):
+    events = interruption_events(sample)
+    if events is not None:
+        if any(event["kind"] == "user_barge_in" for event in events):
+            return _task_success(sample, annotations)
+        return Measurement(0, 0)
+
+
+def _task_elapsed(sample, _):
+    elapsed = sample["evidence"].get("task_elapsed_ms")
+    if elapsed is not None:
+        return Measurement(elapsed)
+
+
+def _interruption_rate(kind, role):
+    def measure(sample, _):
+        events = interruption_events(sample)
+        if events is not None:
+            starts = sum(event["kind"] == kind for event in events)
+            turns = sum(
+                SPEAKER_ROLES.get(turn["role"]) == role
+                for turn in sample["evidence"]["turns"]
+            )
+            return Measurement(starts, turns)
+
+    return measure
+
+
+def _speech_overlap(sample, _):
+    events = interruption_events(sample)
+    if events is not None:
+        return Measurement(sum(event["end_ms"] - event["start_ms"] for event in events))
+
+
+def _barge_in_stop(sample, _):
+    events = interruption_events(sample)
+    if events is not None:
+        delays = [
+            event["stop_delay_ms"]
+            for event in events
+            if event["kind"] == "user_barge_in"
+        ]
+        return Measurement(sum(delays), len(delays))
+
+
+def _intent_pairs(evidence, key):
+    return {(item["turn"], item["intent"]) for item in evidence[key]}
+
+
+def _imported_interruption_intents(kind):
+    def measure(sample, _):
+        evidence = sample["evidence"]
+        if not _has(evidence, *INTENT_EVIDENCE):
+            return None
+        reference, predicted = (_intent_pairs(evidence, key) for key in INTENT_EVIDENCE)
+        matches = len(reference & predicted)
+        if kind == "f1":
+            return Measurement(2 * matches, len(reference) + len(predicted))
+        return Measurement(matches, len(reference))
+
+    return measure
+
+
+def _reviewer_intentions(annotations):
+    intentions = defaultdict(lambda: defaultdict(set))
+    for review in annotations:
+        for tag in review["tags"]:
+            turn = tag.get("turn")
+            if turn is not None and tag["key"].startswith(INTENT_TAG_PREFIX):
+                intentions[turn][review["reviewer"]].add(
+                    tag["key"].removeprefix(INTENT_TAG_PREFIX)
+                )
+    return intentions
+
+
+def _reviewed_interruption_intents(sample, annotations):
+    evidence = sample["evidence"]
+    if "predicted_interruption_intents" not in evidence:
+        return None
+    review_turns = _reviewer_intentions(annotations)
+    if not review_turns:
+        return None
+    intentions = {
+        turn: set().union(*by_reviewer.values())
+        for turn, by_reviewer in review_turns.items()
+    }
+    consensus = {
+        (turn, next(iter(labels)))
+        for turn, labels in intentions.items()
+        if len(labels) == 1
+    }
+    predicted = _intent_pairs(evidence, "predicted_interruption_intents")
+    return Measurement(len(consensus & predicted), len(consensus))
+
+
+def _interruption_intent_disagreement(sample, annotations):
+    review_turns = _reviewer_intentions(annotations)
+    if review_turns:
+        paired = [
+            by_reviewer
+            for by_reviewer in review_turns.values()
+            if len(by_reviewer) >= 2
+        ]
+        return Measurement(
+            sum(len(set().union(*reviews.values())) > 1 for reviews in paired),
+            len(paired),
+        )
+
+
 for _scenario, _spec in SCENARIOS.items():
     for _key, _rubric in _spec["ratings"].items():
         _operator(
@@ -662,6 +959,101 @@ for _scenario, _spec in SCENARIOS.items():
             _reviewer_ratings(_key),
             source="human",
         )
+
+for _scenario in AGENT_SCENARIOS:
+    _operator(
+        _scenario,
+        "task_success",
+        "端到端任务成功率",
+        "以预期终态、回执终态及证据编号齐全的任务为分母，终态代码相同计成功。",
+        "%",
+        _task_success,
+        restricted=True,
+    )
+    _operator(
+        _scenario,
+        "interrupted_task_success",
+        "用户插话任务成功率",
+        "在完整时间轴上出现用户插话、且终态可核验的任务中，终态达标的比例。",
+        "%",
+        _interrupted_task_success,
+        restricted=True,
+    )
+    _operator(
+        _scenario,
+        "task_elapsed_ms",
+        "端到端任务耗时",
+        "实测从任务请求到最终结果的时间，按有计时记录的任务汇总。",
+        "ms",
+        _task_elapsed,
+        percentiles=True,
+    )
+    _operator(
+        _scenario,
+        "agent_interruption_rate",
+        "Agent 打断用户率",
+        "Agent 在用户发言区间内起声的轮次 ÷ Agent 轮次。双方同一时刻起声只计重叠。",
+        "%",
+        _interruption_rate("agent_interruption", "agent"),
+    )
+    _operator(
+        _scenario,
+        "user_barge_in_rate",
+        "用户打断 Agent 率",
+        "用户在 Agent 发言区间内起声的轮次 ÷ 用户轮次。",
+        "%",
+        _interruption_rate("user_barge_in", "user"),
+    )
+    _operator(
+        _scenario,
+        "speech_overlap_ms",
+        "双方语音重叠时长",
+        "按完整时间轴样本计，合计双方同时出声的时间，每段重叠只计一次。",
+        "ms",
+        _speech_overlap,
+        percentiles=True,
+    )
+    _operator(
+        _scenario,
+        "barge_in_stop_ms",
+        "用户插话至 Agent 话音结束时长",
+        "时间轴上，从用户插话开始到当时正在进行的 Agent 发言结束的时差，按事件计均值。",
+        "ms",
+        _barge_in_stop,
+    )
+    _operator(
+        _scenario,
+        "interruption_intent_accuracy",
+        "金标打断意图准确率",
+        "同一轮次意图命中数 ÷ 导入的金标意图数。金标与模型记录须同时提供。",
+        "%",
+        _imported_interruption_intents("accuracy"),
+    )
+    _operator(
+        _scenario,
+        "interruption_intent_f1",
+        "打断意图检测 F1",
+        "仅当轮次及意图均相同时记命中。分母为金标和模型打断意图数之和，漏报与误报均影响 F1。",
+        "%",
+        _imported_interruption_intents("f1"),
+    )
+    _operator(
+        _scenario,
+        "reviewed_interruption_intent_accuracy",
+        "人工标注打断意图准确率",
+        "按轮次比较一致的人工意图与模型记录。标注有分歧时暂不计分，未标注轮次不视为负例。",
+        "%",
+        _reviewed_interruption_intents,
+    )
+    _operator(
+        _scenario,
+        "interruption_intent_disagreement",
+        "打断意图标注分歧率",
+        "两名及以上标注员均标注意图的轮次中，意图标注不一致的轮次占比。",
+        "%",
+        _interruption_intent_disagreement,
+        source="human",
+    )
 
 _operator(
     "tts",

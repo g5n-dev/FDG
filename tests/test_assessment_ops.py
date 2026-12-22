@@ -8,6 +8,7 @@ from fdg.assessment_ops import (
     Operator,
     SCENARIOS,
     evaluate,
+    interruption_events,
     operator_catalog,
     register,
     summarize,
@@ -257,3 +258,147 @@ def test_registered_operators_compose_with_empty_reports_and_fail_independently(
         assert result["coaching.objective_coverage@1"]["value"] == 50
     finally:
         OPERATORS.pop(operator.id, None)
+
+
+def test_complete_speech_timeline_distinguishes_interruption_directions_and_overlap():
+    task = sample(
+        "service",
+        {
+            "turn_timing_complete": True,
+            "turns": [
+                {"role": "customer", "text": "开始", "start_ms": 0, "end_ms": 100},
+                {"role": "assistant", "text": "回答", "start_ms": 50, "end_ms": 200},
+                {"role": "user", "text": "纠正", "start_ms": 180, "end_ms": 225},
+                {"role": "user", "text": "继续", "start_ms": 300, "end_ms": 400},
+                {"role": "agent", "text": "同步", "start_ms": 300, "end_ms": 500},
+                {"role": "user", "text": "确认", "start_ms": 500, "end_ms": 520},
+                {"role": "tool", "text": "工具响应"},
+            ],
+        },
+    )
+    validate_evidence("service", task["evidence"])
+    assert interruption_events(task) == [
+        {
+            "kind": "agent_interruption",
+            "turn": 2,
+            "related_turn": 1,
+            "start_ms": 50,
+            "end_ms": 100,
+            "stop_delay_ms": None,
+        },
+        {
+            "kind": "user_barge_in",
+            "turn": 3,
+            "related_turn": 2,
+            "start_ms": 180,
+            "end_ms": 200,
+            "stop_delay_ms": 20,
+        },
+        {
+            "kind": "speech_overlap",
+            "turn": 4,
+            "related_turn": 5,
+            "start_ms": 300,
+            "end_ms": 400,
+            "stop_delay_ms": None,
+        },
+    ]
+    metrics = evaluate(task, [])
+    assert metrics["service.agent_interruption_rate@1"]["value"] == 50
+    assert metrics["service.user_barge_in_rate@1"]["value"] == 25
+    assert metrics["service.speech_overlap_ms@1"]["value"] == 170
+    assert metrics["service.barge_in_stop_ms@1"]["value"] == 20
+    assert metrics["service.interruption_intent_accuracy@1"]["status"] == "missing"
+
+
+def test_legacy_text_only_turns_have_unknown_timing_while_complete_silence_is_observed():
+    partial = sample("coaching", {"turns": [{"role": "user", "text": "继续"}]})
+    silent = sample("coaching", {"turns": [], "turn_timing_complete": True})
+    assert interruption_events(partial) is None
+    assert interruption_events(silent) == []
+    for item in (partial, silent):
+        validate_evidence("coaching", item["evidence"])
+    report = summarize([row(partial), row(silent)])["metrics"]
+    assert report["coaching.user_barge_in_rate@1"]["undefined"] == 1
+    assert report["coaching.user_barge_in_rate@1"]["missing"] == 1
+    assert report["coaching.speech_overlap_ms@1"]["value"] == 0
+    assert report["coaching.speech_overlap_ms@1"]["coverage"] == 50
+
+
+def test_interruption_intents_use_separate_explicit_and_reviewed_references():
+    task = sample(
+        "qa",
+        {
+            "turns": [
+                {"role": "user", "text": word}
+                for word in ("纠正", "澄清", "我说", "等等")
+            ],
+            "reference_interruption_intents": [
+                {"turn": 1, "intent": "correction"},
+                {"turn": 2, "intent": "clarification"},
+            ],
+            "predicted_interruption_intents": [
+                {"turn": 1, "intent": "correction"},
+                {"turn": 2, "intent": "backchannel"},
+                {"turn": 3, "intent": "take_floor"},
+            ],
+        },
+    )
+    first_review = {
+        "reviewer": "a",
+        "ratings": {},
+        "tags": [
+            {"key": "interruption_intent_correction", "turn": 1},
+            {"key": "interruption_intent_clarification", "turn": 2},
+            {"key": "interruption_intent_take_floor", "turn": 3},
+            {"key": "interruption_intent_correction", "turn": 4},
+        ],
+    }
+    second_review = {
+        "reviewer": "b",
+        "ratings": {},
+        "tags": [
+            {"key": "interruption_intent_correction", "turn": 1},
+            {"key": "interruption_intent_backchannel", "turn": 2},
+        ],
+    }
+    validate_evidence("qa", task["evidence"])
+    metrics = evaluate(task, [first_review, second_review])
+    assert metrics["qa.interruption_intent_accuracy@1"]["value"] == 50
+    assert metrics["qa.interruption_intent_f1@1"]["value"] == 40
+    reviewed = metrics["qa.reviewed_interruption_intent_accuracy@1"]
+    assert (reviewed["numerator"], reviewed["denominator"]) == (2, 3)
+    assert metrics["qa.interruption_intent_disagreement@1"]["value"] == 50
+    assert metrics["qa.speech_overlap_ms@1"]["status"] == "missing"
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"turn_timing_complete": True, "turns": [{"role": "user", "text": "x"}]},
+        {"turns": [{"role": "user", "text": "x", "start_ms": 5}]},
+        {
+            "turn_timing_complete": True,
+            "turns": [
+                {"role": "user", "text": "x", "start_ms": 0, "end_ms": 2},
+                {"role": "customer", "text": "y", "start_ms": 1, "end_ms": 3},
+            ],
+        },
+        {
+            "turns": [{"role": "tool", "text": "x"}],
+            "predicted_interruption_intents": [{"turn": 1, "intent": "correction"}],
+        },
+        {
+            "turns": [{"role": "user", "text": "x"}],
+            "reference_interruption_intents": [
+                {"turn": 1, "intent": "correction"},
+                {"turn": 1, "intent": "clarification"},
+            ],
+        },
+    ],
+)
+def test_interruption_evidence_requires_sound_timing_and_unique_dialogue_turn_anchors(
+    evidence,
+):
+    with pytest.raises(ValueError):
+        validate_evidence("service", evidence)

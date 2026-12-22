@@ -306,11 +306,23 @@ def test_conversation_only_tenant_cannot_import_internal_agent_evidence(assessme
             client.post(PROJECTS, json=body(north_star=goal("response_p95_ms", 1500)))
         )
         url = path(doc) + "/assessments"
-        menu = ok(client.get(url + "/catalog"))["scenarios"]["service"]["evidence"]
+        catalog = ok(client.get(url + "/catalog"))
+        assert catalog["benchmarks"] == {}
+        benchmarks = url + "/benchmarks/tau-voice"
+        assert client.get(benchmarks).status_code == 403
+        assert (
+            client.post(benchmarks, json={"id": "run", "name": "demo"}).status_code
+            == 403
+        )
+        menu = catalog["scenarios"]["service"]["evidence"]
         restricted = {"receipt_id", "resolved", "expected_tool_calls", "tool_calls"}
+        restricted.update(
+            {"outcome_reference", "expected_final_state", "observed_final_state"}
+        )
         assert not restricted.intersection(menu)
         for evidence in [
             {"receipt_id": "internal", "resolved": True},
+            {"outcome_reference": "receipt-001"},
             {"expected_tool_calls": [], "tool_calls": []},
         ]:
             denied = client.post(
@@ -326,4 +338,270 @@ def test_conversation_only_tenant_cannot_import_internal_agent_evidence(assessme
         assert report["total"] == 1
         assert report["metrics"]["service.escalation@1"]["value"] == 100
         assert "service.resolution@1" not in report["metrics"]
+        assert "service.task_success@1" not in report["metrics"]
+        assert "service.interrupted_task_success@1" not in report["metrics"]
         assert "service.tool_match@1" not in report["metrics"]
+
+
+def test_interruption_annotations_feed_report_without_distributing_source_content(
+    assessment,
+):
+    _, client, contract = assessment
+    base = contract + "/assessments"
+    turns = [
+        {"role": "assistant", "text": "私有对话原文 A", "start_ms": 100, "end_ms": 800},
+        {"role": "customer", "text": "私有对话原文 B", "start_ms": 500, "end_ms": 900},
+    ]
+    data = sample(
+        id="private-record-01",
+        scenario="service",
+        title="私有样本标题",
+        duration_ms=1000,
+        evidence={
+            "turns": turns,
+            "turn_timing_complete": True,
+            "predicted_interruption_intents": [{"turn": 2, "intent": "correction"}],
+        },
+    )
+    assert (
+        client.post(base + "/samples", json=data | {"duration_ms": 899}).status_code
+        == 422
+    )
+    saved = ok(client.post(base + "/samples", json=data))
+    detail_url = base + "/samples/" + saved["id"]
+    detail = ok(client.get(detail_url))
+    assert [
+        (item["turn"], item["related_turn"]) for item in detail["interruptions"]
+    ] == [(2, 1)]
+    metric_id = "service.reviewed_interruption_intent_accuracy@1"
+    assert detail["metrics"][metric_id]["value"] is None
+
+    edit_url = detail_url + "/annotations"
+    tag = {
+        "key": "interruption_intent_correction",
+        "turn": 2,
+        "related_turn": 1,
+        "note": "私有评审说明",
+    }
+    for invalid in (
+        tag | {"turn": None},
+        tag | {"related_turn": 2},
+        tag | {"related_turn": 3},
+    ):
+        assert (
+            client.post(edit_url, json=annotate(ratings={}, tags=[invalid])).status_code
+            == 422
+        )
+    conflict = tag | {"key": "interruption_intent_clarification"}
+    duplicated = annotate(ratings={}, tags=[tag, conflict])
+    assert client.post(edit_url, json=duplicated).status_code == 422
+    reviewed = ok(client.post(edit_url, json=annotate(ratings={}, tags=[tag])))
+    assert reviewed["annotation"]["tags"] == [tag]
+    assert reviewed["metrics"][metric_id]["value"] == 100
+
+    report_response = client.get(base + "/report", params={"scenario": "service"})
+    report = ok(report_response)
+    assert report["metrics"][metric_id]["denominator"] == 1
+    assert report["metrics"][metric_id]["value"] == 100
+    for private in (
+        "私有对话原文",
+        "私有样本标题",
+        "私有评审说明",
+        "private-record-01",
+    ):
+        assert private not in report_response.text
+    assert report["tags"]["interruption_intent_correction"] == 1
+
+
+def test_legacy_untimed_dialogue_remains_valid_and_timing_is_unknown(assessment):
+    _, client, contract = assessment
+    base = contract + "/assessments"
+    data = sample(
+        scenario="qa",
+        evidence={
+            "turns": [{"role": "agent", "text": "您的预约已确认。"}],
+            "expected_violations": [],
+            "detected_violations": [],
+        },
+    )
+    saved = ok(client.post(base + "/samples", json=data))
+    result = ok(client.get(base + "/samples/" + saved["id"]))
+    assert result["interruptions"] is None
+    assert result["metrics"]["qa.exact@1"]["value"] == 100
+    assert result["metrics"]["qa.agent_interruption_rate@1"]["status"] == "missing"
+
+
+@pytest.mark.parametrize("scenario", ["service", "qa", "coaching"])
+def test_task_outcomes_require_receipt_and_count_only_interrupted_tasks(
+    assessment, scenario
+):
+    _, client, contract = assessment
+    base = contract + "/assessments"
+    outcome = {
+        "task_goal": "改签航班",
+        "expected_final_state": "REBOOKED",
+        "observed_final_state": "REBOOKED",
+        "turns": [
+            {"role": "assistant", "text": "确认中。", "start_ms": 0, "end_ms": 500},
+            {"role": "user", "text": "改到明天。", "start_ms": 200, "end_ms": 800},
+        ],
+        "turn_timing_complete": True,
+    }
+    for invalid in ({"outcome_reference": "暂无"}, {"expected_final_state": " "}):
+        assert (
+            client.post(
+                base + "/samples",
+                json=sample(scenario=scenario, evidence=outcome | invalid),
+            ).status_code
+            == 422
+        )
+    for i, override in enumerate(
+        (
+            {"outcome_reference": "receipt-01", "task_elapsed_ms": 4000},
+            {
+                "outcome_reference": "receipt-02",
+                "task_elapsed_ms": 7000,
+                "observed_final_state": "PENDING",
+            },
+            {"outcome_reference": "receipt-03", "turns": outcome["turns"][:1]},
+            {},
+            {"outcome_reference": "receipt-04", "turn_timing_complete": False},
+        )
+    ):
+        ok(
+            client.post(
+                base + "/samples",
+                json=sample(
+                    id=f"sample-{i}", scenario=scenario, evidence=outcome | override
+                ),
+            )
+        )
+    metrics = ok(client.get(base + "/report", params={"scenario": scenario}))["metrics"]
+    success = metrics[f"{scenario}.task_success@1"]
+    assert (success["value"], success["denominator"], success["missing"]) == (75, 4, 1)
+    interrupted = metrics[f"{scenario}.interrupted_task_success@1"]
+    assert (interrupted["value"], interrupted["denominator"]) == (50, 2)
+    assert (interrupted["undefined"], interrupted["missing"]) == (1, 2)
+    elapsed = metrics[f"{scenario}.task_elapsed_ms@1"]
+    assert (elapsed["p50"], elapsed["p95"], elapsed["known"]) == (4000, 7000, 2)
+
+
+def tau_run():
+    trial = {"id": "private-session", "task_id": "private-task", "trial": 0}
+    cell = {
+        "info": {
+            "environment_info": {"domain_name": "retail"},
+            "language": "en",
+            "num_trials": 1,
+            "audio_native_config": {
+                "model": "private-model",
+                "tick_duration_seconds": 0.125,
+            },
+        },
+        "tasks": [{"id": trial["task_id"], "goal": "private-goal"}],
+        "simulation_index": [trial | {"reward": 1, "termination_reason": "user_stop"}],
+    }
+    ticks = [
+        {
+            "tick_id": i,
+            "user_chunk": {
+                "contains_speech": state == "U",
+                "transcript": "private-text",
+            },
+            "agent_chunk": {"contains_speech": state == "A"},
+        }
+        for i, state in enumerate("U..A")
+    ]
+    return {
+        "id": "run-1",
+        "name": "双工基准回归",
+        "results": [cell],
+        "trajectories": [trial | {"ticks": ticks}],
+    }
+
+
+def test_tau_voice_is_scoped_immutable_and_persists_aggregates_only(assessment):
+    app, client, contract = assessment
+    base = contract + "/assessments"
+    assert "tau-voice" in ok(client.get(base + "/catalog"))["benchmarks"]
+    url = base + "/benchmarks/tau-voice"
+    original = ok(client.get(base + "/report?scenario=service"))
+    data = tau_run()
+    assert client.get(url + "/run-1").status_code == 404
+    assert (
+        client.post(url, json=data, headers={"X-CSRF-Token": "bad"}).status_code == 403
+    )
+    response = client.post(url, json=data)
+    saved = ok(response)
+    assert "private-" not in response.text
+    report = saved["report"]
+    assert report["task"]["score"] == 1
+    assert report["interaction"]["response_latency_mean"] == 0.25
+    assert report["tick_duration_seconds"] == 0.125
+    assert report["submitted_trajectories"] == 1
+    assert ok(client.post(url, json=data)) == saved
+    assert client.post(url, json=data | {"name": "覆盖"}).status_code == 409
+    assert ok(client.get(url + "/run-1")) == saved
+    assert ok(client.get(url))["items"] == [
+        {k: saved[k] for k in ("id", "name", "created_at")}
+    ]
+    assert ok(client.get(base + "/report?scenario=service")) == original
+    with app.state.connect() as db:
+        assert "private-" not in str(
+            tuple(db.execute("SELECT * FROM voice_assessment_benchmarks").fetchone())
+        )
+        assert all(
+            "private-" not in str(tuple(row))
+            for row in db.execute("SELECT * FROM events")
+        )
+    with client_for(app, "expert1") as expert, client_for(app, tenant="hl") as foreign:
+        for other, status in ((expert, 403), (foreign, 404)):
+            assert other.get(url).status_code == status
+            assert other.get(url + "/run-1").status_code == status
+            assert other.post(url, json=data).status_code == status
+    revised = ok(
+        client.post(
+            contract.rsplit("/", 1)[0], json=body(previous=1, operation="benchmarks-v2")
+        )
+    )
+    second = path(revised) + "/assessments/benchmarks/tau-voice"
+    assert ok(client.get(second))["items"] == []
+    assert client.get(second + "/run-1").status_code == 404
+    assert (
+        ok(client.post(second, json=data | {"results": []}))["report"][
+            "tick_duration_seconds"
+        ]
+        == 0.2
+    )
+
+
+def test_tau_voice_rejects_mismatched_and_invalid_files_without_creating_history(
+    assessment,
+):
+    _, client, contract = assessment
+    url = contract + "/assessments/benchmarks/tau-voice"
+    data = tau_run()
+    item = data["trajectories"][0]
+    for patch in (
+        {"id": "other"},
+        {"id": []},
+        {"trial": 1},
+        {"trial": False},
+        {"task_id": "other"},
+        {"ticks": []},
+        {"ticks": [False]},
+    ):
+        assert (
+            client.post(url, json=data | {"trajectories": [item | patch]}).status_code
+            == 422
+        )
+    for patch in (
+        {"trajectories": [item, item]},
+        {"trajectories": [], "results": []},
+        {"results": [{}]},
+        {"results": [data["results"][0], data["results"][0]]},
+    ):
+        assert client.post(url, json=data | patch).status_code == 422
+    data["results"][0]["info"]["audio_native_config"]["tick_duration_seconds"] = 0
+    assert client.post(url, json=data).status_code == 422
+    assert ok(client.get(url))["items"] == []
