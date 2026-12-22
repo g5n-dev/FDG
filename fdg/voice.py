@@ -10,16 +10,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import (
-    voice_evidence,
-    voice_flows,
-    voice_work,
-    voice_progress,
+    voice_asr,
+    voice_assessments,
     voice_calls,
     voice_cycles,
+    voice_evidence,
+    voice_flows,
     voice_labels,
-    voice_quality,
-    voice_asr,
+    voice_progress,
     voice_qa_demo,
+    voice_quality,
+    voice_work,
 )
 from .core import (
     VISIBLE_RESOURCE,
@@ -42,6 +43,7 @@ for module in (
     voice_labels,
     voice_quality,
     voice_asr,
+    voice_assessments,
     voice_flows,
     voice_work,
     voice_progress,
@@ -108,6 +110,7 @@ def init(db):
         voice_cycles,
         voice_labels,
         voice_quality,
+        voice_assessments,
         voice_flows,
         voice_work,
     ):

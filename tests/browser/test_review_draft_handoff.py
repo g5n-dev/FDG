@@ -98,7 +98,27 @@ def test_reload_can_be_cancelled_until_latest_answer_is_saved(
     expect(page.locator(DATE)).to_have_value("周日")
     if in_flight:
         route.fulfill(response=first)
-    expect(page.locator("[data-status]")).to_have_text("草稿已保存")
+    # After reload the page re-saves the dirty answer through a debounce and a
+    # round trip; on the loaded free runner that can exceed the 5s default
+    # (PR run 50833849913, [True-390] stayed at "有未保存的更改"). Widen only
+    # this status assertion; the text and the revision checks are unchanged.
+    #
+    # PR run 50886286138 stayed at "有未保存的更改" for the full 30s on
+    # [True-1440], while all four parameters pass locally. A status that never
+    # moves is not slowness: either the re-save request never left the page, or
+    # it left and is still held. Print which one before asserting, so the next
+    # failure names its own cause instead of reporting only the stale text.
+    try:
+        expect(page.locator("[data-status]")).to_have_text("草稿已保存", timeout=30000)
+    except AssertionError:
+        print(
+            f"\n[draft] status stuck at "
+            f"{page.locator('[data-status]').inner_text()!r}; "
+            f"url={page.url!r}; draft_posts={len(sent)}; "
+            f"revisions={[body.get('revision') for body in sent]}; "
+            f"held={len(held) if in_flight else 0}"
+        )
+        raise
     assert [body["revision"] for body in sent] == ([0, 1] if in_flight else [0])
     assert list(sent[-1]["answers"].values())[0]["expected"]["日期"] == "周日"
     page.reload()
