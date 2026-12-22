@@ -714,4 +714,6 @@ def example(u=U, db=DB):
             audio_wav=b64encode(audio).decode("ascii"), audio_authorized=True
         )
         voice_calls.ingest(db, u, payload)
+    voice_qa_demo.seed_tts_assessments(db, u, contract)
+    voice_qa_demo.seed_service_assessments(db, u, contract, full=full)
     return contract
