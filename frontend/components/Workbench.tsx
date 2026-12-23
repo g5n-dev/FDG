@@ -1,6 +1,15 @@
 'use client'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { client, describe } from '../lib/api'
 import {
@@ -44,6 +53,25 @@ function replaceHash(hash: string) {
   if (readHash() !== hash) location.replace('#' + hash)
 }
 
+// Modules can pin a record with replaceState without navigating. Updating a
+// notice must not cause Workbench to read that new hash and remount the page.
+function Notices({ ref }: { ref: Ref<Toast> }) {
+  const [notice, setNotice] = useState({ text: '', type: 'info' })
+  const timer = useRef<number>(undefined)
+  const toast: Toast = useCallback((text, type = 'info') => {
+    setNotice({ text, type })
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setNotice({ text: '', type: 'info' }), 4300)
+  }, [])
+  useImperativeHandle(ref, () => toast, [toast])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <div id="notice" aria-live="polite">
+      {notice.text && <div className={'toast ' + notice.type}>{notice.text}</div>}
+    </div>
+  )
+}
+
 export default function Workbench() {
   const hash = useSyncExternalStore(subscribe, readHash, emptyHash)
   const [session, setSession] = useState<Session | null>()
@@ -62,13 +90,8 @@ export default function Workbench() {
   }, [])
   const [busy, setBusy] = useState<'switch' | 'logout' | null>(null)
   const [revision, setRevision] = useState(0)
-  const [notice, setNotice] = useState({ text: '', type: 'info' })
-  const timer = useRef<number>(undefined)
-  const toast: Toast = useCallback((text, type = 'info') => {
-    setNotice({ text, type })
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setNotice({ text: '', type: 'info' }), 4300)
-  }, [])
+  const notices = useRef<Toast>(null)
+  const toast = useCallback<Toast>((text, type) => notices.current?.(text, type), [])
   const refresh = useCallback(() => setRevision((n) => n + 1), [])
   const go = useCallback(
     (to: string) => {
@@ -124,7 +147,6 @@ export default function Workbench() {
     window.addEventListener('pageshow', onShow)
     window.addEventListener('unhandledrejection', onError)
     return () => {
-      clearTimeout(timer.current)
       window.removeEventListener('pageshow', onShow)
       window.removeEventListener('unhandledrejection', onError)
     }
@@ -273,9 +295,7 @@ export default function Workbench() {
   return (
     <>
       {content()}
-      <div id="notice" aria-live="polite">
-        {notice.text && <div className={'toast ' + notice.type}>{notice.text}</div>}
-      </div>
+      <Notices ref={notices} />
     </>
   )
 }
