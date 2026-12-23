@@ -41,9 +41,13 @@ def hold_first_save(page):
     held = []
 
     def pause(route):
+        if held:
+            return route.fallback()
         held.append(route)
 
-    page.route(DRAFT, pause, times=1)
+    # Keep interception active when the first acknowledgement is released.
+    # A follow-up PUT can begin before Playwright tears down a one-shot route.
+    page.route(DRAFT, pause)
     return held
 
 
@@ -147,9 +151,19 @@ def test_edit_while_saving_survives_exit_and_inspection(
     page.locator(DATE).fill("周日")
     page.locator("[data-reason]").fill("第二次核对，顺延一天。")
     assert saved.ok and saved.json()["revision"] == 1
-    route.fulfill(response=saved)
+    # Verify that the second edit really reached the server before waiting for
+    # the task list. Do not let a lost write look like a missing Open button.
+    with page.expect_response(
+        lambda response: response.request.method == "PUT"
+        and response.url.endswith("/draft")
+        and response.request.post_data_json["revision"] == 1,
+        timeout=15000,
+    ) as second:
+        route.fulfill(response=saved)
+    assert second.value.ok and second.value.json()["revision"] == 2
     if action == "exit":
-        page.locator("[data-open]").first.click()
+        expect(page).to_have_url(fdg_url + "/#tasks", timeout=15000)
+        page.locator("[data-open]").first.click(timeout=15000)
         expect(page.locator(DATE)).to_have_value("周日", timeout=2300)
         expect(page.locator("[data-reason]")).to_have_value("第二次核对，顺延一天。")
         page.locator("[data-next]").click()
