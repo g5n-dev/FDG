@@ -345,6 +345,14 @@ CREATE INDEX IF NOT EXISTS held_families ON samples(tenant,coalesce(json_extract
 CREATE INDEX IF NOT EXISTS sample_rank ON samples(tenant,score DESC,id,
     coalesce(json_extract(meta,'$.family'),id),coalesce(json_extract(meta,'$.status'),'UNKNOWN'),
     coalesce(json_extract(meta,'$.complete'),1));
+-- Group a tenant's families for the dashboard scan and index the metadata
+-- expressions used by the counters. Access to linked sources is still checked
+-- against the live tenant, target and import records on every read.
+CREATE INDEX IF NOT EXISTS sample_dashboard ON samples(
+    tenant,coalesce(json_extract(meta,'$.family'),id),id,turns,score,
+    coalesce(json_extract(meta,'$.status'),'UNKNOWN'),coalesce(json_extract(meta,'$.complete'),1),
+    json_type(meta,'$.snapshot_id'),json_type(meta,'$.claim_source'),json_type(meta,'$.target_instance_id'),
+    json_extract(meta,'$.snapshot_id'),meta ->> '$.source_mode',meta ->> '$.target_id');
 CREATE INDEX IF NOT EXISTS recent_cases ON cases(tenant,updated_at DESC,id);
 CREATE INDEX IF NOT EXISTS case_state ON cases(tenant,state);
 CREATE INDEX IF NOT EXISTS recent_gold ON gold(tenant,created_at DESC);

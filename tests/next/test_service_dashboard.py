@@ -351,21 +351,30 @@ def test_cohorts_refuse_mismatched_totals_and_recover_read_failures(logged_page)
     page = logged_page(width=390)
     panel = page.get_by_role("region", name="样本溯源")
     target = "**/api/dashboard/sample-groups?dimension=origin"
-    page.route(target, lambda route: route.abort(), times=1)
+    mismatch = [{"bucket": "local", "samples": 4, "known": 2, "ready": 3}]
+    attempts = []
+
+    def read_cohort(route):
+        # Keep one handler through the failed read, bad totals and real
+        # refresh so Chromium never loses interception between attempts.
+        attempts.append(route.request.method)
+        if len(attempts) == 1:
+            return route.abort()
+        if len(attempts) == 2:
+            return route.fulfill(response=route.fetch(), json=mismatch)
+        return route.fallback()
+
+    page.route(target, read_cohort)
     panel.get_by_role("button", name="展开样本溯源").click()
     expect(panel.get_by_role("alert")).to_be_visible()
-    page.route(
-        target,
-        lambda route: route.fulfill(
-            response=route.fetch(),
-            json=[{"bucket": "local", "samples": 4, "known": 2, "ready": 3}],
-        ),
-        times=1,
-    )
-    panel.get_by_role("button", name="重试").click()
+    with page.expect_response(target) as retry:
+        panel.get_by_role("button", name="重试").click()
+    assert retry.value.ok and retry.value.json() == mismatch
     expect(panel.get_by_role("alert")).to_contain_text("无法核对")
     expect(panel.locator("[data-cohort]")).to_have_count(0)
-    panel.get_by_role("button", name="刷新大盘").click()
+    with page.expect_response(target) as refreshed:
+        panel.get_by_role("button", name="刷新大盘").click()
+    assert refreshed.value.ok and attempts == ["GET"] * 3
     expect(panel.locator("[data-cohort]")).to_contain_text("75.0%")
     page.evaluate("location.hash='samples//jc/all/revision/00'")
     expect(page.locator("main")).to_contain_text("样本分组链接无效")
