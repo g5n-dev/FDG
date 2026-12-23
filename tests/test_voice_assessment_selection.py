@@ -123,6 +123,29 @@ def saved(
     )
 
 
+def test_selection_index_upgrade_preserves_legacy_samples(db):
+    db.execute("DROP INDEX voice_assessment_sample_selection")
+    row(db, "legacy", None)
+    before = db.execute("SELECT * FROM voice_assessment_samples").fetchall()
+
+    voice_assessments.init(db)
+    voice_assessments.init(db)
+
+    indexes = {
+        index["name"]
+        for index in db.execute("PRAGMA index_list(voice_assessment_samples)")
+    }
+    assert {
+        "voice_assessment_sample_list",
+        "voice_assessment_sample_selection",
+    } <= indexes
+    assert db.execute("SELECT * FROM voice_assessment_samples").fetchall() == before
+    legacy = selector(dataset={"name": "archive", "version": "1"}, include_legacy=True)
+    result = select_inputs(db, SCOPE, legacy, legacy, "independent", 5, CUTOFF)
+    assert result["left"]["input"]["samples"][0]["sample_id"] == "legacy"
+    assert result["left"]["unkeyed"] == 1
+
+
 def test_common_limit_is_applied_after_intersection_and_deduplication(db):
     # Each side's newest individual result is deliberately unique. A per-side
     # LIMIT before matching would lose the shared tasks.

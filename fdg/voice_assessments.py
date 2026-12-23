@@ -36,6 +36,11 @@ def init(db):
         );
         CREATE INDEX IF NOT EXISTS voice_assessment_sample_list
             ON voice_assessment_samples(tenant,project_id,contract_version,scenario,created_at DESC,id);
+        CREATE INDEX IF NOT EXISTS voice_assessment_sample_selection
+            ON voice_assessment_samples(
+                tenant,project_id,contract_version,scenario,
+                json_extract(payload,'$.model'),json_extract(payload,'$.version'),created_at DESC
+            );
         CREATE TABLE IF NOT EXISTS voice_assessment_annotations(
             tenant TEXT NOT NULL, project_id TEXT NOT NULL, contract_version INTEGER NOT NULL,
             sample_id TEXT NOT NULL, reviewer TEXT NOT NULL, revision INTEGER NOT NULL,
