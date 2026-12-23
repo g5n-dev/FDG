@@ -1102,12 +1102,15 @@ function Optimize({
               任务执行中，结果会自动更新。
             </div>
           ) : task.status === 'completed' ? (
-            <OptimizeAction key={task.id} ctx={ctx} task={task} />
+            // These two are siblings in one children array, so their keys must
+            // differ: equal keys let React keep both mounted across a task
+            // change and leave the previous task's button on screen.
+            <OptimizeAction key={'optimize:' + task.id} ctx={ctx} task={task} />
           ) : (
             <small>请先在任务详情中重试，完成评测后即可发起下一轮优化。</small>
           )}
           {task.status === 'completed' ? (
-            <Changes key={task.id} ctx={ctx} task={task} />
+            <Changes key={'changes:' + task.id} ctx={ctx} task={task} />
           ) : task.status === 'failed' ? (
             <p className={s.error}>{task.error || '本轮运行失败，请查看任务详情。'}</p>
           ) : null}

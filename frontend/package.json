@@ -10,7 +10,7 @@
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
     "test:planner": "node --experimental-strip-types --test scripts/test-planner.mjs && node --test scripts/test-model-draft.mjs scripts/test-model-config.mjs",
-    "lint": "eslint app components lib scripts --max-warnings=0"
+    "lint": "eslint app components lib scripts --max-warnings=0 && node scripts/check-sibling-keys.mjs"
   },
   "dependencies": {
     "lucide-react": "1.94.0",

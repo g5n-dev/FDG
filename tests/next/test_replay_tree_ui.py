@@ -1,11 +1,75 @@
 """Compare pinned multi-turn evidence and branch from an unpublished candidate."""
 
+import json
 import re
 
 from playwright.sync_api import expect
 
 from tests.next.test_voice_calls_ui import button, fits_screen
 from tests.next.test_voice_replay_ui import open_tasks, run_task
+
+
+def optimize_state(page):
+    """Describe the page when 一键再优化 stops being a single unambiguous button.
+
+    The button has exactly one render path (ReplayTree's OptimizeAction, drawn
+    once for the focused task), so two matches mean two panels are mounted at
+    once. Which two -- a second app root, a stale tree, or a second side panel
+    -- is only visible from the DOM, never from the locator error.
+    """
+    return page.evaluate(
+        """() => {
+          const named = [...document.querySelectorAll('button')]
+            .filter((b) => (b.textContent || '').trim() === '一键再优化')
+          const describe = (b) => {
+            const chain = []
+            for (let n = b; n && chain.length < 12; n = n.parentElement) {
+              const cls = (n.className || '').toString().trim().split(/\\s+/).filter(Boolean).join('.')
+              chain.push(n.tagName.toLowerCase() + (cls ? '.' + cls : ''))
+            }
+            const box = b.getBoundingClientRect()
+            return {
+              chain: chain.join(' < '),
+              visible: b.offsetParent !== null,
+              rect: [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)],
+              disabled: b.disabled,
+            }
+          }
+          return {
+            url: location.href,
+            body_children: [...document.body.children].map((n) => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '')),
+            mains: document.querySelectorAll('main').length,
+            diagrams: document.querySelectorAll('[aria-label="评测与优化分支"]').length,
+            pressed: [...document.querySelectorAll('button[aria-pressed]')].map((b) => b.textContent.trim() + '=' + b.getAttribute('aria-pressed')),
+            buttons: named.map(describe),
+          }
+        }"""
+    )
+
+
+def add_optimize_diagnostics(error, page, action):
+    # A closed page or a navigation can also make page.evaluate fail.
+    try:
+        detail = json.dumps(optimize_state(page), ensure_ascii=False)
+    except Exception as diagnostic:
+        detail = f"无法读取页面状态（{type(diagnostic).__name__}）"
+    error.add_note(f"一键再优化 {action}失败：{detail}")
+
+
+def click_optimize(page):
+    try:
+        button(page, "一键再优化").click()
+    except Exception as error:
+        add_optimize_diagnostics(error, page, "点击")
+        raise
+
+
+def expect_optimize_enabled(page):
+    try:
+        expect(button(page, "一键再优化")).to_be_enabled(timeout=30000)
+    except Exception as error:
+        add_optimize_diagnostics(error, page, "状态断言")
+        raise
 
 
 def open_tree(page, fdg_url, *, candidate=False):
@@ -71,14 +135,14 @@ def test_tree_candidate_regression_and_child_optimization(logged_page, fdg_url):
     expect(page.get_by_text("候选 · 故障报修", exact=True)).to_be_visible()
     expect(page.get_by_text("原预测 · 进度查询", exact=True)).to_be_visible()
     with page.expect_response(re.compile(r"/replays/[^/]+/optimize$")) as response:
-        button(page, "一键再优化").click()
+        click_optimize(page)
     task = response.value.json()
     assert task["id"] != original and task["parent_id"] == original
     assert task["baseline_source"] == "parent_candidate"
     assert task["plan"]["auto_optimize"] and not task["plan"]["channels"]
     expect(page).to_have_url(re.compile("/tree/" + re.escape(task["id"]) + "$"))
     expect(page.get_by_text("父任务候选", exact=True)).to_be_visible()
-    expect(button(page, "一键再优化")).to_be_enabled(timeout=30000)
+    expect_optimize_enabled(page)
     graph = page.get_by_role("list", name="评测与优化分支")
     expect(graph.get_by_role("listitem")).to_have_count(2)
     expect(graph.locator("button[aria-current=true]")).to_contain_text("已完成")
@@ -88,6 +152,7 @@ def test_tree_candidate_regression_and_child_optimization(logged_page, fdg_url):
     expect(page.get_by_role("link", name="任务详情", exact=True)).to_have_attribute(
         "href", re.compile("/replay/" + re.escape(original) + "$")
     )
+    expect_optimize_enabled(page)
     fits_screen(page)
     page.set_viewport_size({"width": 390, "height": 844})
     fits_screen(page)
