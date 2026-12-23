@@ -407,8 +407,8 @@ export async function invitePage(ctx) {
   // A claim, restored draft or confirmation can arrive after a reassignment,
   // a source revision, or an edit on another device. Check the small status
   // projection after the material arrives, before attaching any of it to the DOM.
-  async function verifySheet(sheet){
-    const current=await api(path+'/status');
+  async function verifySheet(sheet,readStatus=api){
+    const current=await readStatus(path+'/status');
     checkActive(current);
     if(current.revision!==sheet.revision)throw Error('另一窗口已更新草稿，请重新核对。');
   }
@@ -502,14 +502,29 @@ export async function invitePage(ctx) {
     const keys=Object.keys(a);
     return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameValue(a[k],b[k]));
   }
+  // A stalled write or version check must not keep newer edits waiting forever.
+  // Treat a timeout as an unknown result and reconcile before writing again.
+  async function draftRequest(url,options){
+    const deadline=new AbortController();
+    const signal=ctx.signal?AbortSignal.any([ctx.signal,deadline.signal]):deadline.signal;
+    const timer=setTimeout(()=>deadline.abort(),15000);
+    try{
+      const result=await api(url,{...options,signal});
+      signal.throwIfAborted();
+      return result;
+    }catch(err){
+      if(deadline.signal.aborted)throw Error('核对草稿超时。');
+      throw err;
+    }finally{clearTimeout(timer);}
+  }
   async function reconcile(body,counter,conflict){
     blockNavigation(true);
     status('正在核对草稿…');
     let other;
     try{
-      other=await api(path);
+      other=await draftRequest(path);
       checkActive(other);
-      await verifySheet(other);
+      await verifySheet(other,draftRequest);
       if(!Array.isArray(other.questions)||other.questions.length!==doc.count||other.revision<body.revision)
         throw Error('未能确认草稿版本。');
     }catch(err){
@@ -548,7 +563,7 @@ export async function invitePage(ctx) {
     recovered=false;
     let result;
     try{
-      if(!recheckOnly)result=await api(path+'/draft',{method:'PUT',body});
+      if(!recheckOnly)result=await draftRequest(path+'/draft',{method:'PUT',body});
     }catch(err){
       if(retired||ctx.signal?.aborted)throw err;
       if(err.status&&err.status<500&&![408,409].includes(err.status)){
@@ -561,7 +576,7 @@ export async function invitePage(ctx) {
     // competing edit. Never promote a late acknowledgement to a live editor.
     let current;
     try{
-      current=await api(path+'/status');
+      current=await draftRequest(path+'/status');
       checkActive(current);
     }catch(err){
       if(retired||ctx.signal?.aborted||doc.status==='submitted')throw err;
