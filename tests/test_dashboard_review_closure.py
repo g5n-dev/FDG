@@ -227,6 +227,31 @@ def test_dashboard_distributions_cover_all_visible_rows_and_score_boundaries(des
     assert "distributions" not in summary and "cases_total" not in summary
 
 
+def test_dashboard_index_upgrade_preserves_visibility_and_rechecks_access(desk):
+    from fdg.core import init_base
+    from fdg.workbench import stats
+
+    app, _, _ = desk
+    hold_out_family(app, "MC-01")
+    with app.state.connect(write=True) as db:
+        db.execute("DROP INDEX sample_dashboard")
+
+        def counts(tenant):
+            return stats(db, tenant, {}, with_distributions=True)
+
+        before = {tenant: counts(tenant) for tenant in ("jc", "hl")}
+        assert before["jc"]["samples"] == 3 and before["jc"]["known"] > 0
+        init_base(db)
+        init_base(db)
+        assert "sample_dashboard" in {
+            r[1] for r in db.execute("PRAGMA index_list(samples)")
+        }
+        assert {tenant: counts(tenant) for tenant in before} == before
+        db.execute("UPDATE tenants SET mode='io' WHERE id='jc'")
+        assert counts("jc") == dict(before["jc"], known=0)
+        assert counts("hl") == before["hl"]
+
+
 def test_dashboard_distributions_follow_holdout_scope_and_case_denominator(desk):
     app, fde, _ = desk
     with app.state.connect(write=True) as db:
