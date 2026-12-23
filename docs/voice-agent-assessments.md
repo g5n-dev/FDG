@@ -42,7 +42,7 @@
 | `GET /samples/{id}` | 查看样本、本人标注与单样本评测。可用 `?revision=1` 读取本人的历史标注，此时指标仍反映当前标注 |
 | `GET /samples/{id}/audio` | 读取已授权的 WAV |
 | `POST /samples/{id}/annotations` | 按 `previous` 提交本人新修订。首版的 `previous` 为 `0`，后续用最近一版 `revision`。提交评分、标签或备注中的至少一项 |
-| `GET /report?scenario=tts` | 获取场景汇总及模型、版本、语种切片。含组级算子结果 |
+| `GET /report?scenario=tts` | 获取稳定的场景汇总、组级指标及模型、版本、语种切片。仅在请求带有 `include_manifest=true` 时返回样本编号、量表版本清单与生成时间 |
 | `GET /compare?scenario=tts&left_model=A&left_version=v1&right_model=B&right_version=v2` | 基线与候选并排对照。可选 `locale` 限定语种。按 `input_key`（缺省样本编号）配对共同输入，`overlap` 单列共同、仅基线、仅候选。两侧的全量结果保留在 `left` 和 `right` 中。`paired` 按指标提供配对后的 `left`、`right` 和 `count`，无有效配对时省略该指标 |
 
 最小 TTS 样本可先接入文本和耗时。听评时可增加授权的 WAV。

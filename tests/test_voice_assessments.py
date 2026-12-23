@@ -352,9 +352,10 @@ def test_sample_filters_and_my_revision_status(assessment):
     )
     assert by_query["total"] == 1 and by_query["items"][0]["id"] == "filter-01"
     # LIKE wildcards in the query must be escaped, not interpreted.
-    assert ok(client.get(url + "/samples", params={"scenario": "tts", "q": "%"}))[
-        "total"
-    ] == 0
+    assert (
+        ok(client.get(url + "/samples", params={"scenario": "tts", "q": "%"}))["total"]
+        == 0
+    )
     ok(
         client.post(
             url + "/samples/filter-01/annotations",
@@ -373,7 +374,9 @@ def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
         "operation": "assess-batch-001",
         "samples": [
             sample(id="batch-01"),
-            sample(id="batch-02", evidence={"reference_text": "乙", "transcript": "乙"}),
+            sample(
+                id="batch-02", evidence={"reference_text": "乙", "transcript": "乙"}
+            ),
         ],
     }
     saved = ok(client.post(url + "/samples/batch", json=batch))
@@ -413,8 +416,12 @@ def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
     two_audio = {
         "operation": "assess-batch-004",
         "samples": [
-            sample(id="a1", audio_b64=b64encode(waveform()).decode(), audio_authorized=True),
-            sample(id="a2", audio_b64=b64encode(waveform()).decode(), audio_authorized=True),
+            sample(
+                id="a1", audio_b64=b64encode(waveform()).decode(), audio_authorized=True
+            ),
+            sample(
+                id="a2", audio_b64=b64encode(waveform()).decode(), audio_authorized=True
+            ),
         ],
     }
     assert client.post(url + "/samples/batch", json=two_audio).status_code == 422
@@ -509,7 +516,9 @@ def test_compare_pairs_only_unique_same_locale_inputs_known_on_both_sides(assess
         if text is not None:
             evidence["transcript"] = text
         items.append(
-            sample(id=f"cmp-{len(items)}", model=model, locale=locale, evidence=evidence)
+            sample(
+                id=f"cmp-{len(items)}", model=model, locale=locale, evidence=evidence
+            )
         )
 
     add("A", "matched", "甲乙")
@@ -522,7 +531,11 @@ def test_compare_pairs_only_unique_same_locale_inputs_known_on_both_sides(assess
     add("A", "repeated", "丙丁")
     add("B", "repeated", "甲乙")
     add("B", "only-b", "甲乙")
-    ok(client.post(url + "/samples/batch", json={"operation": "cmp-batch", "samples": items}))
+    ok(
+        client.post(
+            url + "/samples/batch", json={"operation": "cmp-batch", "samples": items}
+        )
+    )
     params = {
         "scenario": "tts",
         "left_model": "A",
@@ -596,7 +609,14 @@ def test_report_carries_manifest_and_rubric_pins(assessment):
     url = contract + "/assessments"
     ok(client.post(url + "/samples", json=sample(id="man-01")))
     ok(client.post(url + "/samples", json=sample(id="man-02", version="2026.05")))
-    report = ok(client.get(url + "/report", params={"scenario": "tts"}))
+    aggregate = ok(client.get(url + "/report", params={"scenario": "tts"}))
+    assert "samples" not in aggregate and "generated_at" not in aggregate
+    report = ok(
+        client.get(
+            url + "/report", params={"scenario": "tts", "include_manifest": True}
+        )
+    )
+    assert {key: report[key] for key in aggregate} == aggregate
     assert report["generated_at"]
     assert {row["id"] for row in report["samples"]} == {"man-01", "man-02"}
     assert report["rubric_versions"] == [1]
@@ -643,9 +663,12 @@ def test_samples_do_not_block_contract_removal_like_other_voice_tables(assessmen
         fk = db.execute("PRAGMA foreign_key_list(voice_assessment_samples)").fetchall()
         assert [row["table"] for row in fk] == []
         # Annotations still reference their own sample within the same family.
-        assert db.execute(
-            "SELECT count(*) FROM voice_assessment_samples WHERE tenant='jc'"
-        ).fetchone()[0] == 1
+        assert (
+            db.execute(
+                "SELECT count(*) FROM voice_assessment_samples WHERE tenant='jc'"
+            ).fetchone()[0]
+            == 1
+        )
 
 
 def test_sample_from_call_recording_inherits_holdout_revocation(assessment):
@@ -676,7 +699,10 @@ def test_sample_from_call_recording_inherits_holdout_revocation(assessment):
     assert client.post(url + "/samples", json=both).status_code == 422
     source = body | {"audio_authorized": True}
     for additional in (source, sample(audio_b64=encoded(pcm()), audio_authorized=True)):
-        batch = {"operation": "audio-at-most-one", "samples": [source, additional | {"id": "a2"}]}
+        batch = {
+            "operation": "audio-at-most-one",
+            "samples": [source, additional | {"id": "a2"}],
+        }
         assert client.post(url + "/samples/batch", json=batch).status_code == 422
     saved = ok(client.post(url + "/samples", json=source))
     assert saved["audio_available"] and saved["duration_ms"] == 6000

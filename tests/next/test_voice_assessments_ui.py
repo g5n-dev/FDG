@@ -19,8 +19,13 @@ def create_project(page, fdg_url):
     session = page.request.get(fdg_url + "/api/session").json()
     created = page.request.post(
         fdg_url + PROJECTS,
-        headers={"X-Tenant": session["user"]["tenant"], "X-CSRF-Token": session["csrf"]},
-        data=body(name="评测流程验证", contract_no="ASSESS-UI-01", operation="assess-ui-setup"),
+        headers={
+            "X-Tenant": session["user"]["tenant"],
+            "X-CSRF-Token": session["csrf"],
+        },
+        data=body(
+            name="评测流程验证", contract_no="ASSESS-UI-01", operation="assess-ui-setup"
+        ),
     )
     assert created.ok, created.text()
     page.goto(fdg_url + "/#voice/" + created.json()["project_id"] + "/1/assessments")
@@ -81,6 +86,7 @@ def test_tts_import_playback_review_and_missing_evidence_report(logged_page, fdg
     with download.value.path().open(encoding="utf-8") as exported:
         report = json.load(exported)
     assert report["total"] == 2 and report["annotated"] == 1
+    assert len(report["samples"]) == 2 and report["generated_at"]
     cer = report["metrics"]["tts.cer@1"]
     assert (cer["value"], cer["known"], cer["missing"]) == (100, 1, 1)
     assert report["metrics"]["tts.human_likeness@1"]["value"] == 5
@@ -107,7 +113,9 @@ def open_assessments(page, fdg_url, scenario="tts"):
     expect(page).to_have_url(re.compile(r"#voice/[^/]+/1/assessments$"))
     if scenario != "tts":
         button(page, "智能客服" if scenario == "service" else "智能陪练").click()
-        expect(page).to_have_url(re.compile(r"#voice/[^/]+/1/assessments/" + scenario + "$"))
+        expect(page).to_have_url(
+            re.compile(r"#voice/[^/]+/1/assessments/" + scenario + "$")
+        )
     return re.search(r"#voice/([^/]+)/1/assessments", page.url).group(1)
 
 
@@ -115,11 +123,17 @@ def test_demo_samples_are_seeded_and_scenario_is_deep_linkable(logged_page, fdg_
     page = logged_page(width=1440, height=900)
     open_assessments(page, fdg_url)
     # The customer-service demo ships synthetic assessment samples.
-    expect(page.get_by_role("button", name="打开标注：模拟 · 到站通知播报")).to_be_visible()
-    expect(page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")).to_be_visible()
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 到站通知播报")
+    ).to_be_visible()
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")
+    ).to_be_visible()
     button(page, "智能客服").click()
     expect(page.get_by_role("heading", name="智能客服评测")).to_be_visible()
-    expect(page.get_by_role("button", name="打开标注：模拟 · 回访改期自助办理")).to_be_visible()
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 回访改期自助办理")
+    ).to_be_visible()
     # A shared link restores the scenario and the exact sample after reload.
     page.reload()
     expect(page.get_by_role("heading", name="智能客服评测")).to_be_visible()
@@ -136,8 +150,12 @@ def test_list_filters_and_my_annotation_badge(logged_page, fdg_url):
     open_assessments(page, fdg_url)
     search = page.get_by_role("searchbox", name="搜索样本")
     search.fill("改期确认")
-    expect(page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")).to_be_visible()
-    expect(page.get_by_role("button", name="打开标注：模拟 · 到站通知播报")).to_have_count(0)
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")
+    ).to_be_visible()
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 到站通知播报")
+    ).to_have_count(0)
     search.fill("does-not-exist")
     expect(page.get_by_text("没有匹配的样本，请调整过滤条件。")).to_be_visible()
     search.fill("")
@@ -153,10 +171,14 @@ def test_list_filters_and_my_annotation_badge(logged_page, fdg_url):
     expect(page.get_by_text("已保存标注并更新统计。")).to_be_visible()
     expect(review.get_by_text("修订 v1")).to_be_visible()
     # Saving keeps the work area mounted: the rating is still selected, no reload.
-    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value("4")
+    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value(
+        "4"
+    )
     page.get_by_role("checkbox", name="只看我已标注").check()
     expect(page.get_by_text("我已标注 v1")).to_be_visible()
-    expect(page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")).to_have_count(0)
+    expect(
+        page.get_by_role("button", name="打开标注：模拟 · 改期确认播报")
+    ).to_have_count(0)
     fits_screen(page)
 
 
@@ -176,7 +198,10 @@ def test_batch_import_reports_each_invalid_item_and_keeps_nothing(logged_page, f
                     "model": "coach-a",
                     "version": "v1",
                     "locale": "zh-CN",
-                    "evidence": {"expected_objectives": ["a"], "covered_objectives": ["a"]},
+                    "evidence": {
+                        "expected_objectives": ["a"],
+                        "covered_objectives": ["a"],
+                    },
                 },
                 {
                     "id": "ui-batch-02",
@@ -205,7 +230,10 @@ def test_batch_import_reports_each_invalid_item_and_keeps_nothing(logged_page, f
                     "model": "coach-a",
                     "version": "v1",
                     "locale": "zh-CN",
-                    "evidence": {"expected_objectives": ["a"], "covered_objectives": ["a"]},
+                    "evidence": {
+                        "expected_objectives": ["a"],
+                        "covered_objectives": ["a"],
+                    },
                 },
                 {
                     "id": "ui-batch-02",
@@ -226,7 +254,9 @@ def test_batch_import_reports_each_invalid_item_and_keeps_nothing(logged_page, f
     expect(page.get_by_role("button", name="打开标注：批量陪练二")).to_be_visible()
 
 
-def test_revision_conflict_shows_latest_and_rebases_without_losing_draft(logged_page, fdg_url):
+def test_revision_conflict_shows_latest_and_rebases_without_losing_draft(
+    logged_page, fdg_url
+):
     page = logged_page(width=1440, height=900)
     open_assessments(page, fdg_url)
     title = "模拟 · 到站通知播报"
@@ -249,27 +279,41 @@ def test_revision_conflict_shows_latest_and_rebases_without_losing_draft(logged_
     expect(conflict).to_contain_text("服务器上已有 v1")
     expect(conflict).to_contain_text("自然度")
     # The draft survives the conflict and is kept when re-basing.
-    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value("5")
+    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value(
+        "5"
+    )
     button(review, "以最新版为基线保留我的草稿").click()
     expect(review.get_by_role("group", name="修订冲突")).to_have_count(0)
-    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value("5")
+    expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value(
+        "5"
+    )
     button(review, "保存标注").click()
     expect(review.get_by_text("修订 v2")).to_be_visible()
     # v1 was not overwritten: the other session sees the newer revision.
     other.reload()
     other.get_by_role("button", name="打开标注：" + title).click()
-    expect(other.get_by_role("form", name="样本标注").get_by_text("修订 v2")).to_be_visible()
+    expect(
+        other.get_by_role("form", name="样本标注").get_by_text("修订 v2")
+    ).to_be_visible()
 
 
 def test_report_compare_shows_overlap_and_delta(logged_page, fdg_url):
     page = logged_page(width=1440, height=900)
     open_assessments(page, fdg_url)
     # The two demo TTS samples belong to different model versions.
-    page.get_by_role("combobox", name="对比基线").select_option(label="demo-tts · 2026.01 · zh-CN")
-    page.get_by_role("combobox", name="对比候选").select_option(label="demo-tts · 2026.02 · zh-CN")
+    page.get_by_role("combobox", name="对比基线").select_option(
+        label="demo-tts · 2026.01 · zh-CN"
+    )
+    page.get_by_role("combobox", name="对比候选").select_option(
+        label="demo-tts · 2026.02 · zh-CN"
+    )
     expect(page.get_by_role("columnheader", name="Δ（候选 − 基线）")).to_be_visible()
-    expect(page.get_by_role("columnheader", name="基线 demo-tts · 2026.01")).to_be_visible()
-    expect(page.get_by_role("columnheader", name="候选 demo-tts · 2026.02")).to_be_visible()
+    expect(
+        page.get_by_role("columnheader", name="基线 demo-tts · 2026.01")
+    ).to_be_visible()
+    expect(
+        page.get_by_role("columnheader", name="候选 demo-tts · 2026.02")
+    ).to_be_visible()
     expect(page.get_by_text(re.compile("共同输入 0 个"))).to_be_visible()
     # The two different inputs must never yield a latency delta.
     row = page.get_by_role("row").filter(has_text="首段音频延迟")

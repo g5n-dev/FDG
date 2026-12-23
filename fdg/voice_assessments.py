@@ -108,10 +108,13 @@ class BatchImport(Strict):
         ids = [item.id for item in self.samples]
         if len(set(ids)) != len(ids):
             raise ValueError("同一批次内样本编号不能重复。")
-        if sum(
-            item.audio_b64 is not None or item.source_call_id is not None
-            for item in self.samples
-        ) > 1:
+        if (
+            sum(
+                item.audio_b64 is not None or item.source_call_id is not None
+                for item in self.samples
+            )
+            > 1
+        ):
             raise ValueError("批量导入每批最多附带一条音频，请拆分批次。")
         return self
 
@@ -433,7 +436,9 @@ def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
         except HTTPException as error:
             errors.append({"index": index, "id": item.id, "detail": error.detail})
     if errors:
-        raise HTTPException(422, {"message": "批次未导入，请修正以下样本。", "errors": errors})
+        raise HTTPException(
+            422, {"message": "批次未导入，请修正以下样本。", "errors": errors}
+        )
 
     def run():
         items, created = [], 0
@@ -455,7 +460,12 @@ def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
                 "created": created,
             },
         )
-        return {"operation": body.operation, "total": len(items), "created": created, "items": items}
+        return {
+            "operation": body.operation,
+            "total": len(items),
+            "created": created,
+            "items": items,
+        }
 
     return once(
         db,
@@ -634,21 +644,28 @@ def _report_manifest(rows):
             }
             for row in rows
         ],
-        "rubric_versions": sorted(
-            {row["sample"]["rubric_version"] for row in rows}
-        ),
+        "rubric_versions": sorted({row["sample"]["rubric_version"] for row in rows}),
     }
 
 
 @router.get("/report")
-def report(project_id: str, version: int, scenario: Scenario, u=U, db=DB):
+def report(
+    project_id: str,
+    version: int,
+    scenario: Scenario,
+    include_manifest: bool = False,
+    u=U,
+    db=DB,
+):
     scope = _scope(db, u, project_id, version)
     include_restricted = u["mode"] != "io"
     rows = _report_rows(db, u, scope, scenario, include_restricted)
     summary = assessment_ops.summarize(
         rows, scenario, include_restricted=include_restricted
     )
-    manifest = _report_manifest(rows)
+    # The stable aggregate is also consumed independently of the workspace.
+    # Sample ids and the export timestamp belong only to the detailed report.
+    manifest = _report_manifest(rows) if include_manifest else {}
     for row in rows:
         del row["sample"]["evidence"]
     return {

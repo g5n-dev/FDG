@@ -5,15 +5,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
-import {
-  attachment,
-  clock,
-  encodeAudio,
-  Transport,
-  usePlayback,
-  useVoiceAudio,
-  Wave,
-} from './Calls'
+import { attachment, clock, encodeAudio, Transport, usePlayback, useVoiceAudio, Wave } from './Calls'
 import { display, type Context } from './model'
 import v from './Voice.module.css'
 import s from './Assessments.module.css'
@@ -130,7 +122,13 @@ function latestFrom(error: unknown): ConflictInfo | null {
 }
 
 function describeChange(field: string, before: unknown, after: unknown) {
-  return field + '：' + (after === undefined ? '（无）' : String(after)) + ' ← 草稿 ' + (before === undefined ? '（无）' : String(before))
+  return (
+    field +
+    '：' +
+    (after === undefined ? '（无）' : String(after)) +
+    ' ← 草稿 ' +
+    (before === undefined ? '（无）' : String(before))
+  )
 }
 
 function ConflictResolution({
@@ -173,7 +171,9 @@ function ConflictResolution({
         <button type="button" onClick={onAdopt}>
           以最新版为基线保留我的草稿
         </button>
-        <small>采用后再次点击「保存标注」将提交为 v{latestRevision + 1}，不会覆盖 v{latestRevision}。</small>
+        <small>
+          采用后再次点击「保存标注」将提交为 v{latestRevision + 1}，不会覆盖 v{latestRevision}。
+        </small>
       </div>
     </div>
   )
@@ -198,7 +198,13 @@ function EvidenceInput({ name, spec }: { name: string; spec: EvidenceField }) {
         <strong>{spec.label}</strong>
         <small>{spec.description}</small>
         {spec.kind === 'number' ? (
-          <input name={name} type="number" min={spec.minimum ?? 0} max={spec.maximum ?? 7200000} step="any" />
+          <input
+            name={name}
+            type="number"
+            min={spec.minimum ?? 0}
+            max={spec.maximum ?? 7200000}
+            step="any"
+          />
         ) : spec.kind === 'boolean' ? (
           <select name={name} defaultValue="">
             <option value="">未采集</option>
@@ -429,7 +435,9 @@ function ImportSample({
                 rows={8}
                 value={batchText}
                 onChange={(e) => setBatchText(e.target.value)}
-                placeholder={'[\n  {"id":"case-01","title":"样本一","model":"A","version":"v1","locale":"zh-CN","evidence":{}}\n]'}
+                placeholder={
+                  '[\n  {"id":"case-01","title":"样本一","model":"A","version":"v1","locale":"zh-CN","evidence":{}}\n]'
+                }
                 required
               />
             </label>
@@ -628,9 +636,7 @@ function SamplePlayer({
           <button
             type="button"
             aria-pressed={!!p.loop}
-            onClick={() =>
-              p.loop ? p.clear() : p.playRange(active.start_ms!, active.end_ms!, true)
-            }
+            onClick={() => (p.loop ? p.clear() : p.playRange(active.start_ms!, active.end_ms!, true))}
           >
             片段循环
           </button>
@@ -702,7 +708,9 @@ function ReviewSample({
   const [error, setError] = useState('')
   // On 409 the server returns the reviewer's latest revision and content.
   // Keep the local draft; the user compares and either re-bases onto it or re-submits.
-  const [conflict, setConflict] = useState<{ latest_revision: number; latest: Annotation | null } | null>(null)
+  const [conflict, setConflict] = useState<{ latest_revision: number; latest: Annotation | null } | null>(
+    null,
+  )
   const pending = useRef(false)
   const nextTag = useRef(tags.length)
   const turnCount = Array.isArray(sample.evidence.turns) ? sample.evidence.turns.length : 0
@@ -945,9 +953,7 @@ function ReviewSample({
                     // The 409 body returns the latest content without its revision;
                     // attach it so the next save is based on v{latest}, not v0.
                     onRebase(
-                      conflict.latest
-                        ? { ...conflict.latest, revision: conflict.latest_revision }
-                        : null,
+                      conflict.latest ? { ...conflict.latest, revision: conflict.latest_revision } : null,
                     )
                     setError('')
                     setConflict(null)
@@ -1070,11 +1076,19 @@ function CompareView({ data }: { data: Compare }) {
                   </td>
                   <td>
                     {metricValue(left)}
-                    {left.scope !== 'cohort' && <small>可判 {left.known}/{left.total}</small>}
+                    {left.scope !== 'cohort' && (
+                      <small>
+                        可判 {left.known}/{left.total}
+                      </small>
+                    )}
                   </td>
                   <td>
                     {metricValue(right)}
-                    {right.scope !== 'cohort' && <small>可判 {right.known}/{right.total}</small>}
+                    {right.scope !== 'cohort' && (
+                      <small>
+                        可判 {right.known}/{right.total}
+                      </small>
+                    )}
                   </td>
                   <td>
                     {paired ? (
@@ -1195,7 +1209,9 @@ function ReportView({
         </div>
       )}
       {baseline && candidate && !sameLocale && (
-        <p className="wb-callout warn" role="status">请为基线和候选选择相同的语言或地区。</p>
+        <p className="wb-callout warn" role="status">
+          请为基线和候选选择相同的语言或地区。
+        </p>
       )}
       {comparing ? (
         compare.data ? (
@@ -1271,7 +1287,10 @@ function AssessmentScene({
         ...(mineOnly ? { mine: 'true' } : {}),
       }),
   )
-  const report = useResource<Report>(api, path + '/report?' + new URLSearchParams({ scenario }))
+  const report = useResource<Report>(
+    api,
+    path + '/report?' + new URLSearchParams({ scenario, include_manifest: 'true' }),
+  )
 
   function openSample(id: string) {
     setSelected(id)
