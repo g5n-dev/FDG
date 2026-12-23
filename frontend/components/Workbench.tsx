@@ -1,6 +1,15 @@
 'use client'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { client, describe } from '../lib/api'
 import {
@@ -32,10 +41,6 @@ const Automation = dynamic(() => import('./Automation'), { loading: Loading })
 const Followup = dynamic(() => import('./Followup'), { loading: Loading })
 const Administration = dynamic(() => import('./Administration'), { loading: Loading })
 const ModulePage = dynamic(() => import('./ModulePage'), { loading: Loading })
-const subscribe = (listener: () => void) => {
-  window.addEventListener('hashchange', listener)
-  return () => window.removeEventListener('hashchange', listener)
-}
 const readHash = () => location.hash.slice(1)
 const emptyHash = () => ''
 function replaceHash(hash: string) {
@@ -44,7 +49,46 @@ function replaceHash(hash: string) {
   if (readHash() !== hash) location.replace('#' + hash)
 }
 
+// Modules can pin a record with replaceState without navigating. Updating a
+// notice must not cause Workbench to read that new hash and remount the page.
+function Notices({ ref }: { ref: Ref<Toast> }) {
+  const [notice, setNotice] = useState({ text: '', type: 'info' })
+  const timer = useRef<number>(undefined)
+  const toast: Toast = useCallback((text, type = 'info') => {
+    setNotice({ text, type })
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setNotice({ text: '', type: 'info' }), 4300)
+  }, [])
+  useImperativeHandle(ref, () => toast, [toast])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <div id="notice" aria-live="polite">
+      {notice.text && <div className={'toast ' + notice.type}>{notice.text}</div>}
+    </div>
+  )
+}
+
 export default function Workbench() {
+  const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => setRevision((n) => n + 1), [])
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      let last = readHash()
+      function navigate(event: HashChangeEvent) {
+        if (event.newURL !== location.href) return
+        const next = readHash()
+        // A module can silently replace the form URL with a progress URL.
+        // Returning to that form is a real navigation, even via a direct link
+        // or browser history, but React still holds the original hash.
+        if (next === last) return refresh()
+        last = next
+        listener()
+      }
+      window.addEventListener('hashchange', navigate)
+      return () => window.removeEventListener('hashchange', navigate)
+    },
+    [refresh],
+  )
   const hash = useSyncExternalStore(subscribe, readHash, emptyHash)
   const [session, setSession] = useState<Session | null>()
   const [blockedView, blockView] = useState<string>()
@@ -61,25 +105,15 @@ export default function Workbench() {
     setCheck({ reason })
   }, [])
   const [busy, setBusy] = useState<'switch' | 'logout' | null>(null)
-  const [revision, setRevision] = useState(0)
-  const [notice, setNotice] = useState({ text: '', type: 'info' })
-  const timer = useRef<number>(undefined)
-  const toast: Toast = useCallback((text, type = 'info') => {
-    setNotice({ text, type })
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setNotice({ text: '', type: 'info' }), 4300)
-  }, [])
-  const refresh = useCallback(() => setRevision((n) => n + 1), [])
+  const notices = useRef<Toast>(null)
+  const toast = useCallback<Toast>((text, type) => notices.current?.(text, type), [])
   const go = useCallback(
     (to: string) => {
       const next = to.replace(/^#/, '')
-      const current = readHash()
-      if (current !== next) location.hash = next
-      // A module may have pinned its current record with replaceState.
-      // Returning to the last React snapshot then produces no store change.
-      if (current === next || hash === next) refresh()
+      if (readHash() === next) refresh()
+      else location.hash = next
     },
-    [hash, refresh],
+    [refresh],
   )
   const api = useMemo(
     () => client(session ?? null, () => setSession((s) => (s === session ? null : s))),
@@ -124,13 +158,12 @@ export default function Workbench() {
     window.addEventListener('pageshow', onShow)
     window.addEventListener('unhandledrejection', onError)
     return () => {
-      clearTimeout(timer.current)
       window.removeEventListener('pageshow', onShow)
       window.removeEventListener('unhandledrejection', onError)
     }
   }, [toast])
   useEffect(() => {
-    if (!service && active && canonical !== hash) replaceHash(canonical)
+    if (!service && active && canonical !== hash && readHash() === hash) replaceHash(canonical)
     const section = service ? '服务反馈' : active ? pages[active][0] : session === null ? '登录' : ''
     document.title = (section ? section + ' · ' : '') + 'FDG ' + productName
     window.scrollTo(0, 0)
@@ -273,9 +306,7 @@ export default function Workbench() {
   return (
     <>
       {content()}
-      <div id="notice" aria-live="polite">
-        {notice.text && <div className={'toast ' + notice.type}>{notice.text}</div>}
-      </div>
+      <Notices ref={notices} />
     </>
   )
 }

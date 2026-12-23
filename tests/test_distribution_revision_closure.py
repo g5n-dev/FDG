@@ -122,6 +122,7 @@ def test_crc_fields_require_exact_hex_digits(tmp_path, value):
         "web/site-scan.d.ts",
         *(name for name in CORE if name.startswith("web/") and name.endswith(".js")),
         "fdg/target_binding.py",
+        "frontend/scripts/check-sibling-keys.mjs",
         "frontend/scripts/test-model-draft.mjs",
         "fdg/capabilities.py",
         *sorted({"frontend/components/Administration.tsx", *NEXT_SOURCES}),
