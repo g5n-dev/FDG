@@ -282,6 +282,10 @@ _TASK_OPERATORS = {
 def _inhouse_metrics() -> list[Metric]:
     metrics = []
     for op in assessment_ops.OPERATORS.values():
+        # This adapter pairs individual observations. Group-only statistics
+        # are computed by the assessment report across the full cohort.
+        if op.scope != "sample":
+            continue
         name = op.id.partition(".")[2].partition("@")[0]
         layer: Layer = "conversation"
         if op.scenario == "tts" or "interruption_intent_" in name:

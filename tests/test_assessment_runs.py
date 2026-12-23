@@ -575,3 +575,16 @@ def test_exact_native_and_external_task_receipts_can_compare_per_case():
 def test_external_task_receipts_reject_wrong_scenario_and_invalid_evidence(payload):
     with pytest.raises(ValueError):
         calculate_for("task-receipt@1", [RECEIPT], payload)
+
+
+def test_native_pairing_omits_group_only_operators():
+    native = next(adapter for adapter in catalog() if adapter["id"] == NATIVE)
+    paired = {metric["id"] for metric in native["metrics"]}
+    cohort = {
+        key for key, op in assessment_ops.OPERATORS.items() if op.scope == "cohort"
+    }
+    assert cohort and paired.isdisjoint(cohort)
+    assert paired == set(assessment_ops.OPERATORS) - cohort
+    with pytest.raises(ValueError):
+        resolve_plan(NATIVE, [min(cohort)], {})
+    assert RECEIPT in paired and INTENT in paired

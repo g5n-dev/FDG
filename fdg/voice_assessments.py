@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import assessment_ops
+from .cap_alignment import redact
 from .core import actor, audit, digest, dump, get_db, load, now
 from .voice_calls import MAX_DURATION, MAX_ENCODED, _require_fde, validated_audio
 
@@ -23,14 +24,15 @@ MISSING = "找不到本合同版本的评测样本。"
 
 
 def init(db):
+    # Like every other voice table, ownership of a contract version is a logical
+    # (tenant, project_id, contract_version) column, not a foreign key on
+    # voice_contracts. Access is scoped through get_contract() at the route.
     db.executescript("""
         CREATE TABLE IF NOT EXISTS voice_assessment_samples(
             tenant TEXT NOT NULL, project_id TEXT NOT NULL, contract_version INTEGER NOT NULL,
             id TEXT NOT NULL, scenario TEXT NOT NULL, payload TEXT NOT NULL,
             audio BLOB, fingerprint TEXT NOT NULL, created_at TEXT NOT NULL,
-            PRIMARY KEY(tenant,project_id,contract_version,id),
-            FOREIGN KEY(tenant,project_id,contract_version)
-                REFERENCES voice_contracts(tenant,project_id,version)
+            PRIMARY KEY(tenant,project_id,contract_version,id)
         );
         CREATE INDEX IF NOT EXISTS voice_assessment_sample_list
             ON voice_assessment_samples(tenant,project_id,contract_version,scenario,created_at DESC,id);
@@ -72,6 +74,17 @@ class ImportSample(Strict):
     duration_ms: int | None = Field(None, ge=1, le=MAX_DURATION)
     audio_b64: str | None = Field(None, min_length=1, max_length=MAX_ENCODED)
     audio_authorized: bool = False
+    # Reuse an authorized call recording instead of uploading audio. The sample
+    # inherits the call's visibility, so a later holdout revokes this audio too.
+    source_call_id: str | None = Field(None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def one_audio_source(self):
+        if self.source_call_id is not None and self.audio_b64 is not None:
+            raise ValueError("通话录音与上传音频只能选择其一。")
+        if self.source_call_id is not None and self.audio_authorized is not True:
+            raise ValueError("复用通话录音前请确认已获得授权。")
+        return self
 
 
 class Tag(Strict):
@@ -93,6 +106,26 @@ class Annotation(Strict):
     def nonempty(self):
         if not (self.ratings or self.tags or self.note):
             raise ValueError("请至少填写一项评分、标签或说明。")
+        return self
+
+
+class BatchImport(Strict):
+    operation: str = Field(pattern=r"^[0-9A-Za-z_-]{8,120}$")
+    samples: list[ImportSample] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        ids = [item.id for item in self.samples]
+        if len(set(ids)) != len(ids):
+            raise ValueError("同一批次内样本编号不能重复。")
+        if (
+            sum(
+                item.audio_b64 is not None or item.source_call_id is not None
+                for item in self.samples
+            )
+            > 1
+        ):
+            raise ValueError("批量导入每批最多附带一条音频，请拆分批次。")
         return self
 
 
@@ -216,6 +249,9 @@ def samples(
     scenario: Scenario,
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=2**31 - 1),
+    q: str = Query("", max_length=120),
+    model: str = Query("", max_length=100),
+    mine: bool = False,
     u=U,
     db=DB,
 ):
@@ -223,6 +259,21 @@ def samples(
     where = (
         "WHERE s.tenant=? AND s.project_id=? AND s.contract_version=? AND s.scenario=?"
     )
+    if q:
+        where += " AND (s.id LIKE ? ESCAPE '\\' OR json_extract(s.payload,'$.title') LIKE ? ESCAPE '\\')"
+        pattern = (
+            "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        )
+        args += (pattern, pattern)
+    if model:
+        where += " AND json_extract(s.payload,'$.model')=?"
+        args += (model,)
+    if mine:
+        where += """ AND EXISTS (SELECT 1 FROM voice_assessment_annotations m
+            WHERE m.tenant=s.tenant AND m.project_id=s.project_id
+              AND m.contract_version=s.contract_version AND m.sample_id=s.id
+              AND m.reviewer=?)"""
+        args += (u["id"],)
     total = db.execute(
         "SELECT count(*) FROM voice_assessment_samples s " + where, args
     ).fetchone()[0]
@@ -230,22 +281,41 @@ def samples(
         """SELECT s.payload,s.created_at,
             (SELECT count(DISTINCT a.reviewer) FROM voice_assessment_annotations a
              WHERE a.tenant=s.tenant AND a.project_id=s.project_id
-               AND a.contract_version=s.contract_version AND a.sample_id=s.id) AS review_count
+               AND a.contract_version=s.contract_version AND a.sample_id=s.id) AS review_count,
+            (SELECT max(m.revision) FROM voice_assessment_annotations m
+             WHERE m.tenant=s.tenant AND m.project_id=s.project_id
+               AND m.contract_version=s.contract_version AND m.sample_id=s.id
+               AND m.reviewer=?) AS my_revision
            FROM voice_assessment_samples s """
         + where
         + " ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?",
-        (*args, limit, offset),
+        (u["id"], *args, limit, offset),
     )
     return {
         "total": total,
         "items": [
-            {**_sample_dict(row, u), "review_count": row["review_count"]}
+            {
+                **_sample_dict(row, u),
+                "review_count": row["review_count"],
+                "my_revision": row["my_revision"],
+            }
             for row in page
         ],
     }
 
 
-def _import_audio(body):
+def _import_audio(db, u, body):
+    if body.source_call_id is not None:
+        # Same authorization as playback/transcription of a call: the FDE must
+        # be present, the recording must be authorized, and the call's sample
+        # family must not be under holdout. Re-checked on every audio read.
+        from .voice_calls import recording
+
+        row = recording(db, u, body.source_call_id, audio=True)
+        audio = bytes(row["audio"])
+        with wave.open(BytesIO(audio), "rb") as wav:
+            measured_ms = max(1, round(wav.getnframes() * 1000 / wav.getframerate()))
+        return audio, measured_ms
     if body.audio_b64 is None:
         return None, body.duration_ms
     audio = validated_audio(body.audio_b64, body.audio_authorized, body.duration_ms)
@@ -254,9 +324,23 @@ def _import_audio(body):
     return audio, measured_ms
 
 
-@router.post("/samples")
-def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB):
-    scope = _scope(db, u, project_id, version)
+def _redact_evidence(value):
+    """Mask phone numbers and emails anywhere in the evidence tree.
+
+    Matches the call-import privacy baseline: identifiers stay usable for
+    evaluation while personal contact details never persist or echo back.
+    """
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redact_evidence(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_evidence(item) for key, item in value.items()}
+    return value
+
+
+def _prepare_sample(db, u, scope, body):
+    """Validate one import and return its canonical payload, or raise."""
     if u["mode"] == "io" and _restricted_keys(body.scenario).intersection(
         body.evidence
     ):
@@ -267,29 +351,45 @@ def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB)
         raise HTTPException(422, str(error)) from None
     # Canonical evidence key order makes re-import independent of JSON object order.
     evidence = json.dumps(
-        body.evidence, ensure_ascii=False, sort_keys=True, allow_nan=False
+        _redact_evidence(body.evidence),
+        ensure_ascii=False,
+        sort_keys=True,
+        allow_nan=False,
     )
     try:
         evidence_size = len(evidence.encode("utf-8"))
     except UnicodeError:
         raise HTTPException(422, "证据含无效字符。") from None
-    if evidence_size > 192 * 1024:
+    if evidence_size > assessment_ops.MAX_EVIDENCE_BYTES:
         raise HTTPException(422, "证据不能超过 192 KiB。")
-    audio, duration_ms = _import_audio(body)
+    audio, duration_ms = _import_audio(db, u, body)
     if duration_ms is not None and any(
         turn.get("end_ms", 0) > duration_ms for turn in body.evidence.get("turns", [])
     ):
         raise HTTPException(422, "对话轮次的结束时间须位于样本时长内。")
     sample = body.model_dump(
-        exclude={"audio_b64", "audio_authorized", "evidence", "duration_ms"}
+        exclude={
+            "audio_b64",
+            "audio_authorized",
+            "evidence",
+            "duration_ms",
+            "source_call_id",
+        }
     )
     sample.update(
+        title=redact(body.title),
         evidence=json.loads(evidence),
         duration_ms=duration_ms,
         audio_available=audio is not None,
         rubric_version=assessment_ops.SCENARIOS[body.scenario]["version"],
     )
+    if body.source_call_id is not None:
+        sample["source_call_id"] = body.source_call_id
     fingerprint = digest(dump([sample, sha256(audio).hexdigest() if audio else None]))
+    return sample, audio, fingerprint
+
+
+def _store_sample(db, u, scope, project_id, version, body, sample, audio, fingerprint):
     key = (*scope, body.id)
     prior = db.execute(
         """SELECT fingerprint FROM voice_assessment_samples
@@ -299,7 +399,7 @@ def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB)
     if prior:
         if prior["fingerprint"] != fingerprint:
             raise HTTPException(409, "该样本编号已使用。请使用新编号导入另一份证据。")
-        return _detail(db, u, key, _sample(db, u, key))["sample"]
+        return _detail(db, u, key, _sample(db, u, key))["sample"], False
     created_at = now()
     db.execute(
         """INSERT INTO voice_assessment_samples
@@ -320,7 +420,76 @@ def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB)
             "audio_authorized": bool(audio),
         },
     )
-    return {**sample, "created_at": created_at, "review_count": 0}
+    return {**sample, "created_at": created_at, "review_count": 0}, True
+
+
+@router.post("/samples")
+def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB):
+    scope = _scope(db, u, project_id, version)
+    sample, audio, fingerprint = _prepare_sample(db, u, scope, body)
+    stored, _ = _store_sample(
+        db, u, scope, project_id, version, body, sample, audio, fingerprint
+    )
+    return stored
+
+
+@router.post("/samples/batch")
+def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
+    """Import a regression batch atomically, with per-item error reporting.
+
+    Validation runs for every item first; any invalid item rejects the whole
+    batch with its index and reason, so a partial batch never lands. Identical
+    re-submission of the same operation returns the original receipt.
+    """
+    from .assistant_api import once
+
+    scope = _scope(db, u, project_id, version)
+    prepared = []
+    errors = []
+    for index, item in enumerate(body.samples):
+        try:
+            prepared.append(_prepare_sample(db, u, scope, item))
+        except HTTPException as error:
+            errors.append({"index": index, "id": item.id, "detail": error.detail})
+    if errors:
+        raise HTTPException(
+            422, {"message": "批次未导入，请修正以下样本。", "errors": errors}
+        )
+
+    def run():
+        items, created = [], 0
+        for item, (sample, audio, fingerprint) in zip(body.samples, prepared):
+            stored, is_new = _store_sample(
+                db, u, scope, project_id, version, item, sample, audio, fingerprint
+            )
+            created += is_new
+            items.append({"id": item.id, "created": is_new, "sample": stored})
+        audit(
+            db,
+            u,
+            "voice.assessment.batch",
+            body.operation,
+            {
+                "project_id": project_id,
+                "contract_version": version,
+                "total": len(items),
+                "created": created,
+            },
+        )
+        return {
+            "operation": body.operation,
+            "total": len(items),
+            "created": created,
+            "items": items,
+        }
+
+    return once(
+        db,
+        {**u, "delegate_id": "voice-assessments:" + u["id"]},
+        body.operation,
+        [project_id, version, body.model_dump()],
+        run,
+    )
 
 
 @router.get(SAMPLE)
@@ -340,12 +509,19 @@ def sample_detail(
 def audio(project_id: str, version: int, sample_id: str, u=U, db=DB):
     key = (*_scope(db, u, project_id, version), sample_id)
     row = db.execute(
-        """SELECT audio FROM voice_assessment_samples
+        """SELECT payload,audio FROM voice_assessment_samples
            WHERE tenant=? AND project_id=? AND contract_version=? AND id=?""",
         key,
     ).fetchone()
     if not row or row["audio"] is None:
         raise HTTPException(404, "没有可播放的授权音频。")
+    # A sample built from a call inherits that call's visibility. If the call
+    # later enters a protected holdout family, its audio leaves with it.
+    source = load(row["payload"], {}).get("source_call_id")
+    if source:
+        from .voice_calls import recording
+
+        recording(db, u, source, audio=True)
     return Response(
         row["audio"], media_type="audio/wav", headers={"Cache-Control": "no-store"}
     )
@@ -401,6 +577,10 @@ def save_annotation(
     sample = _sample(db, u, key)
     _check_annotation(body, sample)
     payload = body.model_dump(exclude={"previous"}, exclude_none=True)
+    payload["note"] = redact(payload.get("note", ""))
+    for tag in payload.get("tags", []):
+        if tag.get("note"):
+            tag["note"] = redact(tag["note"])
     prior = db.execute(
         """SELECT revision,payload FROM voice_assessment_annotations
            WHERE tenant=? AND project_id=? AND contract_version=? AND sample_id=? AND reviewer=?
@@ -409,9 +589,25 @@ def save_annotation(
     ).fetchone()
     previous = prior["revision"] if prior else 0
     if previous != body.previous:
-        if previous == body.previous + 1 and load(prior["payload"]) == payload:
-            return _detail(db, u, key, sample)
-        raise HTTPException(409, "你的标注已有新版本。请刷新后核对再提交。")
+        # Idempotent replay: the submitted content already exists as a later
+        # revision (any distance), so return it instead of reporting a conflict.
+        if previous > body.previous:
+            match = db.execute(
+                """SELECT revision FROM voice_assessment_annotations
+                   WHERE tenant=? AND project_id=? AND contract_version=? AND sample_id=?
+                     AND reviewer=? AND revision>? AND payload=?""",
+                (*key, u["id"], body.previous, dump(payload)),
+            ).fetchone()
+            if match:
+                return _detail(db, u, key, sample)
+        raise HTTPException(
+            409,
+            {
+                "message": "你的标注已有新版本。请核对最新内容后基于它重新提交。",
+                "latest_revision": previous,
+                "latest": load(prior["payload"]) if prior else None,
+            },
+        )
     db.execute(
         """INSERT INTO voice_assessment_annotations
            (tenant,project_id,contract_version,sample_id,reviewer,revision,payload,created_at)
@@ -435,10 +631,7 @@ def save_annotation(
     return _detail(db, u, key, sample)
 
 
-@router.get("/report")
-def report(project_id: str, version: int, scenario: Scenario, u=U, db=DB):
-    scope = _scope(db, u, project_id, version)
-    include_restricted = u["mode"] != "io"
+def _report_rows(db, u, scope, scenario, include_restricted):
     current: dict[str, list[dict]] = {}
     for row in db.execute(
         _LATEST
@@ -460,16 +653,135 @@ def report(project_id: str, version: int, scenario: Scenario, u=U, db=DB):
         metrics = assessment_ops.evaluate(
             sample, annotations, include_restricted=include_restricted
         )
-        del sample["evidence"]
+        # Cohort operators read evidence (task clusters, repeated attempts)
+        # during summarization; the response itself only carries summaries.
         rows.append({"sample": sample, "annotations": annotations, "metrics": metrics})
+    return rows
+
+
+def _report_manifest(rows):
+    """Sample inventory for reproducibility: ids, model slices and rubric pins.
+
+    A report must state which samples and which rubric versions it covers, so
+    a later reader can tell a quality change from a cohort or rubric change.
+    """
+    return {
+        "generated_at": now(),
+        "samples": [
+            {
+                "id": row["sample"]["id"],
+                "model": row["sample"]["model"],
+                "version": row["sample"]["version"],
+                "locale": row["sample"]["locale"],
+                "rubric_version": row["sample"]["rubric_version"],
+                "reviewers": len(row["annotations"]),
+            }
+            for row in rows
+        ],
+        "rubric_versions": sorted({row["sample"]["rubric_version"] for row in rows}),
+    }
+
+
+@router.get("/report")
+def report(
+    project_id: str,
+    version: int,
+    scenario: Scenario,
+    include_manifest: bool = False,
+    u=U,
+    db=DB,
+):
+    scope = _scope(db, u, project_id, version)
+    include_restricted = u["mode"] != "io"
+    rows = _report_rows(db, u, scope, scenario, include_restricted)
+    summary = assessment_ops.summarize(
+        rows, scenario, include_restricted=include_restricted
+    )
+    # The stable aggregate is also consumed independently of the workspace.
+    # Sample ids and the export timestamp belong only to the detailed report.
+    manifest = _report_manifest(rows) if include_manifest else {}
+    for row in rows:
+        del row["sample"]["evidence"]
     return {
         "project_id": project_id,
         "contract_version": version,
         "scenario": scenario,
         "rubric_version": assessment_ops.SCENARIOS[scenario]["version"],
-        **assessment_ops.summarize(
-            rows, scenario, include_restricted=include_restricted
-        ),
+        **manifest,
+        **summary,
+    }
+
+
+@router.get("/compare")
+def compare(
+    project_id: str,
+    version: int,
+    scenario: Scenario,
+    left_model: str = Query(min_length=1, max_length=100),
+    left_version: str = Query(min_length=1, max_length=100),
+    right_model: str = Query(min_length=1, max_length=100),
+    right_version: str = Query(min_length=1, max_length=100),
+    locale: str = Query("", max_length=35),
+    u=U,
+    db=DB,
+):
+    """Baseline vs candidate on the same scenario, with shared-input overlap.
+
+    Sample ids are unique per contract version, so the same test input imported
+    for two models carries different ids. Pairing therefore uses an explicit
+    input_key when present and falls back to the sample id. The report lists
+    common inputs first and keeps each side's exclusive inputs separate,
+    following the project's comparison principle: never let a coverage change
+    masquerade as a quality change.
+    """
+    scope = _scope(db, u, project_id, version)
+    include_restricted = u["mode"] != "io"
+    rows = _report_rows(db, u, scope, scenario, include_restricted)
+
+    def key(row):
+        return row["sample"]["evidence"].get("input_key") or row["sample"]["id"]
+
+    def selected(model, model_version):
+        return [
+            row
+            for row in rows
+            if row["sample"]["model"] == model
+            and row["sample"]["version"] == model_version
+            and (not locale or row["sample"]["locale"] == locale)
+        ]
+
+    def side(model, model_version, subset):
+        return {
+            "model": model,
+            "version": model_version,
+            **assessment_ops.summarize(
+                subset,
+                scenario,
+                include_restricted=include_restricted,
+            ),
+        }
+
+    left = selected(left_model, left_version)
+    right = selected(right_model, right_version)
+    left_keys = {key(row) for row in left}
+    right_keys = {key(row) for row in right}
+    common = sorted(left_keys & right_keys)
+    return {
+        "project_id": project_id,
+        "contract_version": version,
+        "scenario": scenario,
+        "locale": locale or None,
+        "rubric_version": assessment_ops.SCENARIOS[scenario]["version"],
+        "generated_at": now(),
+        "left": side(left_model, left_version, left),
+        "right": side(right_model, right_version, right),
+        "paired": assessment_ops.paired_metrics(left, right),
+        "overlap": {
+            "common": len(common),
+            "common_keys": common,
+            "only_left": sorted(left_keys - right_keys),
+            "only_right": sorted(right_keys - left_keys),
+        },
     }
 
 

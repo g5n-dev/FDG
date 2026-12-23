@@ -214,7 +214,13 @@ def test_missing_asset_rolls_back_and_unauthorized_users_cannot_seed(
         assert client.post(QA, json={}).status_code == 503
     assert ok(client.get(PROJECTS))["items"] == []
     with app.state.connect() as db:
-        for table in ("voice_calls", "voice_recordings", "voice_index", "voice_labels"):
+        for table in (
+            "voice_calls",
+            "voice_recordings",
+            "voice_index",
+            "voice_labels",
+            "voice_assessment_samples",
+        ):
             assert (
                 db.execute(
                     f"SELECT count(*) FROM {table} WHERE tenant='jc'"

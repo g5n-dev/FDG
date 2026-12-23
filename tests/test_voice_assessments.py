@@ -1,5 +1,6 @@
 """Project-scoped imports, review revisions and reporting through the voice API."""
 
+import json
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
@@ -605,3 +606,401 @@ def test_tau_voice_rejects_mismatched_and_invalid_files_without_creating_history
     data["results"][0]["info"]["audio_native_config"]["tick_duration_seconds"] = 0
     assert client.post(url, json=data).status_code == 422
     assert ok(client.get(url))["items"] == []
+
+
+def test_sample_filters_and_my_revision_status(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    for n, model in enumerate(("alpha", "beta", "beta"), 1):
+        ok(
+            client.post(
+                url + "/samples",
+                json=sample(id=f"filter-{n:02}", model=model, title=f"样本{n}"),
+            )
+        )
+    listed = ok(client.get(url + "/samples", params={"scenario": "tts"}))
+    assert listed["total"] == 3
+    assert all(item["my_revision"] is None for item in listed["items"])
+    by_model = ok(
+        client.get(url + "/samples", params={"scenario": "tts", "model": "beta"})
+    )
+    assert by_model["total"] == 2
+    by_query = ok(
+        client.get(url + "/samples", params={"scenario": "tts", "q": "filter-01"})
+    )
+    assert by_query["total"] == 1 and by_query["items"][0]["id"] == "filter-01"
+    # LIKE wildcards in the query must be escaped, not interpreted.
+    assert (
+        ok(client.get(url + "/samples", params={"scenario": "tts", "q": "%"}))["total"]
+        == 0
+    )
+    ok(
+        client.post(
+            url + "/samples/filter-01/annotations",
+            json=annotate(ratings={"naturalness": 3}),
+        )
+    )
+    mine = ok(client.get(url + "/samples", params={"scenario": "tts", "mine": True}))
+    assert mine["total"] == 1 and mine["items"][0]["my_revision"] == 1
+    assert mine["items"][0]["review_count"] == 1
+
+
+def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    batch = {
+        "operation": "assess-batch-001",
+        "samples": [
+            sample(id="batch-01"),
+            sample(
+                id="batch-02", evidence={"reference_text": "乙", "transcript": "乙"}
+            ),
+        ],
+    }
+    saved = ok(client.post(url + "/samples/batch", json=batch))
+    assert saved["total"] == 2 and saved["created"] == 2
+    assert ok(client.post(url + "/samples/batch", json=batch)) == saved
+    assert (
+        client.post(
+            url + "/samples/batch", json={**batch, "samples": batch["samples"][:1]}
+        ).status_code
+        == 409
+    )
+    bad = {
+        "operation": "assess-batch-002",
+        "samples": [
+            sample(id="batch-03"),
+            sample(id="batch-04", evidence={"first_audio_ms": True}),
+        ],
+    }
+    rejected = client.post(url + "/samples/batch", json=bad)
+    assert rejected.status_code == 422
+    errors = rejected.json()["detail"]["errors"]
+    assert errors == [
+        {"index": 1, "id": "batch-04", "detail": "首段音频延迟（ms）的类型或范围有误。"}
+    ]
+    assert ok(client.get(url + "/samples", params={"scenario": "tts"}))["total"] == 2
+    assert (
+        client.post(
+            url + "/samples/batch",
+            json={
+                "operation": "assess-batch-003",
+                "samples": [sample(id="dup"), sample(id="dup")],
+            },
+        ).status_code
+        == 422
+    )
+    # A batch may carry at most one audio attachment.
+    two_audio = {
+        "operation": "assess-batch-004",
+        "samples": [
+            sample(
+                id="a1", audio_b64=b64encode(waveform()).decode(), audio_authorized=True
+            ),
+            sample(
+                id="a2", audio_b64=b64encode(waveform()).decode(), audio_authorized=True
+            ),
+        ],
+    }
+    assert client.post(url + "/samples/batch", json=two_audio).status_code == 422
+
+
+def test_compare_reports_overlap_and_keeps_exclusive_samples_separate(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    ok(
+        client.post(
+            url + "/samples",
+            json=sample(
+                id="cmp-left",
+                model="A",
+                evidence={"reference_text": "预约成功", "transcript": "预约成功"},
+            ),
+        )
+    )
+    ok(
+        client.post(
+            url + "/samples",
+            json=sample(
+                id="cmp-right",
+                model="B",
+                evidence={"reference_text": "预约成功", "transcript": "预约成工"},
+            ),
+        )
+    )
+    ok(
+        client.post(
+            url + "/samples",
+            json=sample(id="cmp-left-only", model="A", version="2026.05"),
+        )
+    )
+    result = ok(
+        client.get(
+            url + "/compare",
+            params={
+                "scenario": "tts",
+                "left_model": "A",
+                "left_version": "2026.04",
+                "right_model": "B",
+                "right_version": "2026.04",
+            },
+        )
+    )
+    assert result["left"]["total"] == 1 and result["right"]["total"] == 1
+    assert result["left"]["metrics"]["tts.cer@1"]["value"] == 0
+    assert result["right"]["metrics"]["tts.cer@1"]["value"] == 25
+    assert result["overlap"]["common"] == 0
+    assert "tts.cer@1" not in result["paired"]
+    assert result["overlap"]["only_left"] == ["cmp-left"]
+    assert result["overlap"]["only_right"] == ["cmp-right"]
+    assert "reference_text" not in json.dumps(result, ensure_ascii=False)
+    # The same input imported for both models pairs via input_key.
+    ok(
+        client.post(
+            url + "/samples",
+            json=sample(id="cmp-shared-a", model="A", evidence={"input_key": "case-7"}),
+        )
+    )
+    ok(
+        client.post(
+            url + "/samples",
+            json=sample(id="cmp-shared-b", model="B", evidence={"input_key": "case-7"}),
+        )
+    )
+    result = ok(
+        client.get(
+            url + "/compare",
+            params={
+                "scenario": "tts",
+                "left_model": "A",
+                "left_version": "2026.04",
+                "right_model": "B",
+                "right_version": "2026.04",
+            },
+        )
+    )
+    assert result["overlap"]["common"] == 1
+    assert result["overlap"]["common_keys"] == ["case-7"]
+    assert result["left"]["total"] == 2 and result["right"]["total"] == 2
+
+
+def test_compare_pairs_only_unique_same_locale_inputs_known_on_both_sides(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    items = []
+
+    def add(model, key, text, locale="zh-CN"):
+        evidence = {"input_key": key, "reference_text": "甲乙"}
+        if text is not None:
+            evidence["transcript"] = text
+        items.append(
+            sample(
+                id=f"cmp-{len(items)}", model=model, locale=locale, evidence=evidence
+            )
+        )
+
+    add("A", "matched", "甲乙")
+    add("B", "matched", "甲")
+    add("A", "missing", "丙丁")
+    add("B", "missing", None)
+    add("A", "other", "丙丁")
+    add("B", "other", "甲乙", "en")
+    add("A", "repeated", "甲乙")
+    add("A", "repeated", "丙丁")
+    add("B", "repeated", "甲乙")
+    add("B", "only-b", "甲乙")
+    ok(
+        client.post(
+            url + "/samples/batch", json={"operation": "cmp-batch", "samples": items}
+        )
+    )
+    params = {
+        "scenario": "tts",
+        "left_model": "A",
+        "left_version": "2026.04",
+        "right_model": "B",
+        "right_version": "2026.04",
+    }
+    for locale in ("zh-CN", ""):
+        result = ok(client.get(url + "/compare", params={**params, "locale": locale}))
+        paired = result["paired"]["tts.cer@1"]
+        assert paired == {"left": 0, "right": 50, "count": 1}
+        assert result["right"]["total"] == (4 if locale else 5)
+
+
+def test_imports_redact_contact_details_and_annotations_mask_notes(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    saved = ok(
+        client.post(
+            url + "/samples",
+            json=sample(
+                id="pii-01",
+                title="联系 13812345678 确认",
+                evidence={
+                    "reference_text": "请致电13812345678或发邮件到 a.b@example.com 确认。",
+                    "transcript": "请致电13812345678确认。",
+                },
+            ),
+        )
+    )
+    assert "13812345678" not in json.dumps(saved, ensure_ascii=False)
+    assert "a.b@example.com" not in json.dumps(saved, ensure_ascii=False)
+    assert "[号码已隐藏]" in saved["title"]
+    detail = ok(client.get(url + "/samples/pii-01"))
+    assert "13812345678" not in json.dumps(detail, ensure_ascii=False)
+    reviewed = ok(
+        client.post(
+            url + "/samples/pii-01/annotations",
+            json=annotate(
+                note="复核联系 13912345678",
+                tags=[{"key": "mispronunciation", "note": "邮箱 c@d.com 读错"}],
+            ),
+        )
+    )
+    assert "13912345678" not in json.dumps(reviewed, ensure_ascii=False)
+    assert "c@d.com" not in json.dumps(reviewed, ensure_ascii=False)
+
+
+def test_annotation_conflict_returns_latest_and_replays_any_distance(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    ok(client.post(url + "/samples", json=sample(id="rev-01")))
+    edit = url + "/samples/rev-01/annotations"
+    ok(client.post(edit, json=annotate(ratings={"naturalness": 2})))
+    ok(client.post(edit, json=annotate(1, ratings={"naturalness": 3})))
+    ok(client.post(edit, json=annotate(2, ratings={"naturalness": 4})))
+    # Replaying the exact content of revision 2 from previous=1 succeeds even
+    # though the latest revision is 3 (multi-version idempotent replay).
+    replay = ok(client.post(edit, json=annotate(1, ratings={"naturalness": 3})))
+    assert replay["annotation"]["revision"] == 3
+    # A genuinely new content based on a stale revision returns the latest.
+    conflict = client.post(edit, json=annotate(1, ratings={"naturalness": 5}))
+    assert conflict.status_code == 409
+    detail = conflict.json()["detail"]
+    assert detail["latest_revision"] == 3
+    assert detail["latest"]["ratings"] == {"naturalness": 4}
+
+
+def test_report_carries_manifest_and_rubric_pins(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    ok(client.post(url + "/samples", json=sample(id="man-01")))
+    ok(client.post(url + "/samples", json=sample(id="man-02", version="2026.05")))
+    aggregate = ok(client.get(url + "/report", params={"scenario": "tts"}))
+    assert "samples" not in aggregate and "generated_at" not in aggregate
+    report = ok(
+        client.get(
+            url + "/report", params={"scenario": "tts", "include_manifest": True}
+        )
+    )
+    assert {key: report[key] for key in aggregate} == aggregate
+    assert report["generated_at"]
+    assert {row["id"] for row in report["samples"]} == {"man-01", "man-02"}
+    assert report["rubric_versions"] == [1]
+    assert all(row["rubric_version"] == 1 for row in report["samples"])
+    assert "reference_text" not in json.dumps(report, ensure_ascii=False)
+
+
+def test_set_valued_evidence_rejects_duplicates(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    assert (
+        client.post(
+            url + "/samples",
+            json=sample(
+                id="dup-01",
+                scenario="qa",
+                evidence={"expected_violations": ["a", "a"], "detected_violations": []},
+            ),
+        ).status_code
+        == 422
+    )
+
+
+def test_samples_do_not_block_contract_removal_like_other_voice_tables(assessment):
+    """Contract ownership is a logical column, matching voice_calls/voice_labels.
+
+    A foreign key on voice_contracts would make assessment evidence veto a
+    contract deletion; the existing voice tables deliberately avoid that.
+    """
+    app, client, contract_path = assessment
+    url = contract_path + "/assessments"
+    # /api/voice/projects/{project_id}/contracts/{version}
+    project_id = contract_path.split("/")[4]
+    ok(client.post(url + "/samples", json=sample(id="fk-01")))
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "DELETE FROM voice_contracts WHERE tenant='jc' AND project_id=?",
+            (project_id,),
+        )
+    # The contract is gone, so its scope check rejects every assessment route.
+    assert client.get(url + "/catalog").status_code == 404
+    assert client.get(url + "/report", params={"scenario": "tts"}).status_code == 404
+    with app.state.connect() as db:
+        fk = db.execute("PRAGMA foreign_key_list(voice_assessment_samples)").fetchall()
+        assert [row["table"] for row in fk] == []
+        # Annotations still reference their own sample within the same family.
+        assert (
+            db.execute(
+                "SELECT count(*) FROM voice_assessment_samples WHERE tenant='jc'"
+            ).fetchone()[0]
+            == 1
+        )
+
+
+def test_sample_from_call_recording_inherits_holdout_revocation(assessment):
+    """Audio copied from a call keeps the call's visibility, unlike plain uploads."""
+    from tests.test_voice_calls import encoded, payload, recording as pcm
+    from tests.test_voice_cycles import project
+
+    app, client, contract_path = assessment
+    url = contract_path + "/assessments"
+    # A real call with an authorized recording in the same tenant.
+    demo = project(client)
+    call = ok(
+        client.post(
+            "/api/voice/calls",
+            json=payload(
+                demo,
+                audio_wav=encoded(pcm()),
+                audio_authorized=True,
+                external_id="source-for-assessment",
+            ),
+        )
+    )
+    assert call["audio_available"]
+    body = sample(id="from-call-01") | {"source_call_id": call["id"]}
+    # Authorization must be explicit, and the two audio sources are exclusive.
+    assert client.post(url + "/samples", json=body).status_code == 422
+    both = body | {"audio_authorized": True, "audio_b64": encoded(pcm())}
+    assert client.post(url + "/samples", json=both).status_code == 422
+    source = body | {"audio_authorized": True}
+    for additional in (source, sample(audio_b64=encoded(pcm()), audio_authorized=True)):
+        batch = {
+            "operation": "audio-at-most-one",
+            "samples": [source, additional | {"id": "a2"}],
+        }
+        assert client.post(url + "/samples/batch", json=batch).status_code == 422
+    saved = ok(client.post(url + "/samples", json=source))
+    assert saved["audio_available"] and saved["duration_ms"] == 6000
+    # The provenance stays visible to the FDE for audit; authorization is
+    # enforced when the audio is read, not by hiding the reference.
+    assert saved["source_call_id"] == call["id"]
+    audio_url = url + "/samples/from-call-01/audio"
+    assert client.get(audio_url).content == pcm()
+    # Other tenants and roles are refused exactly like the call's own audio.
+    assert client_for(app, "fde", "hl").get(audio_url).status_code == 404
+    assert client_for(app, "expert1").get(audio_url).status_code == 403
+    # The call's family enters holdout: the copied audio is revoked with it.
+    with app.state.connect(write=True) as db:
+        db.execute(
+            """INSERT INTO samples SELECT tenant,'shadow',title,turns,score,uncertainty,tags,chat,outputs,trace,
+          json_set(meta,'$.holdout',1),revision,created_at FROM samples WHERE tenant='jc' AND id=?""",
+            (call["sample_id"],),
+        )
+    assert client.get("/api/voice/calls/" + call["id"] + "/audio").status_code == 404
+    assert client.get(audio_url).status_code == 404
+    # The sample record itself still exists; only the inherited audio is gone.
+    detail = ok(client.get(url + "/samples/from-call-01"))["sample"]
+    assert detail["audio_available"] and detail["source_call_id"] == call["id"]

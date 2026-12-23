@@ -77,9 +77,6 @@
   border-radius: 8px;
   background: #e9f7ef;
 }
-.player {
-  width: min(100%, 580px);
-}
 .samples,
 .conversation,
 .tags ul {
@@ -328,4 +325,48 @@
 .turnTiming {
   display: inline-block;
   margin-inline-start: 6px;
+}
+.scrubber {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.markRow,
+.compareRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.search {
+  position: relative;
+  margin: 0;
+}
+.search svg {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #62748e;
+  pointer-events: none;
+}
+.search input {
+  padding-left: 30px;
+  font-size: 13px;
+}
+.conflict {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #f0c58a;
+  border-radius: 8px;
+  background: #fff8ec;
+  font-size: 13px;
+}
+.conflict ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.conflict li {
+  line-height: 1.6;
 }

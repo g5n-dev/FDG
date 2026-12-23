@@ -1,12 +1,13 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { AudioLines, Play, Plus } from 'lucide-react'
-import { clock, type useVoiceAudio, usePlayback, Wave } from './Calls'
+import { clock, Transport, type useVoiceAudio, usePlayback, Wave } from './Calls'
 import v from './Voice.module.css'
 import s from './Assessments.module.css'
 
 export type Bounds = { start_ms: number; end_ms: number }
 export type TimeSpan = Bounds & { id: string; label: string; kind: 'turn' | 'event' | 'tag' }
-type RangeDraft = { start_ms?: number; end_ms?: number }
+type RangeDraft = Partial<Bounds>
+type Tag = RangeDraft & { localId: number }
 
 export default function AssessmentTimeline({
   audio,
@@ -14,6 +15,10 @@ export default function AssessmentTimeline({
   spans,
   active,
   busy,
+  tags,
+  activeTag,
+  onSelectTag,
+  onMark,
   onInspect,
   onAdd,
 }: {
@@ -22,23 +27,18 @@ export default function AssessmentTimeline({
   spans: TimeSpan[]
   active?: TimeSpan
   busy: boolean
+  tags: Tag[]
+  activeTag?: Tag
+  onSelectTag: (localId?: number) => void
+  onMark?: (localId: number, field: keyof Bounds, ms: number) => void
   onInspect: (span: TimeSpan) => void
   onAdd: (bounds: Bounds) => void
 }) {
   const [draft, setDraft] = useState<{ anchor?: string; range: RangeDraft } | null>(null)
   const [drag, setDrag] = useState<Bounds | null>(null)
   const pointer = useRef<{ id: number; x: number; start: number }>(null)
-  const {
-    attach,
-    clear,
-    seek: seekTo,
-    position: playhead,
-    setPlaying,
-    sync,
-    setError,
-    error,
-    playRange,
-  } = usePlayback(duration)
+  const playback = usePlayback(duration)
+  const { clear, seek: seekTo, position: playhead, playRange } = playback
   const range = (draft && draft.anchor === active?.id ? draft.range : active) ?? {}
   const selection = drag ?? range
   const valid =
@@ -107,36 +107,6 @@ export default function AssessmentTimeline({
           {clock(playhead, true)} / {clock(duration, true)}
         </small>
       </div>
-      {audio.url && (
-        <audio
-          ref={attach}
-          className={s.player}
-          controls
-          src={audio.url}
-          aria-label="样本音频"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={sync}
-          onTimeUpdate={sync}
-          onError={() => setError('浏览器无法解码这段 WAV 录音。')}
-        />
-      )}
-      {audio.loading && <small role="status">正在加载样本音频…</small>}
-      {audio.error && (
-        <div className={v.spread}>
-          <p className="err" role="alert">
-            {audio.error}
-          </p>
-          <button type="button" onClick={audio.reload}>
-            重试音频
-          </button>
-        </div>
-      )}
-      {error && (
-        <p className="err" role="alert">
-          {error}
-        </p>
-      )}
       <div
         className={s.waveTrack}
         aria-hidden="true"
@@ -177,6 +147,72 @@ export default function AssessmentTimeline({
           <small key={part}>{clock(duration * part, duration < 10000)}</small>
         ))}
       </div>
+      {(audio.loading || audio.error || audio.url) && (
+        <section aria-label="样本音频回放" className={v.stack}>
+          {audio.url && (
+            <input
+              className={s.scrubber}
+              type="range"
+              min={0}
+              max={duration}
+              step={1}
+              aria-label="回放位置"
+              aria-valuetext={clock(playhead, true)}
+              value={playhead}
+              onChange={(event) => seek(Number(event.target.value))}
+            />
+          )}
+          <Transport clip={audio} playback={playback}>
+            {selectedBounds && (
+              <button
+                type="button"
+                aria-pressed={!!playback.loop}
+                onClick={() =>
+                  playback.loop ? clear() : playRange(selectedBounds.start_ms, selectedBounds.end_ms, true)
+                }
+              >
+                片段循环
+              </button>
+            )}
+          </Transport>
+          {tags.length > 0 && (
+            <div className={s.markRow}>
+              <label className={s.inline}>
+                当前标签
+                <select
+                  value={activeTag?.localId ?? ''}
+                  onChange={(event) => {
+                    clear()
+                    setDraft(null)
+                    onSelectTag(event.target.value === '' ? undefined : Number(event.target.value))
+                  }}
+                >
+                  <option value="">未选择</option>
+                  {tags.map((tag, index) => (
+                    <option key={tag.localId} value={tag.localId}>
+                      标签 {index + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={!activeTag || !audio.url || !onMark}
+                onClick={() => activeTag && onMark?.(activeTag.localId, 'start_ms', playhead)}
+              >
+                起点 = 播放头 {clock(playhead, true)}
+              </button>
+              <button
+                type="button"
+                disabled={!activeTag || !audio.url || !onMark}
+                onClick={() => activeTag && onMark?.(activeTag.localId, 'end_ms', playhead)}
+              >
+                终点 = 播放头
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       <small>点击跳转，拖动选择片段，也可用键盘填写起止毫秒。</small>
       {spans.some((span) => span.kind !== 'turn') && (
         <ul className={s.spanList} aria-label="定时证据">

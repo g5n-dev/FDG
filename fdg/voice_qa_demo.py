@@ -192,4 +192,203 @@ def create_qa_demo(db: Connection, u: dict) -> dict:
         )
         if example.review:
             _review(db, u, result["id"], example.review)
+    seed_tts_assessments(db, u, contract)
+    _seed_assessments(db, u, contract)
     return contract
+
+
+def _adder(db, u, contract):
+    """Import helper shared by every demo seed; goes through the public route."""
+    from .voice_assessments import ImportSample, import_sample
+
+    project, version = contract["project_id"], contract["version"]
+
+    def add(**fields):
+        import_sample(
+            project, version, ImportSample.model_validate(fields), u=u, db=db
+        )
+
+    return add
+
+
+def seed_tts_assessments(db, u, contract):
+    """Synthetic TTS samples in two model versions, so baseline/candidate
+    comparison has something to show in every demo project.
+
+    All evidence is fabricated for the walkthrough; no real recording is used.
+    """
+    add = _adder(db, u, contract)
+    add(
+        id="demo-tts-01",
+        scenario="tts",
+        title="模拟 · 到站通知播报",
+        model="demo-tts",
+        version="2026.01",
+        locale="zh-CN",
+        evidence={
+            "reference_text": "包裹已到站，请凭取件码领取。",
+            "transcript": "包裹已到站，请凭取件码领取。",
+            "transcript_source": "模拟转写",
+            "first_audio_ms": 240,
+            "synthesis_ms": 900,
+            "target_style": "通知播报，平稳清晰",
+        },
+        duration_ms=2600,
+    )
+    add(
+        id="demo-tts-02",
+        scenario="tts",
+        title="模拟 · 改期确认播报",
+        model="demo-tts",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "reference_text": "已为您改到周日下午。",
+            "transcript": "已为您改到周日下午。",
+            "transcript_source": "模拟转写",
+            "first_audio_ms": 420,
+            "synthesis_ms": 1500,
+            "target_style": "服务确认，亲切自然",
+        },
+        duration_ms=2100,
+    )
+
+
+def _seed_assessments(db, u, contract):
+    """Synthetic Agent samples for the quality-inspection demo.
+
+    All evidence is fabricated for the walkthrough; no real receipt or
+    customer data is involved. Samples reuse the demo's own synthetic lines.
+    """
+    add = _adder(db, u, contract)
+    turns = [
+        {"role": "user", "text": "我想查一下订单进度。"},
+        {"role": "assistant", "text": "您好，您想了解哪个环节？"},
+        {"role": "user", "text": "什么时候才能发货？"},
+        {"role": "assistant", "text": "我先为您核对一下发货时间。"},
+    ]
+    add(
+        id="demo-service-01",
+        scenario="service",
+        title="模拟 · 发货进度多轮追问",
+        model="demo-agent",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "turns": turns,
+            "expected_escalation": False,
+            "escalated": False,
+            "expected_intents": ["query-progress"],
+            "detected_intents": ["query-progress"],
+            "response_ms": 900,
+            "handle_ms": 13600,
+        },
+    )
+    add(
+        id="demo-qa-01",
+        scenario="qa",
+        title="模拟 · 退款投诉转接质检",
+        model="demo-qa",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "turns": [
+                {"role": "user", "text": "退款一直没到账，我想投诉这个问题。"},
+                {"role": "assistant", "text": "我帮您转接投诉专员。"},
+            ],
+            "expected_violations": ["identity-check", "notice"],
+            "detected_violations": ["notice"],
+            "critical_violations": ["identity-check"],
+        },
+    )
+    add(
+        id="demo-coaching-01",
+        scenario="coaching",
+        title="模拟 · 改期话术陪练",
+        model="demo-coach",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "turns": [
+                {"role": "user", "text": "预约的回访想改期。"},
+                {"role": "assistant", "text": "可以，您想调整到哪天？"},
+            ],
+            "scenario_brief": "回访改期场景，练习澄清与确认下一步。",
+            "feedback": "已澄清改期意图，建议补充确认具体时段。",
+            "expected_objectives": ["clarify-intent", "confirm-next-step"],
+            "covered_objectives": ["clarify-intent"],
+        },
+    )
+
+
+def seed_service_assessments(db, u, contract, *, full):
+    """Synthetic service-agent samples for the customer-service demo.
+
+    Conversation-only tenants receive only observable dialogue evidence; the
+    receipt-backed resolution sample is added for full-access workspaces.
+    """
+    add = _adder(db, u, contract)
+
+    add(
+        id="demo-cs-service-01",
+        scenario="service",
+        title="模拟 · 回访改期自助办理",
+        model="demo-agent",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "turns": [
+                {"role": "user", "text": "预约的回访想改期。"},
+                {"role": "assistant", "text": "可以，您想调整到哪天？"},
+                {"role": "user", "text": "改到周日下午。"},
+                {"role": "assistant", "text": "已为您改到周日下午。"},
+            ],
+            "expected_escalation": False,
+            "escalated": False,
+            "expected_intents": ["reschedule"],
+            "detected_intents": ["reschedule"],
+            "expected_slots": ["日期=周日", "时段=下午"],
+            "extracted_slots": ["日期=周日", "时段=下午"],
+            "response_ms": 900,
+            "handle_ms": 12920,
+        },
+    )
+    add(
+        id="demo-cs-service-02",
+        scenario="service",
+        title="模拟 · 投诉转人工",
+        model="demo-agent",
+        version="2026.02",
+        locale="zh-CN",
+        evidence={
+            "turns": [
+                {"role": "user", "text": "我要投诉，一直没收到回访。"},
+                {"role": "assistant", "text": "我帮您转接人工客服，请稍等。"},
+            ],
+            "expected_escalation": True,
+            "escalated": True,
+            "expected_intents": ["complaint"],
+            "detected_intents": ["complaint"],
+            "response_ms": 600,
+        },
+    )
+    if full:
+        add(
+            id="demo-cs-service-03",
+            scenario="service",
+            title="模拟 · 进度查询回执确认",
+            model="demo-agent",
+            version="2026.02",
+            locale="zh-CN",
+            evidence={
+                "turns": [
+                    {"role": "user", "text": "帮我查一下服务申请的进度。"},
+                    {"role": "assistant", "text": "申请已通过，今天下午会有专人回访。"},
+                ],
+                "expected_escalation": False,
+                "escalated": False,
+                "receipt_id": "模拟回执-CS-01",
+                "resolved": True,
+                "response_ms": 680,
+            },
+        )
