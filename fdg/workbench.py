@@ -277,30 +277,37 @@ def remove_member(person: str, request: Request, u=U, db=DB):
     return {"ok": True}
 
 
-def _snapshot_marker(alias):
+def _snapshot_marker(alias, *, tenant_scoped=False):
     # If an import loses metadata, its original link still rules out local
     # access. Legacy local samples may legitimately have just a target binding.
     assert alias in ("s", "samples")
+    tenant = ":tenant" if tenant_scoped else f"{alias}.tenant"
+    linked = f"""EXISTS (SELECT 1 FROM cap_links origin_link
+                         WHERE origin_link.tenant={tenant} AND origin_link.sample={alias}.id)"""
+    if tenant_scoped:
+        # The tenant's link check is shared by every row in the summary scan.
+        linked = f"""CASE WHEN EXISTS (SELECT 1 FROM cap_links WHERE tenant=:tenant)
+                    THEN {linked} ELSE 0 END"""
     return f"""(json_type({alias}.meta,'$.snapshot_id') IS NOT NULL
         OR json_type({alias}.meta,'$.claim_source') IS NOT NULL
         OR json_type({alias}.meta,'$.target_instance_id') IS NOT NULL
-        OR EXISTS (SELECT 1 FROM cap_links origin_link
-                   WHERE origin_link.tenant={alias}.tenant AND origin_link.sample={alias}.id))"""
+        OR {linked})"""
 
 
-def trace_allowed_sql(alias):
+def trace_allowed_sql(alias, *, tenant_scoped=False):
     """Apply the same current source and exact request link to every full read."""
     assert alias in ("s", "samples")
+    tenant = ":tenant" if tenant_scoped else f"{alias}.tenant"
     return f"""EXISTS (SELECT 1 FROM tenants auth
-        WHERE auth.id={alias}.tenant AND auth.mode='full')
-    AND CASE WHEN {_snapshot_marker(alias)} THEN
+        WHERE auth.id={tenant} AND auth.mode='full')
+    AND CASE WHEN {_snapshot_marker(alias, tenant_scoped=tenant_scoped)} THEN
         {alias}.meta ->> '$.source_mode' IS 'full'
         AND fdg_snapshot_scope({alias}.meta, {alias}.trace) AND EXISTS (
             SELECT 1 FROM cap_imports batch
             JOIN targets target ON target.tenant=batch.tenant AND target.id=batch.target
             JOIN cap_links link ON link.tenant=batch.tenant AND link.batch=batch.id
                 AND link.request_id={alias}.meta ->> '$.request_id' AND link.sample={alias}.id
-            WHERE batch.tenant={alias}.tenant AND batch.id={alias}.meta ->> '$.snapshot_id'
+            WHERE batch.tenant={tenant} AND batch.id={alias}.meta ->> '$.snapshot_id'
                 AND batch.target={alias}.meta ->> '$.target_id'
                 AND (json_type({alias}.meta,'$.target_instance_id') IS NULL
                      OR {alias}.meta ->> '$.target_instance_id' IS batch.target)
@@ -309,7 +316,7 @@ def trace_allowed_sql(alias):
                     target.kind, target.mode, target.config, target.created_at))
     ELSE coalesce({alias}.meta ->> '$.source_mode','full')='full'
         AND ({alias}.meta ->> '$.target_id' IS NULL OR EXISTS (
-            SELECT 1 FROM targets local_target WHERE local_target.tenant={alias}.tenant
+            SELECT 1 FROM targets local_target WHERE local_target.tenant={tenant}
               AND local_target.id={alias}.meta ->> '$.target_id' AND local_target.mode='full'))
     END"""
 
@@ -320,10 +327,16 @@ TRACE_ALLOWED = trace_allowed_sql("samples")
 VISIBLE_EVALUATION = f"""(json_extract(evaluations.report,'$.mode')='io' OR EXISTS (
     SELECT 1 FROM samples WHERE samples.tenant=evaluations.tenant
     AND samples.id=evaluations.sample_id AND {TRACE_ALLOWED}))"""
-KNOWN = f"""({TRACE_ALLOWED}) AND coalesce(json_extract(meta,'$.status'),'UNKNOWN') IN ('PENDING','CONFIRMED','REJECTED')
+
+
+def _known_sql(trace_allowed):
+    return f"""({trace_allowed}) AND coalesce(json_extract(meta,'$.status'),'UNKNOWN') IN ('PENDING','CONFIRMED','REJECTED')
     AND coalesce(json_extract(meta,'$.complete'),1)
     AND CASE WHEN json_extract(meta,'$.snapshot_id') IS NULL THEN 1
              ELSE {snapshot_quality_sql("samples")}=2 END"""
+
+
+KNOWN = _known_sql(TRACE_ALLOWED)
 FILTERS = {
     "all": "1",
     "priority": "score>=80",
@@ -438,8 +451,18 @@ BUCKET_PATTERNS = {
     "month": r"[0-9]{4}-(?:0[1-9]|1[0-2])|unknown",
     "revision": r"[1-9][0-9]{0,18}|unknown",
 }
-SAMPLE_COUNTS = f"""count(*) AS samples, count(*) FILTER (WHERE {KNOWN}) AS known,
+
+
+def _sample_counts(known):
+    return f"""count(*) AS samples, count(*) FILTER (WHERE {known}) AS known,
                    count(*) FILTER (WHERE {FILTERS["priority"]}) AS ready"""
+
+
+SAMPLE_COUNTS = _sample_counts(KNOWN)
+# VISIBLE_SAMPLES binds the same tenant for the entire summary scan.
+SUMMARY_COUNTS = _sample_counts(
+    _known_sql(trace_allowed_sql("samples", tenant_scoped=True))
+)
 
 
 def _voice_tables(db):
@@ -693,7 +716,7 @@ def stats(db, t, modules, *, with_distributions=False):
         return db.execute(scoped, {"tenant": t}).fetchone()[0]
 
     totals = db.execute(
-        f"""SELECT {SAMPLE_COUNTS}
+        f"""SELECT {SUMMARY_COUNTS}
                    {DISTRIBUTION_COUNTS if with_distributions else ""}
             FROM samples WHERE {VISIBLE_SAMPLES}""",
         {"tenant": t},
