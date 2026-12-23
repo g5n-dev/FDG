@@ -18,7 +18,7 @@ RECHECK = "重新核对送审状态"
 
 
 def draft(page, url, reason):
-    page.goto(url + "/#samples/MC-01/compare")
+    go(page, url, "samples/MC-01/compare", "非盲对照 · MC-01")
     panel = page.locator("[data-compare-surface]")
     button(panel, "打开非盲对照卡").click()
     for label, value in [
