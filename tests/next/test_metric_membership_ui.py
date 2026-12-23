@@ -126,9 +126,19 @@ def test_member_change_before_claim_and_after_mock_acceptance(
             allow_reply.set()
 
     final, box = reopen()
-    final.reload()
-    with final.expect_response("**/replays/metrics?*") as lookup:
+    expect(box.get_by_label("最近指标事件")).to_contain_text("标注修订 2")
+    button(box, "关闭").click()
+    expect(box).not_to_be_visible()
+    # Reload starts a read for the annotation strip. Opening the dialog
+    # cancels that read and starts another one at the same URL. Consume the
+    # first response before opening the dialog so the lookup is unambiguous.
+    endpoint = "**/replays/metrics?*"
+    with final.expect_response(endpoint) as strip:
+        final.reload()
+    assert strip.value.ok and strip.value.json()["revision"] == 2
+    with final.expect_response(endpoint) as lookup:
         box = dialog(final)
+    assert lookup.value.ok
     data = lookup.value.json()
     mine = next(item for item in data["items"] if item["id"] == sid)
     assert (mine["events"], mine["unconfirmed"], mine["last_status"]) == (2, 0, "sent")
