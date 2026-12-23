@@ -29,6 +29,10 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     expert = logged_page(campaign["packets"][0]["expert"], width=width)
     expert.goto(fdg_url + "/#tasks")
     expect(expert.get_by_role("button", name="领取问卷", exact=True)).to_be_visible()
+    # Start from the pinned activity so the copy toast cannot remount a
+    # different route while the test changes the sample revision.
+    expect(page).to_have_url(fdg_url + "/#reviews/progress/" + campaign["id"])
+    page.reload()
     expect(page.locator("[data-link]")).to_have_count(2)
     # Drive the mock with the same logged-in page and the same campaign.
     probe = importlib.import_module("manual.intent-audit.probe_feishu_depth")
