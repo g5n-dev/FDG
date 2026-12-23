@@ -312,7 +312,7 @@ def compare_cases(
     }
 
 
-def _read_internal(db, scope, body, plan):
+def _read_internal(db, scope, body, plan, *, as_of=None):
     data = InternalSampleSelection.model_validate(body.input)
     ids = [case.sample_id for case in data.samples]
     if len(set(ids)) != len(ids) or len({case.case_id for case in data.samples}) != len(
@@ -344,13 +344,30 @@ def _read_internal(db, scope, body, plan):
     ):
         raise ValueError("内部样本的模型名称和版本须与本次运行一致。")
     annotations: dict[str, list[dict]] = defaultdict(list)
+    if as_of is None:
+        review_query = (
+            voice_assessments._LATEST + " AND a.sample_id IN (" + placeholders + ")"
+        )
+        review_args = (*scope, *ids)
+    else:
+        # Retrying an automatic run must use the revisions available at its cutoff.
+        review_query = (
+            """
+            SELECT sample_id,reviewer,revision,payload,created_at FROM (
+                SELECT sample_id,reviewer,revision,payload,created_at,
+                  row_number() OVER (
+                    PARTITION BY sample_id,reviewer ORDER BY revision DESC
+                  ) AS position
+                FROM voice_assessment_annotations
+                WHERE tenant=? AND project_id=? AND contract_version=?
+                  AND created_at<=? AND sample_id IN ("""
+            + placeholders
+            + """)
+            ) AS a WHERE position=1"""
+        )
+        review_args = (*scope, as_of, *ids)
     for row in db.execute(
-        voice_assessments._LATEST
-        + " AND a.sample_id IN ("
-        + placeholders
-        + ")"
-        + " ORDER BY a.sample_id,a.reviewer",
-        (*scope, *ids),
+        review_query + " ORDER BY a.sample_id,a.reviewer", review_args
     ):
         annotations[row["sample_id"]].append(voice_assessments._annotation(row))
 
@@ -428,8 +445,7 @@ def _check_current_actor(request, db, prepared, original):
     return _scope(db, current, project_id, version), current
 
 
-def _score_run(request, body, original, prepared):
-    plan = prepared.plan
+def _current_definitions(plan):
     try:
         current = assessment_runs.resolve_plan(
             plan["adapter"], plan["metric_ids"], plan["thresholds"]
@@ -438,22 +454,42 @@ def _score_run(request, body, original, prepared):
         raise HTTPException(409, "当前缺少该配置所需的评测插件或指标版本。") from None
     if current != plan["definitions"]:
         raise HTTPException(409, "注册的评测定义与已保存配置不同，请创建新的评测配置。")
+    return current
+
+
+def _score_run(request, body, original, prepared):
+    plan = prepared.plan
+    current = _current_definitions(plan)
     try:
         # Freeze the evidence and review revisions in a short read snapshot.
         with request.app.state.connect() as snapshot:
             scope, _ = _check_current_actor(request, snapshot, prepared, original)
             payload, source, revisions = _inputs(snapshot, scope, body, plan)
-        source["fingerprint"] = _fingerprint(payload)
-        scored = assessment_runs.calculate(
-            plan["adapter"], current, plan["thresholds"], payload
-        )
+        return _evaluate_inputs(body, plan, current, payload, source, revisions)
     except ValidationError:
         raise HTTPException(422, "评测输入不符合所选适配器的格式。") from None
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 
+
+def _evaluate_inputs(
+    body, plan, current, payload, source, revisions, *, workflow_id=None
+):
+    source = {**source, "fingerprint": _fingerprint(payload)}
+    scored = assessment_runs.calculate(
+        plan["adapter"], current, plan["thresholds"], payload
+    )
     metadata = body.model_dump(exclude={"input"}, exclude_none=True)
     metadata["adapter"] = plan["adapter"]
+    if workflow_id is not None:
+        metadata["workflow_id"] = workflow_id
+        # Legacy samples contribute to coverage and the aggregate, but an
+        # extraction-only key is never evidence that two tasks are aligned.
+        scored["cases"] = {
+            key: value
+            for key, value in scored["cases"].items()
+            if not key.startswith("legacy:")
+        }
     if plan.get("method_profile"):
         metadata["method_profile"] = plan["method_profile"]
     output = {
@@ -474,6 +510,11 @@ def _save_scored_run(request, db, body, original, prepared, scored):
         return _run_data(prior)
     if _plan(db, (*scope, body.plan_id)) is None:
         raise HTTPException(404, "找不到本合同版本的评测配置。")
+    return _insert_scored_run(db, body, u, prepared, scored)
+
+
+def _insert_scored_run(db, body, u, prepared, scored, *, include_cases=False):
+    key = prepared.key
     metadata, output, metric_count = scored
     created_at = now()
     db.execute(
@@ -495,7 +536,7 @@ def _save_scored_run(request, db, body, original, prepared, scored):
             "metrics": metric_count,
         },
     )
-    return _run_data(_run(db, key))
+    return _run_data(_run(db, key), include_cases=include_cases)
 
 
 async def _batch_slot():

@@ -259,6 +259,56 @@ register_adapter(Adapter(
 
 注册后可在界面选择该适配器并导入如 `{"passed":9,"reviewed":10,"planned":12}` 的对象。可配对的比例指标还可返回每个稳定任务 ID 的分子和分母。修改评测定义时使用新版本，已保存配置保留注册时的定义。[适配器和对比实现](../fdg/assessment_runs.py)
 
+## 自动评测编排
+
+在完整接入的语音项目打开「TTS 与 Agent 评测 → 评测配置与对比 → 自动评测编排」。一份配置依次执行**选数、计分、比较、保存报告**。每侧独立选择数据源及评测配置，可手动运行或启用固定间隔。定时任务由 FDG 服务执行，运行记录可在对应合同版本中回看。
+
+### 配置与选数
+
+- **项目内样本。** 选一份内部评测配置，再指定场景、数据集及版本、模型及版本。可加语言和近几小时条件。导入与模型无关的任务键时，在「归档到评测数据集」填写版本和任务标识。对同一任务与模型的多次观测，抽取最近一次。已存样本可参与独立选数，未编目样本须显式勾选，且不参与共同任务配对。
+- **已保存的批次。** 按评测配置、数据集及版本、模型及版本选最新已保存批次，适用于外部任务回执、第三方汇总及 τ-Voice。外部评测先按对应适配器导入并保存批次。自动生成的批次仍可手动查看和比较。此来源只查询已保存的手动批次，避免把同一编排的产物回流为下一次输入。
+- **仅取共同任务**要求两侧从相同场景取样。两侧使用同一个数据集版本，或显式填写相同的任务命名空间。抽取时先按任务键求交集，再应用每侧数量上限。**两侧独立抽取**按各侧范围计分，并在口径一致且有明确对齐任务时展示配对差值。同口径、分母与覆盖率等展示沿用批次对比。
+- **预览与定时。** 「预览选数」显示可用数、入选数及共同任务数。每侧最多 500 条。定时最多每 15 分钟一次，暂停后仍可手动运行。服务停机跨过多个周期时补跑最近一个到期时点。定时创建者授权失效时暂停定时。每次用运行截止时点前的样本与标注计分，后续新数据留给以后的运行。样本或有效对侧不足时，运行标记「待补证」。
+
+### API 与示例
+
+以下接口接在合同评测前缀后。编排保存为固定配置，改变选数或计分规则时使用新编号。相同运行编号的重试返回原记录。
+
+| 请求 | 用途 |
+|---|---|
+| `GET /evaluations/workflows` · `POST /evaluations/workflows` | 列出或保存编排 |
+| `GET /evaluations/workflows/{id}/preview` | 按当前时点预览选数 |
+| `POST /evaluations/workflows/{id}/toggle` | 用 `{"enabled":false}` 暂停或用 `{"enabled":true}` 启用定时 |
+| `POST /evaluations/workflows/{id}/runs` | 用 `{"id":"manual-01"}` 提交一次运行 |
+| `GET /evaluations/workflows/{id}/runs` · `GET /evaluations/workflows/{id}/runs/{run_id}` | 查看运行状态、分步结果、来源计数和对比报告 |
+
+以下是 `POST /samples` 的完整样本示例。第二个模型可用另一条样本 ID 并保留同一个任务键。已有导入格式中的 `collection` 字段可选。
+
+```json
+{"id":"booking-left-01","scenario":"service","title":"合成预约任务","model":"demo-agent","version":"v1","locale":"zh-CN","collection":{"dataset":{"name":"售前改约","version":"1","case_namespace":"booking-v1"},"case_id":"booking-01"},"evidence":{"expected_final_state":"BOOKED","observed_final_state":"BOOKED","outcome_reference":"receipt-demo-01"}}
+```
+
+先保存内部评测配置 `booking-plan`，选 `service.task_success@1`。然后提交以下编排。候选模型的样本用 `v2` 和 `售后改约 · 2`，任务命名空间仍为 `booking-v1`。
+
+```json
+{
+  "id":"booking-workflow", "name":"预约成功率定时回归", "policy":"common",
+  "limit":100, "interval_minutes":60,
+  "left":{
+    "kind":"samples", "plan_id":"booking-plan", "scenario":"service",
+    "dataset":{"name":"售前改约","version":"1","case_namespace":"booking-v1"},
+    "model":{"name":"demo-agent","version":"v1"}, "locale":"zh-CN", "window_hours":168
+  },
+  "right":{
+    "kind":"samples", "plan_id":"booking-plan", "scenario":"service",
+    "dataset":{"name":"售后改约","version":"2","case_namespace":"booking-v1"},
+    "model":{"name":"demo-agent","version":"v2"}, "locale":"zh-CN", "window_hours":168
+  }
+}
+```
+
+两侧独立抽取可把某侧设为 `{"kind":"latest_run","plan_id":"vendor-plan","dataset":{"name":"预约外部评测","version":"1"},"model":{"name":"demo-agent","version":"v1"}}`。设置 `interval_minutes` 后从一个完整周期之后开始定时，省略时只接受手动触发。每次对比中的两份批次及逐条明细可由有权的工作区成员查看，导出按钮下载聚合摘要。
+
 ## 报告交付
 
 「导出报告」下载当前场景的详细 JSON，包含样本编号、生成时间、项目和合同版本、量表版本、来源与分母统计，以及模型、版本、语种切片。音频、逐句原文、工具参数和个人标注留在原工作区。发给工作区之外的读者前，按获准范围核对模型标识、合同标识和小样本切片。下载操作在当前浏览器生成文件，投递由获准的渠道完成。

@@ -5,6 +5,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api } from '../../lib/types'
 import { Pending, time, useResource } from '../evidence/shared'
+import EvaluationWorkflows from './EvaluationWorkflows'
 import { display } from './model'
 import f from './Assessments.module.css'
 import s from './EvaluationRuns.module.css'
@@ -1146,13 +1147,58 @@ export default function EvaluationRuns({ api, path }: { api: Api; path: string }
   const [planId, setPlanId] = useState('')
   const [runId, setRunId] = useState('')
   const [notice, setNotice] = useState('')
+  const [mode, setMode] = useState<'manual' | 'workflow'>('manual')
   const savedRuns = runs.items
   const active = savedRuns?.find((run) => run.id === runId) ?? savedRuns?.[0]
   const detail = useResource<Run>(api, active ? url + '/runs/' + encodeURIComponent(active.id) : null)
   if (!catalog.data) return <Pending {...catalog} />
   if (!catalog.data.adapters.length) return <div className={v.empty}>当前合同没有可用的评测适配器。</div>
+  const navigation = (
+    <div role="group" aria-label="评测方式" className={f.scenarios}>
+      <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>
+        手动评测
+      </button>
+      <button
+        type="button"
+        aria-pressed={mode === 'workflow'}
+        onClick={() => {
+          if (mode !== 'workflow') plans.reload()
+          setMode('workflow')
+        }}
+      >
+        自动评测编排
+      </button>
+    </div>
+  )
+  const morePlans = plans.canMore && (
+    <>
+      <button type="button" disabled={plans.busy} onClick={plans.more}>
+        加载更多配置
+      </button>
+      <Failure message={plans.error} />
+    </>
+  )
+  if (mode === 'workflow')
+    return (
+      <div className={v.stack}>
+        {navigation}
+        {plans.items ? (
+          <EvaluationWorkflows<Comparison>
+            api={api}
+            url={url + '/workflows'}
+            plans={plans.items}
+            adapters={catalog.data.adapters}
+            morePlans={morePlans}
+            renderComparison={(data) => <CompareResult api={api} url={url} data={data} />}
+          />
+        ) : (
+          <Pending {...plans.first} />
+        )}
+      </div>
+    )
   return (
     <div className={v.stack}>
+      {navigation}
       {notice && <p role="status">{notice}</p>}
       <PlanEditor
         api={api}
@@ -1172,16 +1218,7 @@ export default function EvaluationRuns({ api, path }: { api: Api; path: string }
           adapters={catalog.data.adapters}
           selected={planId}
           onPlan={setPlanId}
-          morePlans={
-            plans.canMore && (
-              <>
-                <button type="button" disabled={plans.busy} onClick={plans.more}>
-                  加载更多配置
-                </button>
-                <Failure message={plans.error} />
-              </>
-            )
-          }
+          morePlans={morePlans}
           onSaved={(run) => {
             runs.reload()
             setRunId(run.id)

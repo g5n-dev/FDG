@@ -42,6 +42,7 @@ type Sample = {
   audio_available: boolean
   review_count: number
   my_revision?: number | null
+  collection?: { dataset: { name: string; version: string; case_namespace?: string }; case_id: string }
 }
 type Tag = Partial<Bounds> & { key: string; turn?: number; related_turn?: number; note?: string }
 type Turn = Partial<Bounds> & { role: string; text: string }
@@ -108,6 +109,7 @@ type BatchResult = {
 }
 
 const pageSize = 12
+const caseKeyPattern = String.raw`[A-Za-z0-9][A-Za-z0-9_.:\/\-]{0,119}`
 const samplePath = (path: string, id: string) => path + '/samples/' + encodeURIComponent(id)
 
 function errorMessage(error: unknown) {
@@ -349,6 +351,7 @@ function ImportSample({
             version: String(row.version ?? lastMeta?.version ?? ''),
             locale: String(row.locale ?? lastMeta?.locale ?? ''),
             evidence: (row.evidence ?? {}) as Record<string, unknown>,
+            ...(row.collection != null ? { collection: row.collection } : {}),
             ...(row.duration_ms != null ? { duration_ms: Number(row.duration_ms) } : {}),
           }
         })
@@ -364,6 +367,14 @@ function ImportSample({
         return
       }
       const evidence = readEvidence(form, spec)
+      const duration = form.get('duration')
+      const datasetName = String(form.get('collection-name') ?? '').trim()
+      const datasetVersion = String(form.get('collection-version') ?? '').trim()
+      const caseNamespace = String(form.get('collection-namespace') ?? '').trim()
+      const caseId = String(form.get('collection-case') ?? '').trim()
+      const archived = datasetName || datasetVersion || caseNamespace || caseId
+      if (archived && !(datasetName && datasetVersion && caseId))
+        throw Error('归档时请填写数据集名称、数据集版本和任务标识。')
       if (file && !form.has('authorized')) throw Error('请先确认录音的使用授权。')
       id.current ||= crypto.randomUUID()
       const meta = {
@@ -379,7 +390,19 @@ function ImportSample({
           title: form.get('title'),
           ...meta,
           evidence,
-          ...(!file && form.get('duration') ? { duration_ms: Number(form.get('duration')) } : {}),
+          ...(archived
+            ? {
+                collection: {
+                  dataset: {
+                    name: datasetName,
+                    version: datasetVersion,
+                    ...(caseNamespace ? { case_namespace: caseNamespace } : {}),
+                  },
+                  case_id: caseId,
+                },
+              }
+            : {}),
+          ...(!file && duration ? { duration_ms: Number(duration) } : {}),
           ...(file ? { audio_b64: await encodeAudio(file), audio_authorized: true } : {}),
         },
       })
@@ -444,7 +467,8 @@ function ImportSample({
             <label className={s.field}>
               <strong>批量样本（JSON 数组）</strong>
               <small>
-                每项含 id、title、model、version、locale、evidence，可选 duration_ms。model/version/locale
+                每项含 id、title、model、version、locale、evidence，可选 duration_ms 和 collection。
+                model/version/locale
                 缺省沿用上一条单条导入的取值。同批编号不可重复；任一条无效则整批不导入并逐条报错。
               </small>
               <textarea
@@ -485,6 +509,28 @@ function ImportSample({
                   />
                 </label>
               </div>
+              <details className={s.details}>
+                <summary>归档到评测数据集</summary>
+                <small>选填。自动编排按数据集取数，可用相同任务标识对齐不同模型的结果。</small>
+                <div className={s.fields}>
+                  <label className={s.field}>
+                    <strong>数据集名称</strong>
+                    <input name="collection-name" maxLength={100} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>数据集版本</strong>
+                    <input name="collection-version" maxLength={100} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>任务命名空间</strong>
+                    <input name="collection-namespace" maxLength={120} pattern={caseKeyPattern} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>任务标识</strong>
+                    <input name="collection-case" maxLength={120} pattern={caseKeyPattern} />
+                  </label>
+                </div>
+              </details>
               <div className={v.two}>
                 <label className={s.field}>
                   <strong>附加 WAV 音频</strong>

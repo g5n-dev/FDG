@@ -9,6 +9,7 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 
+from fdg.core import digest, dump
 from tests.support import client_for, fresh_app
 from tests.test_voice_contract import PROJECTS, body, goal, path
 from tests.test_voice_cycles import ok
@@ -646,7 +647,7 @@ def test_sample_filters_and_my_revision_status(assessment):
 
 
 def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
-    _, client, contract = assessment
+    app, client, contract = assessment
     url = contract + "/assessments"
     batch = {
         "operation": "assess-batch-001",
@@ -660,6 +661,28 @@ def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
     saved = ok(client.post(url + "/samples/batch", json=batch))
     assert saved["total"] == 2 and saved["created"] == 2
     assert ok(client.post(url + "/samples/batch", json=batch)) == saved
+    project_id, _, version = contract.rsplit("/", 3)[-3:]
+    legacy_payload = {
+        **batch,
+        "samples": [
+            {
+                **row,
+                "duration_ms": None,
+                "audio_b64": None,
+                "audio_authorized": False,
+                "source_call_id": None,
+            }
+            for row in batch["samples"]
+        ],
+    }
+    with app.state.connect() as db:
+        receipt = db.execute(
+            "SELECT payload FROM agent_ops WHERE tenant='jc' AND op=?",
+            (batch["operation"],),
+        ).fetchone()
+    assert receipt["payload"] == digest(
+        dump([project_id, int(version), legacy_payload])
+    )
     assert (
         client.post(
             url + "/samples/batch", json={**batch, "samples": batch["samples"][:1]}
@@ -703,6 +726,19 @@ def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
         ],
     }
     assert client.post(url + "/samples/batch", json=two_audio).status_code == 422
+    collection = {
+        "dataset": {"name": "regression", "version": "1"},
+        "case_id": "case-01",
+    }
+    archived = {
+        "operation": "assess-batch-005",
+        "samples": [sample(id="archived-01", collection=collection)],
+    }
+    archived_result = ok(client.post(url + "/samples/batch", json=archived))
+    assert archived_result["items"][0]["sample"]["collection"] == collection
+    assert ok(client.post(url + "/samples/batch", json=archived)) == archived_result
+    archived["samples"][0]["collection"]["case_id"] = "case-02"
+    assert client.post(url + "/samples/batch", json=archived).status_code == 409
 
 
 def test_compare_reports_overlap_and_keeps_exclusive_samples_separate(assessment):

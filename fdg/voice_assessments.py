@@ -7,7 +7,7 @@ from io import BytesIO
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import assessment_ops
 from .cap_alignment import redact
@@ -61,6 +61,32 @@ class Strict(BaseModel):
     )
 
 
+class SampleDataset(Strict):
+    name: str = Field(min_length=1, max_length=100)
+    version: str = Field(min_length=1, max_length=100)
+    case_namespace: str | None = Field(
+        None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$"
+    )
+
+    @field_validator("name", "version")
+    @classmethod
+    def valid_text(cls, value: str) -> str:
+        value.encode("utf-8")
+        return value
+
+
+class SampleCollection(Strict):
+    dataset: SampleDataset
+    case_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$")
+
+    @field_validator("case_id")
+    @classmethod
+    def explicit_key(cls, value: str) -> str:
+        if value.startswith("legacy:"):
+            raise ValueError("任务键不能使用系统保留的 legacy: 前缀。")
+        return value
+
+
 class ImportSample(Strict):
     id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$")
     scenario: Scenario
@@ -77,6 +103,7 @@ class ImportSample(Strict):
     # Reuse an authorized call recording instead of uploading audio. The sample
     # inherits the call's visibility, so a later holdout revokes this audio too.
     source_call_id: str | None = Field(None, min_length=1, max_length=120)
+    collection: SampleCollection | None = None
 
     @model_validator(mode="after")
     def one_audio_source(self):
@@ -374,8 +401,11 @@ def _prepare_sample(db, u, scope, body):
             "evidence",
             "duration_ms",
             "source_call_id",
+            "collection",
         }
     )
+    if body.collection is not None:
+        sample["collection"] = body.collection.model_dump(exclude_none=True)
     sample.update(
         title=redact(body.title),
         evidence=json.loads(evidence),
@@ -483,11 +513,16 @@ def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
             "items": items,
         }
 
+    request_payload = body.model_dump()
+    for item in request_payload["samples"]:
+        # Omit the new optional field in pre-existing batch operation bindings.
+        if item["collection"] is None:
+            del item["collection"]
     return once(
         db,
         {**u, "delegate_id": "voice-assessments:" + u["id"]},
         body.operation,
-        [project_id, version, body.model_dump()],
+        [project_id, version, request_payload],
         run,
     )
 
