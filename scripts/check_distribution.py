@@ -212,6 +212,7 @@ REQUIRED = {
     "frontend/eslint.config.mjs",
     "frontend/next.config.mjs",
     "frontend/scripts/check-install.mjs",
+    "frontend/scripts/check-sibling-keys.mjs",
     "frontend/scripts/dev.mjs",
     "frontend/scripts/test-planner.mjs",
     "frontend/scripts/test-model-draft.mjs",
