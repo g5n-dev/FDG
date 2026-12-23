@@ -47,19 +47,28 @@ def optimize_state(page):
     )
 
 
+def add_optimize_diagnostics(error, page, action):
+    # A closed page or a navigation can also make page.evaluate fail.
+    try:
+        detail = json.dumps(optimize_state(page), ensure_ascii=False)
+    except Exception as diagnostic:
+        detail = f"无法读取页面状态（{type(diagnostic).__name__}）"
+    error.add_note(f"一键再优化 {action}失败：{detail}")
+
+
 def click_optimize(page):
     try:
         button(page, "一键再优化").click()
-    except Exception:
-        print("一键再优化 点击失败：", json.dumps(optimize_state(page), ensure_ascii=False))
+    except Exception as error:
+        add_optimize_diagnostics(error, page, "点击")
         raise
 
 
 def expect_optimize_enabled(page):
     try:
         expect(button(page, "一键再优化")).to_be_enabled(timeout=30000)
-    except Exception:
-        print("一键再优化 状态断言失败：", json.dumps(optimize_state(page), ensure_ascii=False))
+    except Exception as error:
+        add_optimize_diagnostics(error, page, "状态断言")
         raise
 
 
@@ -143,6 +152,7 @@ def test_tree_candidate_regression_and_child_optimization(logged_page, fdg_url):
     expect(page.get_by_role("link", name="任务详情", exact=True)).to_have_attribute(
         "href", re.compile("/replay/" + re.escape(original) + "$")
     )
+    expect_optimize_enabled(page)
     fits_screen(page)
     page.set_viewport_size({"width": 390, "height": 844})
     fits_screen(page)

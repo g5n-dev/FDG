@@ -8,16 +8,17 @@
 // conditional never render together, so neither pair can collide.
 import ts from 'typescript'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
 const ARRAY_CALLS = new Set(['map', 'flatMap', 'filter', 'forEach', 'reduce'])
+const FRONTEND = join(import.meta.dirname, '..')
 const ROOTS = ['app', 'components', 'lib']
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) walk(path, out)
-    else if (/\.tsx?$/.test(name)) out.push(path)
+    else if (name.endsWith('.tsx')) out.push(path)
   }
   return out
 }
@@ -30,7 +31,7 @@ function keyOf(node, src) {
   const attr = tag.attributes.properties.find(
     (a) => ts.isJsxAttribute(a) && a.name.getText(src) === 'key',
   )
-  return attr ? attr.initializer.getText(src).trim() : null
+  return attr?.initializer?.getText(src).trim()
 }
 
 // Items of one children array, each with the conditional branches it sits in.
@@ -74,13 +75,7 @@ function exclusive(a, b) {
 
 const findings = []
 for (const root of ROOTS) {
-  let files = []
-  try {
-    files = walk(root)
-  } catch {
-    continue
-  }
-  for (const file of files) {
+  for (const file of walk(join(FRONTEND, root))) {
     const src = ts.createSourceFile(
       file,
       readFileSync(file, 'utf8'),
@@ -98,7 +93,7 @@ for (const root of ROOTS) {
             if (items[i].key !== items[j].key) continue
             if (exclusive(items[i], items[j])) continue
             findings.push({
-              file,
+              file: relative(FRONTEND, file),
               key: items[i].key,
               lines: [line(items[i].node.getStart(src)), line(items[j].node.getStart(src))],
             })
