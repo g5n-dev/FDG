@@ -457,12 +457,21 @@ def _tau(payload: dict, metrics: list[Metric]) -> tuple[dict, dict]:
             total = interaction["counts"][count_key]
             if timing:
                 count = round(total * (interaction.get(timing) or 0))
-                scale = 1000
+                if value is None:
+                    numerator = 0
+                elif tick_seconds := report.get("tick_duration_seconds"):
+                    # A mean of three 200 ms ticks must pass a 600 ms limit.
+                    ticks = round(value / tick_seconds * count)
+                    numerator = ticks * (tick_seconds * 1000)
+                else:
+                    numerator = 1000 * value * count
             else:
                 count = total
-                scale = 1
+                # Rates describe discrete events. Recover whole counts before
+                # scaling to avoid failing exact percentage thresholds.
+                numerator = round(value * count) if value is not None else 0
             readings[key] = {
-                "numerator": scale * value * count if value is not None else 0,
+                "numerator": numerator,
                 "denominator": count if value is not None else 0,
                 "known": count if value is not None else 0,
                 "total": total,

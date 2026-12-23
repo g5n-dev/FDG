@@ -18,6 +18,7 @@ from fdg.assessment_runs import (
     register_adapter,
     resolve_plan,
 )
+from fdg.tau_interaction import score_interactions
 from fdg.tau_voice import score_results
 
 NATIVE = "inhouse@1"
@@ -324,6 +325,46 @@ def test_tau_reports_observed_macro_and_coverage_with_unknown_partial_gate():
     assert (metric["known"], metric["total"], metric["gate"]) == (3, 4, "unknown")
     assert metric["partial"]
     assert run["cases"] == {}
+
+
+@pytest.mark.parametrize(("op", "responses"), [("gte", 29), ("lte", 55)])
+def test_tau_response_gate_uses_whole_event_counts_at_boundary(op, responses):
+    key = "tau-voice.response_rate@1"
+    report = {
+        "benchmark": "tau-voice",
+        "version": 1,
+        "interaction": {
+            "response_rate": responses / 100,
+            "counts": {"response_total": 100, "n_simulations": 100},
+        },
+    }
+    threshold = {key: {"op": op, "value": responses}}
+    result = calculate_for(TAU, [key], {"report": report}, threshold)
+    metric = result["metrics"][key]
+    assert metric["numerator"] == metric["value"] == responses
+    assert metric["gate"] == "passed"
+
+
+def test_tau_latency_gate_uses_whole_ticks_at_boundary():
+    key = "tau-voice.response_latency_mean@1"
+    ticks = [
+        {
+            "user_chunk": {"contains_speech": state == "U"},
+            "agent_chunk": {"contains_speech": state == "A"},
+        }
+        for state in "U...A"
+    ]
+    report = {
+        "benchmark": "tau-voice",
+        "version": 1,
+        "interaction": score_interactions([{"ticks": ticks}], tick_seconds=0.2),
+        "tick_duration_seconds": 0.2,
+    }
+    threshold = {key: {"op": "lte", "value": 600}}
+    result = calculate_for(TAU, [key], {"report": report}, threshold)
+    metric = result["metrics"][key]
+    assert metric["numerator"] == metric["value"] == 600
+    assert metric["gate"] == "passed"
 
 
 def test_tau_interaction_uses_actual_event_count_and_latency_units():
