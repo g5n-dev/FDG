@@ -439,6 +439,9 @@ def test_import_without_a_write_requires_a_new_confirmation(
     button(page, "探测字段").click()
     page.locator("#cap-confirm").check()
     base = fdg_url + "/api/capabilities/imports/"
+    # Keep Chromium interception active across the immediate read-back.
+    # Both receipt requests must reach the real server.
+    page.route(base + "receipt", lambda route: route.fallback())
     page.route(
         base + "commit",
         lambda route: route.fulfill(

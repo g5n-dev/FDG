@@ -75,6 +75,14 @@ def test_comparison_uses_paired_denominator_and_ignores_missing_evidence(
     expect(pair).not_to_contain_text("共同可判 2 项")
     expect(button(page, "对比共同可判项")).to_be_disabled()
 
+    # A third run replaces an existing pair, including the disabled selector.
+    previous = a.input_value()
+    button(page, "运行评测").click()
+    expect(page.locator("#history button[aria-expanded]")).to_have_count(3)
+    expect(button(page, "对比共同可判项")).to_be_enabled()
+    expect(a).to_have_value(previous)
+    expect(page.get_by_label("报告 B", exact=True)).not_to_have_value(previous)
+
 
 def test_comparator_failure_is_not_missing_evidence(logged_page, fdg_url, monkeypatch):
     page = evaluation(logged_page, fdg_url)
