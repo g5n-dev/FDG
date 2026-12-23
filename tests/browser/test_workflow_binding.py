@@ -16,6 +16,26 @@ CAP = "/api/capabilities"
 TOOL = "booking.evidence_at_reply@1"
 
 
+def _hold_action(page, endpoint, action):
+    # The request event can precede the routing callback. Wait until the
+    # callback owns the request before fetching or aborting it.
+    held = []
+
+    def pause(route):
+        if held:
+            return route.fallback()
+        held.append(route)
+        page.evaluate("window.workflowRequestHeld = true")
+
+    page.route(endpoint, pause)
+    with page.expect_request(endpoint) as sent:
+        click(page, action)
+    page.wait_for_function("window.workflowRequestHeld === true")
+    (pending,) = held
+    assert pending.request.url == sent.value.url
+    return pending
+
+
 def _post(page, url, path, data):
     token = page.request.get(url + "/api/session").json()["csrf"]
     resp = page.request.post(
@@ -180,19 +200,15 @@ def test_workflow_delayed_response_preserves_newer_editor_input(
         field.fill(json.dumps(dict(flow, name="旧版导入"), ensure_ascii=False))
         newer = json.dumps(dict(flow, name="待核实新版"), ensure_ascii=False)
 
-    held = []
-    page.route(endpoint, lambda route: held.append(route), times=1)
-    with page.expect_request(endpoint):
-        click(page, operation)
-    assert len(held) == 1
-    result = held[0].fetch()
+    paused = _hold_action(page, endpoint, operation)
+    result = paused.fetch()
     assert result.ok
     if operation == "import":
         field.fill(newer)
     else:
         name.fill("回执复核二稿" if operation == "save" else "")
     with page.expect_response(endpoint):
-        held[0].fulfill(response=result)
+        paused.fulfill(response=result)
     msg = page.locator("[data-message]")
     expect(msg).to_contain_text("已修改", timeout=2000)
     expect(msg).not_to_contain_text("校验通过")
@@ -239,18 +255,15 @@ def test_workflow_validation_deadline_keeps_draft_and_keyboard_retry(
     name.fill("回执时点复核")
     page.clock.install()
     endpoint = "**/plans/validate"
-    held = []
-    page.route(endpoint, lambda route: held.append(route), times=1)
-    with page.expect_request(endpoint):
-        click(page, "validate")
-    assert len(held) == 1 and held[0].fetch().ok
+    paused = _hold_action(page, endpoint, "validate")
+    assert paused.fetch().ok
     try:
         with page.expect_event(
-            "requestfailed", predicate=lambda req: req.url == held[0].request.url
+            "requestfailed", predicate=lambda req: req.url == paused.request.url
         ):
             page.clock.fast_forward(16_000)
     finally:
-        held[0].abort()
+        paused.abort()
     msg = page.locator("[data-message]")
     expect(msg).to_contain_text("超时", timeout=1800)
     expect(name).to_have_value("回执时点复核")
@@ -293,15 +306,11 @@ def test_workflow_save_receipt_preserves_new_draft_on_lost_reply(
     name = page.locator("[data-flow-name]")
     name.fill("预约回执复核")
     endpoint = "**/plans/save"
-    held = []
-    page.route(endpoint, lambda route: held.append(route), times=1)
-    with page.expect_request(endpoint):
-        click(page, "save")
-    assert len(held) == 1
-    saved = held[0].fetch()
+    paused = _hold_action(page, endpoint, "save")
+    saved = paused.fetch()
     assert saved.ok and saved.json()["name"] == "预约回执复核"
     name.fill("预约回执复核二稿")
-    held[0].abort()
+    paused.abort()
     check = page.get_by_role("button", name="核对保存结果")
     expect(check).to_be_visible(timeout=1800)
     expect(page.locator("[data-opt=save]")).to_be_disabled()
@@ -351,24 +360,16 @@ def test_workflow_save_receipt_ignores_same_name_and_reuses_key_after_timeout(
     name = page.locator("[data-flow-name]")
     name.fill("同名流程")
     page.clock.install()
-    held = []
     endpoint = "**/plans/save"
     failed_checks = []
 
     def interrupt(route):
-        if route.request.url.endswith("/plans/save") and not held:
-            held.append(route)
-        elif "/plans/receipt/" in route.request.url and not failed_checks:
-            failed_checks.append(route.request.url)
-            route.abort("failed")
-        else:
-            route.continue_()
+        failed_checks.append(route.request.url)
+        route.abort("failed")
 
-    page.route("**/plans/**", interrupt)
-    with page.expect_request(endpoint):
-        click(page, "save")
-    assert len(held) == 1
-    first = held[0].request
+    page.route("**/plans/receipt/*", interrupt, times=1)
+    paused = _hold_action(page, endpoint, "save")
+    first = paused.request
     # Simultaneous save with identical content but no shared operation key.
     other = page.request.post(
         first.url,
@@ -381,7 +382,7 @@ def test_workflow_save_receipt_ignores_same_name_and_reuses_key_after_timeout(
         check = page.get_by_role("button", name="核对保存结果")
         expect(check).to_be_visible(timeout=1800)
     finally:
-        held[0].abort()
+        paused.abort()
     assert first.headers["idempotency-key"]
     path = "**/plans/receipt/*"
     with page.expect_event(
@@ -424,14 +425,10 @@ def test_workflow_save_receipt_recovers_duplicate_after_reload_and_rejects_wrong
         click(page, "save")
     source = created.value.json()
     expect(page.locator("[data-open-flow]")).to_have_value(source["id"])
-    held = []
-    page.route(save, lambda route: held.append(route), times=1)
-    with page.expect_request(save):
-        click(page, "duplicate")
-    assert len(held) == 1
-    duplicate = held[0].fetch()
+    paused = _hold_action(page, save, "duplicate")
+    duplicate = paused.fetch()
     assert duplicate.ok and duplicate.json()["family"] != source["family"]
-    held[0].abort()
+    paused.abort()
     check = page.get_by_role("button", name="核对保存结果")
     expect(check).to_be_visible()
     assert "核对复制版本" not in page.evaluate("JSON.stringify(sessionStorage)")
@@ -472,13 +469,9 @@ def test_workflow_save_receipt_does_not_mask_validation_or_overwrite_a_late_draf
     name = page.locator("[data-flow-name]")
     name.fill("预约核验初稿")
     save = "**/plans/save"
-    held = []
-    page.route(save, lambda route: held.append(route), times=1)
-    with page.expect_request(save):
-        click(page, "save")
-    assert len(held) == 1
-    first = held[0].request
-    held[0].abort()
+    paused = _hold_action(page, save, "save")
+    first = paused.request
+    paused.abort()
     check = page.get_by_role("button", name="核对保存结果")
     expect(check).to_be_visible()
     name.fill("预约核验修订稿")
@@ -529,13 +522,9 @@ def test_workflow_save_receipt_releases_superseded_parent_for_explicit_copy(
     source = created.value.json()
     expect(page.locator("[data-open-flow]")).to_have_value(source["id"])
     name.fill("候选版本")
-    held = []
-    page.route(save, lambda route: held.append(route), times=1)
-    with page.expect_request(save):
-        click(page, "save")
-    assert len(held) == 1
-    first = held[0].request
-    held[0].abort()
+    paused = _hold_action(page, save, "save")
+    first = paused.request
+    paused.abort()
     other = page.request.post(
         first.url,
         data=first.post_data_json,

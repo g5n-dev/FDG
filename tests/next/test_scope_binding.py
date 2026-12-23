@@ -70,7 +70,10 @@ def test_cross_scope_comparison_is_explicit_and_read_only(
 ):
     page = logged_page(width=390 if automated else 1440)
     batches = sources(page, fdg_url)
-    page.goto(fdg_url + ("/#automation" if automated else "/#optimization/new"))
+    if automated:
+        go(page, fdg_url, "automation", "开发样本")
+    else:
+        page.goto(fdg_url + "/#optimization/new")
     compare = page.get_by_label("跨来源只读比较", exact=True)
     expect(compare).not_to_be_checked()
     if not automated:
