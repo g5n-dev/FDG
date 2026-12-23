@@ -19,6 +19,9 @@ def reserve(page, fdg_url):
     rid = reserved.value.json()["reservation"]
     expect(page.locator(".cap-ledger tbody")).to_contain_text(rid)
     page.get_by_label("实际用量").fill("2")
+    # Keep interception active after a one-shot acknowledgement. The exact
+    # ledger row must still be read from the server unless a test overrides it.
+    page.route(fdg_url + API + "?reservation=" + rid, lambda route: route.fallback())
     return rid
 
 
@@ -44,9 +47,15 @@ def test_model_settlement_success_requires_matching_persisted_usage(
         lambda route: route.fulfill(json={"status": "settled", "duplicate": False}),
         times=1,
     )
-    with page.expect_response("**/models/settle") as sent:
+    lookup = fdg_url + API + "?reservation=" + rid
+    with page.expect_response(lookup) as readback, page.expect_response(
+        "**/models/settle"
+    ) as sent:
         button(page, "结算").click()
     assert sent.value.ok and sent.value.request.post_data_json["reservation"] == rid
+    assert readback.value.ok and readback.value.request.method == "GET"
+    row = readback.value.json()["ledger"][0]
+    assert row["id"] == rid and row["actual"] is None
     expect(page.locator(".cap-ledger tbody")).to_contain_text("待结算")
     assert ledger(tmp_path)[0]["actual"] is None
     expect(page.get_by_text("结算完成", exact=False)).to_have_count(0, timeout=600)
