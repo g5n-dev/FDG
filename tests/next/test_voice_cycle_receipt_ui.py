@@ -22,6 +22,9 @@ def prepare(page, fdg_url):
     page.get_by_label("已实施的调优措施").fill(TITLE)
     page.get_by_label("最少新增可判通话数").fill("1")
     expect(button(page, START)).to_be_enabled()
+    # Leave interception active when the one-shot acknowledgement ends.
+    # A later one-shot receipt failure still takes precedence over fallback.
+    page.route("**/cycles/receipt", lambda route: route.fallback())
 
 
 def hit(page, label, suffix):
