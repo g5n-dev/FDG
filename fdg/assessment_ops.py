@@ -584,12 +584,16 @@ def validate_evidence(scenario, evidence):
         kind = fields[key]["kind"]
         if kind == "text":
             valid = isinstance(value, str) and len(value) <= MAX_TEXT
+            if key in {"task_id", "scenario_id", "trainee_id", "input_key"}:
+                valid = valid and bool(value.strip())
             if key == "receipt_id":
                 valid = valid and len(value) <= 250 and valid_reference(value)
         elif kind == "number":
             minimum = fields[key].get("minimum", 0)
             maximum = fields[key].get("maximum", MAX_MS)
             valid = type(value) in (int, float) and minimum <= value <= maximum
+            if key in {"trial_index", "attempt_index"}:
+                valid = valid and type(value) is int
         elif kind == "boolean":
             valid = type(value) is bool
         elif kind == "text_list":
@@ -1200,6 +1204,10 @@ def _cohen_kappa(rows):
     return Measurement(den - num, den)
 
 
+def _slice(sample):
+    return sample["model"], sample["version"], sample["locale"]
+
+
 def _progress(rows):
     """Mean rubric-score gain between the first and last attempt per trainee.
 
@@ -1207,16 +1215,17 @@ def _progress(rows):
     Each trainee–scenario cohort with at least two attempts contributes one
     observation; single-attempt cohorts stay missing rather than scoring zero.
     """
-    cohorts: dict[tuple[str, str], list[tuple[int, float]]] = defaultdict(list)
+    cohorts = defaultdict(list)
     for row in rows:
-        evidence = row["sample"]["evidence"]
+        sample = row["sample"]
+        evidence = sample["evidence"]
         if _has(evidence, "trainee_id", "scenario_id", "attempt_index", "rubric_score"):
-            cohorts[evidence["trainee_id"], evidence["scenario_id"]].append(
+            cohorts[_slice(sample), evidence["trainee_id"], evidence["scenario_id"]].append(
                 (evidence["attempt_index"], evidence["rubric_score"])
             )
     gains = []
     for attempts in cohorts.values():
-        if len(attempts) < 2:
+        if len(attempts) < 2 or len(dict(attempts)) != len(attempts):
             continue
         attempts.sort()
         gains.append(attempts[-1][1] - attempts[0][1])
@@ -1234,20 +1243,21 @@ def _pass_k(k):
     """
 
     def aggregate(rows):
-        tasks: dict[str, list[tuple[int, bool]]] = defaultdict(list)
+        tasks = defaultdict(list)
         for row in rows:
-            evidence = row["sample"]["evidence"]
-            if _has(evidence, "task_id", "trial_index", "receipt_id", "resolved"):
-                tasks[evidence["task_id"]].append(
-                    (evidence["trial_index"], evidence["resolved"])
-                )
+            sample = row["sample"]
+            evidence = sample["evidence"]
+            if _has(evidence, "task_id", "trial_index") and evidence["trial_index"] <= k:
+                tasks[_slice(sample), evidence["task_id"]].append(evidence)
         qualified = passed = 0
         for trials in tasks.values():
-            if len(trials) < k:
+            # Extra runs cannot stand in for a missing, ambiguous or unverified trial.
+            if len(trials) != k or {t["trial_index"] for t in trials} != set(range(1, k + 1)):
                 continue
-            trials.sort()
+            if not all(_has(t, "receipt_id", "resolved") for t in trials):
+                continue
             qualified += 1
-            passed += all(outcome for _, outcome in trials[:k])
+            passed += all(t["resolved"] for t in trials)
         if not qualified:
             return None
         return Measurement(passed, qualified)
@@ -1859,7 +1869,7 @@ def _percentile(values, level):
     return values[ceil(len(values) * level) - 1] if values else None
 
 
-def _metric_summary(op: Operator, observations: list[dict], total: int) -> dict:
+def _metric_summary(op: Operator, observations: list[dict] | tuple[dict, ...], total: int) -> dict:
     status = Counter(item["status"] for item in observations)
     known = status["known"]
     numerator = sum(
@@ -1896,6 +1906,41 @@ def _metric_summary(op: Operator, observations: list[dict], total: int) -> dict:
         # and P99 below 100. Flag small cohorts instead of implying precision.
         "percentile_caution": bool(values) and len(values) < 20,
     }
+
+
+def paired_metrics(left, right):
+    """Compare one-to-one input pairs using each metric's native denominator.
+
+    Only metrics evaluated on both samples are comparable. A cohort result
+    has no per-input observations and cannot be compared on this basis.
+    """
+    def indexed(rows):
+        result = defaultdict(list)
+        for row in rows:
+            sample = row["sample"]
+            key = sample["evidence"].get("input_key") or sample["id"]
+            result[sample["locale"], key].append(row["metrics"])
+        return result
+
+    baseline, candidate = indexed(left), indexed(right)
+    matched = defaultdict(list)
+    for key in sorted(baseline.keys() & candidate.keys()):
+        if len(baseline[key]) != 1 or len(candidate[key]) != 1:
+            continue
+        for name, first in baseline[key][0].items():
+            second = candidate[key][0].get(name)
+            if second and first["status"] == second["status"] == "known":
+                matched[name].append((first, second))
+
+    result = {}
+    for name, pairs in matched.items():
+        first, second = zip(*pairs)
+        result[name] = {
+            "left": _metric_summary(OPERATORS[name], first, len(pairs))["value"],
+            "right": _metric_summary(OPERATORS[name], second, len(pairs))["value"],
+            "count": len(pairs),
+        }
+    return result
 
 
 def _cohort_summary(op: Operator, rows: list[dict]) -> dict:
@@ -1942,8 +1987,9 @@ def _cohort_summary(op: Operator, rows: list[dict]) -> dict:
         "undefined": int(status == "undefined"),
         "missing": int(status == "missing"),
         "errors": int(status == "error"),
-        "total": len(rows),
-        "coverage": 100 * int(status == "known") / len(rows) if rows else None,
+        # A cohort operator yields one group result, with no per-sample coverage.
+        "total": 1,
+        "coverage": None,
         "distribution": None,
         "p50": None,
         "p95": None,
@@ -1994,7 +2040,7 @@ def summarize(
         sample = row["sample"]
         if sample["scenario"] != scenario:
             raise ValueError("A report must contain samples from only one scenario.")
-        groups[sample["model"], sample["version"], sample["locale"]].append(row)
+        groups[_slice(sample)].append(row)
     return {
         **_summarize(rows, scenario, include_restricted),
         "groups": [

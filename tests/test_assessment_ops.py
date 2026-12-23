@@ -432,6 +432,22 @@ def test_pass_k_requires_k_receipted_trials_per_task():
     assert report["value"] == 50
     assert (report["numerator"], report["denominator"]) == (1, 2)
     assert report["scope"] == "cohort"
+    assert report["coverage"] is None
+    assert report["known"] == report["total"] == 1
+    # A task needs one and only one result for each of its first four trials.
+    base = rows[:3]
+    for last in (trial("t1", 3, True), trial("t1", 5, True)):
+        assert summarize([*base, last])["metrics"]["service.pass_k@1"]["value"] is None
+    for field, value in [("version", "v2"), ("model", "other"), ("locale", "en")]:
+        other = trial("t1", 4, True)
+        other["sample"][field] = value
+        assert summarize([*base, other])["metrics"]["service.pass_k@1"]["value"] is None
+    incomplete = trial("t1", 4, True)
+    del incomplete["sample"]["evidence"]["receipt_id"]
+    extra = [*base, incomplete, trial("t1", 5, True)]
+    assert summarize(extra)["metrics"]["service.pass_k@1"]["value"] is None
+    with pytest.raises(ValueError):
+        validate_evidence("service", {"task_id": "t1", "trial_index": 1.5})
     # Per-sample evaluation never runs cohort operators.
     assert "service.pass_k@1" not in rows[0]["metrics"]
     empty = summarize([], "service")["metrics"]["service.pass_k@1"]
@@ -551,6 +567,14 @@ def test_coaching_grounding_critical_difficulty_and_progress():
     ]
     progress = summarize(rows, "coaching")["metrics"]["coaching.improvement@1"]
     assert progress["value"] == 20
+    for field, value in [("version", "v2"), ("model", "other"), ("locale", "en")]:
+        other = attempt("u1", 2, 90)
+        other["sample"][field] = value
+        assert summarize([rows[0], other])["metrics"]["coaching.improvement@1"]["value"] is None
+    duplicated = [rows[0], attempt("u1", 1, 100)]
+    assert summarize(duplicated)["metrics"]["coaching.improvement@1"]["value"] is None
+    with pytest.raises(ValueError):
+        validate_evidence("coaching", {"attempt_index": 1.5})
     assert (progress["numerator"], progress["denominator"]) == (20, 1)
     assert summarize([attempt("u2", 1, 70)], "coaching")["metrics"][
         "coaching.improvement@1"

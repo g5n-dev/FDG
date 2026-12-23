@@ -81,11 +81,13 @@ type Summary = {
   metrics: Record<string, ReportMetric>
   tags: Record<string, number>
 }
-type Group = Summary & Pick<Sample, 'model' | 'version' | 'locale'>
+type SampleMeta = Pick<Sample, 'model' | 'version' | 'locale'>
+type Group = Summary & SampleMeta
 type Report = Summary & { groups: Group[] }
 type Compare = {
   left: Group
   right: Group
+  paired: Record<string, { left: number; right: number; count: number }>
   overlap: { common: number; common_keys: string[]; only_left: string[]; only_right: string[] }
 }
 type Detail = { sample: Sample; annotation: Annotation | null; metrics: Record<string, SampleMetric> }
@@ -259,6 +261,7 @@ function ImportSample({
   scenario,
   spec,
   demo,
+  lastMeta,
   onClose,
   onCreated,
 }: {
@@ -267,6 +270,7 @@ function ImportSample({
   scenario: string
   spec: Scenario
   demo: boolean
+  lastMeta?: SampleMeta
   onClose: () => void
   onCreated: (sample: Sample) => void
 }) {
@@ -278,7 +282,7 @@ function ImportSample({
   const [batchText, setBatchText] = useState('')
   const [batchMode, setBatchMode] = useState(false)
   const [batchResult, setBatchResult] = useState<BatchResult>()
-  const [lastMeta, setLastMeta] = useState<{ model: string; version: string; locale: string }>()
+  const batchOperation = useRef<{ text: string; operation: string } | null>(null)
   const id = useRef('')
   const pending = useRef(false)
 
@@ -326,7 +330,10 @@ function ImportSample({
             ...(row.duration_ms != null ? { duration_ms: Number(row.duration_ms) } : {}),
           }
         })
-        const operation = 'batch-' + crypto.randomUUID()
+        if (batchOperation.current?.text !== batchText) {
+          batchOperation.current = { text: batchText, operation: 'batch-' + crypto.randomUUID() }
+        }
+        const { operation } = batchOperation.current
         const result = await api<BatchResult>(path + '/samples/batch', {
           method: 'POST',
           body: { operation, samples },
@@ -354,7 +361,6 @@ function ImportSample({
           ...(file ? { audio_b64: await encodeAudio(file), audio_authorized: true } : {}),
         },
       })
-      setLastMeta(meta)
       onCreated(result)
     } catch (error) {
       setError(errorMessage(error))
@@ -1014,7 +1020,7 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
                 )}
               </td>
               <td data-title="可判样本 / 总计">
-                {metric.known} / {metric.total}
+                {metric.scope === 'cohort' ? '组级统计' : metric.known + ' / ' + metric.total}
                 {metric.coverage != null && <small>覆盖 {display(metric.coverage, '%')}</small>}
               </td>
               <td data-title="缺证 / 异常 / 零分母">
@@ -1033,8 +1039,9 @@ function CompareView({ data }: { data: Compare }) {
   return (
     <div className={v.stack}>
       <p role="status">
-        共同可判输入 {data.overlap.common} 个 · 仅基线 {data.overlap.only_left.length} · 仅候选{' '}
-        {data.overlap.only_right.length}。覆盖差异单列，不并入分数比较。
+        共同输入 {data.overlap.common} 个 · 仅基线 {data.overlap.only_left.length} · 仅候选{' '}
+        {data.overlap.only_right.length}。两侧显示各组全量结果。Δ 只比较同语种、两侧各有一条且都可判的输入。
+        没有可比输入或指标为组级统计时显示“—”。
       </p>
       <div className="table-wrap">
         <table className={v.table}>
@@ -1054,8 +1061,7 @@ function CompareView({ data }: { data: Compare }) {
             {keys.map((key) => {
               const left = data.left.metrics[key]
               const right = data.right.metrics[key]
-              const delta =
-                left.value != null && right.value != null ? right.value - left.value : null
+              const paired = data.paired[key]
               return (
                 <tr key={key}>
                   <td>
@@ -1064,17 +1070,25 @@ function CompareView({ data }: { data: Compare }) {
                   </td>
                   <td>
                     {metricValue(left)}
-                    <small>
-                      可判 {left.known}/{left.total}
-                    </small>
+                    {left.scope !== 'cohort' && <small>可判 {left.known}/{left.total}</small>}
                   </td>
                   <td>
                     {metricValue(right)}
-                    <small>
-                      可判 {right.known}/{right.total}
-                    </small>
+                    {right.scope !== 'cohort' && <small>可判 {right.known}/{right.total}</small>}
                   </td>
-                  <td>{delta == null ? '—' : display(delta, left.unit)}</td>
+                  <td>
+                    {paired ? (
+                      <>
+                        {display(paired.right - paired.left, left.unit === '%' ? '个百分点' : left.unit)}
+                        <small>
+                          配对 {paired.count} 个 · {display(paired.left, left.unit)} →{' '}
+                          {display(paired.right, right.unit)}
+                        </small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                 </tr>
               )
             })}
@@ -1104,7 +1118,10 @@ function ReportView({
   const groupKey = (group: Group) => JSON.stringify([group.model, group.version, group.locale])
   const group = data.groups.find((item) => groupKey(item) === selected)
   const summary = group ?? data
-  const comparing = !!left && !!right && left !== right
+  const baseline = data.groups.find((item) => groupKey(item) === left)
+  const candidate = data.groups.find((item) => groupKey(item) === right)
+  const sameLocale = baseline?.locale === candidate?.locale
+  const comparing = baseline && candidate && sameLocale && left !== right
   const compare = useResource<Compare>(
     api,
     comparing
@@ -1112,10 +1129,11 @@ function ReportView({
           '/compare?' +
           new URLSearchParams({
             scenario,
-            left_model: JSON.parse(left)[0],
-            left_version: JSON.parse(left)[1],
-            right_model: JSON.parse(right)[0],
-            right_version: JSON.parse(right)[1],
+            left_model: baseline.model,
+            left_version: baseline.version,
+            right_model: candidate.model,
+            right_version: candidate.version,
+            locale: baseline.locale,
           })
       : null,
   )
@@ -1176,6 +1194,9 @@ function ReportView({
           )}
         </div>
       )}
+      {baseline && candidate && !sameLocale && (
+        <p className="wb-callout warn" role="status">请为基线和候选选择相同的语言或地区。</p>
+      )}
       {comparing ? (
         compare.data ? (
           <CompareView data={compare.data} />
@@ -1226,6 +1247,7 @@ function AssessmentScene({
 }) {
   const [offset, setOffset] = useState(0)
   const [importing, setImporting] = useState(false)
+  const [lastMeta, setLastMeta] = useState<SampleMeta>()
   const [selected, setSelected] = useState(initialSample)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
@@ -1274,7 +1296,7 @@ function AssessmentScene({
     report.reload()
   }
 
-  const models = [...new Set((samples.data?.items ?? []).map((item) => item.model))]
+  const models = [...new Set((report.data?.groups ?? []).map((item) => item.model))]
   return (
     <div className={v.stack}>
       <div className={v.spread}>
@@ -1310,12 +1332,13 @@ function AssessmentScene({
       )}
       {importing && (
         <ImportSample
-          {...{ api, path, scenario, spec, demo }}
+          {...{ api, path, scenario, spec, demo, lastMeta }}
           onClose={() => {
             setImporting(false)
             refresh()
           }}
           onCreated={(item) => {
+            setLastMeta({ model: item.model, version: item.version, locale: item.locale })
             setImporting(false)
             setOffset(0)
             setNotice('样本已导入，可以开始标注。')
@@ -1430,6 +1453,7 @@ function AssessmentScene({
             <Pending error={detailResource.error} reload={detailResource.reload} />
           ) : (
             <ReviewSample
+              key={detail.sample.id}
               {...{ api, spec, session }}
               path={samplePath(path, selected)}
               detail={detail}

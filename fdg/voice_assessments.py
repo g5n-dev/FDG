@@ -108,7 +108,10 @@ class BatchImport(Strict):
         ids = [item.id for item in self.samples]
         if len(set(ids)) != len(ids):
             raise ValueError("同一批次内样本编号不能重复。")
-        if sum(item.audio_b64 is not None for item in self.samples) > 1:
+        if sum(
+            item.audio_b64 is not None or item.source_call_id is not None
+            for item in self.samples
+        ) > 1:
             raise ValueError("批量导入每批最多附带一条音频，请拆分批次。")
         return self
 
@@ -696,20 +699,21 @@ def compare(
             and (not locale or row["sample"]["locale"] == locale)
         ]
 
-    def side(model, model_version):
+    def side(model, model_version, subset):
         return {
             "model": model,
             "version": model_version,
             **assessment_ops.summarize(
-                selected(model, model_version),
+                subset,
                 scenario,
                 include_restricted=include_restricted,
             ),
         }
 
-    left, right = side(left_model, left_version), side(right_model, right_version)
-    left_keys = {key(row) for row in selected(left_model, left_version)}
-    right_keys = {key(row) for row in selected(right_model, right_version)}
+    left = selected(left_model, left_version)
+    right = selected(right_model, right_version)
+    left_keys = {key(row) for row in left}
+    right_keys = {key(row) for row in right}
     common = sorted(left_keys & right_keys)
     return {
         "project_id": project_id,
@@ -718,8 +722,9 @@ def compare(
         "locale": locale or None,
         "rubric_version": assessment_ops.SCENARIOS[scenario]["version"],
         "generated_at": now(),
-        "left": left,
-        "right": right,
+        "left": side(left_model, left_version, left),
+        "right": side(right_model, right_version, right),
+        "paired": assessment_ops.paired_metrics(left, right),
         "overlap": {
             "common": len(common),
             "common_keys": common,

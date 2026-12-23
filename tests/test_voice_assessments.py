@@ -465,6 +465,7 @@ def test_compare_reports_overlap_and_keeps_exclusive_samples_separate(assessment
     assert result["left"]["metrics"]["tts.cer@1"]["value"] == 0
     assert result["right"]["metrics"]["tts.cer@1"]["value"] == 25
     assert result["overlap"]["common"] == 0
+    assert "tts.cer@1" not in result["paired"]
     assert result["overlap"]["only_left"] == ["cmp-left"]
     assert result["overlap"]["only_right"] == ["cmp-right"]
     assert "reference_text" not in json.dumps(result, ensure_ascii=False)
@@ -496,6 +497,44 @@ def test_compare_reports_overlap_and_keeps_exclusive_samples_separate(assessment
     assert result["overlap"]["common"] == 1
     assert result["overlap"]["common_keys"] == ["case-7"]
     assert result["left"]["total"] == 2 and result["right"]["total"] == 2
+
+
+def test_compare_pairs_only_unique_same_locale_inputs_known_on_both_sides(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments"
+    items = []
+
+    def add(model, key, text, locale="zh-CN"):
+        evidence = {"input_key": key, "reference_text": "甲乙"}
+        if text is not None:
+            evidence["transcript"] = text
+        items.append(
+            sample(id=f"cmp-{len(items)}", model=model, locale=locale, evidence=evidence)
+        )
+
+    add("A", "matched", "甲乙")
+    add("B", "matched", "甲")
+    add("A", "missing", "丙丁")
+    add("B", "missing", None)
+    add("A", "other", "丙丁")
+    add("B", "other", "甲乙", "en")
+    add("A", "repeated", "甲乙")
+    add("A", "repeated", "丙丁")
+    add("B", "repeated", "甲乙")
+    add("B", "only-b", "甲乙")
+    ok(client.post(url + "/samples/batch", json={"operation": "cmp-batch", "samples": items}))
+    params = {
+        "scenario": "tts",
+        "left_model": "A",
+        "left_version": "2026.04",
+        "right_model": "B",
+        "right_version": "2026.04",
+    }
+    for locale in ("zh-CN", ""):
+        result = ok(client.get(url + "/compare", params={**params, "locale": locale}))
+        paired = result["paired"]["tts.cer@1"]
+        assert paired == {"left": 0, "right": 50, "count": 1}
+        assert result["right"]["total"] == (4 if locale else 5)
 
 
 def test_imports_redact_contact_details_and_annotations_mask_notes(assessment):
@@ -635,7 +674,11 @@ def test_sample_from_call_recording_inherits_holdout_revocation(assessment):
     assert client.post(url + "/samples", json=body).status_code == 422
     both = body | {"audio_authorized": True, "audio_b64": encoded(pcm())}
     assert client.post(url + "/samples", json=both).status_code == 422
-    saved = ok(client.post(url + "/samples", json=body | {"audio_authorized": True}))
+    source = body | {"audio_authorized": True}
+    for additional in (source, sample(audio_b64=encoded(pcm()), audio_authorized=True)):
+        batch = {"operation": "audio-at-most-one", "samples": [source, additional | {"id": "a2"}]}
+        assert client.post(url + "/samples/batch", json=batch).status_code == 422
+    saved = ok(client.post(url + "/samples", json=source))
     assert saved["audio_available"] and saved["duration_ms"] == 6000
     # The provenance stays visible to the FDE for audit; authorization is
     # enforced when the audio is read, not by hiding the reference.

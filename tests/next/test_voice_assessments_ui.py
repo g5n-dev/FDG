@@ -37,6 +37,10 @@ def test_tts_import_playback_review_and_missing_evidence_report(logged_page, fdg
         button(page, "导入样本").click()
         form = page.get_by_role("form", name="导入评测样本")
         form.get_by_label("样本名称").fill(title)
+        if not attach_audio:
+            expect(form.get_by_label("模型或 Agent")).to_have_value("语音模型 A")
+            expect(form.get_by_label("模型版本")).to_have_value("2026.04")
+            expect(form.get_by_label("语言或地区")).to_have_value("zh-CN")
         form.get_by_label("模型或 Agent").fill("语音模型 A")
         form.get_by_label("模型版本").fill("2026.04")
         form.get_by_label("语言或地区").fill("zh-CN")
@@ -266,8 +270,8 @@ def test_report_compare_shows_overlap_and_delta(logged_page, fdg_url):
     expect(page.get_by_role("columnheader", name="Δ（候选 − 基线）")).to_be_visible()
     expect(page.get_by_role("columnheader", name="基线 demo-tts · 2026.01")).to_be_visible()
     expect(page.get_by_role("columnheader", name="候选 demo-tts · 2026.02")).to_be_visible()
-    expect(page.get_by_text(re.compile("共同可判输入 0 个"))).to_be_visible()
-    # First-audio latency differs by 180 ms between the two versions.
+    expect(page.get_by_text(re.compile("共同输入 0 个"))).to_be_visible()
+    # The two different inputs must never yield a latency delta.
     row = page.get_by_role("row").filter(has_text="首段音频延迟")
-    expect(row.get_by_role("cell").last).to_have_text("180 ms")
+    expect(row.get_by_role("cell").last).to_have_text("—")
     fits_screen(page)
