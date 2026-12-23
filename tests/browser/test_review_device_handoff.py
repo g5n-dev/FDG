@@ -255,6 +255,9 @@ def test_late_review_material_cannot_reopen_an_outdated_sheet(
         held.append(route)
         expert.evaluate("document.body.dataset.reviewHeld = 1")
 
+    # Releasing the held response immediately starts a fresh access check.
+    # Avoid tearing down interception until the real status read completes.
+    expert.route("**/invite/*/status", lambda route: route.fallback())
     expert.route(url, pause, times=1)
     expert.locator(trigger).first.click()
     expect(expert.locator("body")).to_have_attribute("data-review-held", "1")
