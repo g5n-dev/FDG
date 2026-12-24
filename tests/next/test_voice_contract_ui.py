@@ -124,9 +124,15 @@ def test_freeze_demo_observe_three_real_imports_and_close(logged_page, fdg_url):
     def metric(label):
         return cycle.get_by_text(label, exact=True).locator("..").locator("b")
 
+    def delta(label):
+        return cycle.get_by_role("group", name=label + "复测变化").locator(
+            "[data-trend]"
+        )
+
     expect(metric("基线 · 自主解决率")).to_have_text("60%")
     expect(metric("观察组")).to_have_text("—")
     expect(metric("可判 / 最少")).to_have_text("0 / 3")
+    expect(delta("自主解决率")).to_have_attribute("data-trend", "missing")
     expect(page.get_by_text("不代表因果关系或正式验收", exact=False)).to_be_visible()
     for number in (1, 2, 3):
         import_followup(page, number)
@@ -140,6 +146,13 @@ def test_freeze_demo_observe_three_real_imports_and_close(logged_page, fdg_url):
             .locator("span")
         )
         expect(status).to_have_text("采集中" if number < 3 else "达标")
+        # Until the observation qualifies, only the numerical direction is known.
+        expect(delta("自主解决率")).to_have_attribute(
+            "data-trend", "up" if number < 3 else "better"
+        )
+        expect(delta("首响时延 P95")).to_have_attribute(
+            "data-trend", "down" if number < 3 else "better"
+        )
 
     # The whole contract includes the original six calls. The three-call
     # observation passing cannot turn the full-period result into a pass.
@@ -153,3 +166,38 @@ def test_freeze_demo_observe_three_real_imports_and_close(logged_page, fdg_url):
     expect(metric("基线 · 自主解决率")).to_have_text("60%")
     expect(metric("观察组")).to_have_text("100%")
     expect(button(page, "冻结基线并启动复测")).to_be_enabled()
+    page.set_viewport_size({"width": 320, "height": 844})
+    expect(delta("自主解决率")).to_contain_text("改善")
+    expect(delta("自主解决率")).to_contain_text("+40个百分点")
+    expect(delta("首响时延 P95")).to_contain_text("改善")
+    expect(delta("首响时延 P95")).to_contain_text("-2,900 ms")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_contract_date_shortcuts_use_shanghai_and_keep_one_day_valid(
+    logged_page, fdg_url
+):
+    page = logged_page(width=320, height=844)
+    page.goto(fdg_url + "/#voice")
+    # Still January in UTC, already leap-year February in Shanghai.
+    page.clock.set_fixed_time("2024-01-31T16:10:00Z")
+    link(page, "新建语音项目").click()
+    start = page.get_by_label("考核开始日", exact=True)
+    end = page.get_by_label("考核结束日", exact=True)
+    submit = button(page, "创建项目并关联目标")
+    for name, first, last in (
+        ("本月", "2024-02-01", "2024-02-29"),
+        ("本季度", "2024-01-01", "2024-03-31"),
+        ("今年", "2024-01-01", "2024-12-31"),
+    ):
+        button(page, name).click()
+        expect(start).to_have_value(first)
+        expect(end).to_have_value(last)
+    start.fill("2024-02-29")
+    end.fill("2024-02-28")
+    expect(page.locator("form").get_by_role("alert")).to_contain_text("早于")
+    expect(submit).to_be_disabled()
+    end.fill("2024-02-29")
+    expect(submit).to_be_enabled()
+    expect(start).not_to_have_attribute("aria-invalid", "true")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

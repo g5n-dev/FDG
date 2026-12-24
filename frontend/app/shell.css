@@ -1,0 +1,349 @@
+.fdg-shell {
+  --gutter: clamp(20px, 2.1vw, 36px);
+  --rail: 224px;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+}
+.fdg-shell .wb-side {
+  min-width: 0;
+  background: linear-gradient(165deg, #133d35, #0d302b 43%, #0c2926);
+  color: #f5fffb;
+  border-right: none;
+}
+.brand-line {
+  flex: none;
+  padding-inline: 20px;
+  min-height: 76px;
+  justify-content: space-between;
+}
+.brand-line .fdg-logo {
+  display: grid;
+  grid-template-columns: 36px auto;
+  column-gap: 10px;
+  row-gap: 3px;
+  color: white;
+}
+.brand-line .fdg-logo svg {
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+}
+.brand-line .fdg-logo svg rect {
+  fill: #ffffff14;
+  stroke: #c5ffe133;
+}
+.brand-line .fdg-logo strong {
+  font-size: 22px;
+  line-height: 1;
+}
+.brand-line .fdg-logo span {
+  padding: 0;
+  border: 0;
+  font-size: 11px;
+  color: #b2d0c6;
+  font-weight: 450;
+}
+.fdg-shell .wb-side nav {
+  min-height: 0;
+  padding: 0 12px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #83b6a84d transparent;
+  overscroll-behavior: contain;
+}
+.fdg-shell .wb-side nav a {
+  padding: 0 13px;
+  min-height: clamp(34px, 3.95dvh, 42px);
+  font-size: 14px;
+  font-weight: 460;
+  margin: 1px 0;
+  gap: 12px;
+  color: #deeee8;
+  line-height: 1.5;
+  border-radius: var(--radius-control);
+  transition:
+    color 0.14s,
+    background-color 0.14s;
+}
+.fdg-shell .wb-side nav a svg {
+  color: #a4c7bc;
+  flex: none;
+}
+.fdg-shell .wb-side nav a:hover,
+.fdg-shell .wb-side button.ghost:hover {
+  background: #ffffff14;
+  color: white;
+}
+.fdg-shell .wb-side nav a[aria-current] {
+  background: var(--mint);
+  color: #103d33;
+  font-weight: 640;
+}
+.fdg-shell .wb-side nav a[aria-current] svg {
+  color: inherit;
+}
+.fdg-shell .wb-side :focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.nav-title {
+  margin: clamp(9px, 1.55dvh, 18px) 13px 4px;
+  line-height: 17px;
+  font-size: 11px;
+  font-weight: 550;
+  color: #97bcb0;
+  letter-spacing: 0.09em;
+}
+.wb-side nav > div:first-child .nav-title {
+  margin-top: 6px;
+}
+.fdg-shell .wb-user {
+  flex: none;
+  padding: 13px 18px;
+  border-color: #d3ffed24;
+}
+.wb-user .user-info {
+  min-width: 0;
+  color: white;
+}
+.wb-user .user-info :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-user .user-info small {
+  color: #afcfc4;
+}
+.wb-user .wb-avatar {
+  color: var(--mint);
+  border-radius: 50%;
+  border: 1px solid #9cf8c945;
+  background: #a5efd01f;
+}
+.wb-user a:hover {
+  text-decoration: none;
+  color: var(--mint);
+}
+.fdg-shell .wb-side button.ghost {
+  color: #bcd6cd;
+  flex: none;
+}
+.fdg-shell .wb-top {
+  min-height: 66px;
+  padding: 0 var(--gutter);
+  gap: 12px;
+  background: var(--surface);
+}
+.top-left,
+.top-right {
+  gap: 14px;
+  min-width: 0;
+}
+.top-right {
+  flex: none;
+}
+.wb-top .ghost {
+  color: var(--muted);
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.wb-top .rail-toggle {
+  margin-left: -8px;
+}
+.tenant-control {
+  position: relative;
+  min-width: 0;
+}
+.tenant-control > svg {
+  pointer-events: none;
+  position: absolute;
+  left: 10px;
+  color: var(--brand);
+}
+.tenant-control > svg:last-child {
+  right: 9px;
+  left: auto;
+  color: var(--muted);
+}
+.fdg-shell .tenant-control select {
+  appearance: none;
+  padding: 7px 30px 7px 34px;
+  max-width: min(20vw, 280px);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px #142a2206;
+}
+.tenant-control select:hover {
+  border-color: #98b8ae;
+}
+.context {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.context svg {
+  color: #8ca69d;
+}
+.context b {
+  color: var(--ink);
+  font-weight: 560;
+}
+.top-right .wb-launch {
+  color: var(--muted);
+}
+.top-right .wb-launch:before {
+  box-shadow: 0 0 0 3px var(--surface-accent);
+}
+.top-right .badge {
+  white-space: nowrap;
+  border-radius: 20px;
+  padding: 4px 10px;
+}
+.nav-shade {
+  display: none;
+}
+.fdg-shell .wb-view {
+  max-width: 1580px;
+  padding: 24px var(--gutter) 44px;
+}
+@media (max-height: 870px) and (min-width: 831px) {
+  .brand-line {
+    min-height: 62px;
+  }
+  .nav-title {
+    margin-block: 8px 2px;
+  }
+  .fdg-shell .wb-side nav a {
+    min-height: 32px;
+  }
+  .fdg-shell .wb-user {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 1190px) {
+  .fdg-shell {
+    --rail: 202px;
+  }
+  .fdg-shell .wb-view {
+    padding-block-start: 20px;
+  }
+  .brand-line {
+    padding-inline: 15px;
+  }
+  .context {
+    display: none;
+  }
+}
+@media (min-width: 831px) {
+  .fdg-shell[data-compact] {
+    --rail: 72px;
+  }
+  .fdg-shell[data-compact] :is(.brand-line, .wb-user, .wb-side nav a) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .fdg-shell[data-compact] .wb-side nav a span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fdg-shell[data-compact] .fdg-logo :is(strong, span),
+  .fdg-shell[data-compact] .user-info,
+  .fdg-shell[data-compact] nav > div:first-child .nav-title {
+    display: none;
+  }
+  .fdg-shell[data-compact] .fdg-logo {
+    display: flex;
+  }
+  .fdg-shell[data-compact] .nav-title {
+    height: 1px;
+    margin: 10px 8px;
+    overflow: hidden;
+    background: #ffffff24;
+  }
+  .fdg-shell[data-compact] .wb-user {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fdg-shell[data-compact] #logout {
+    margin: 0;
+  }
+}
+@media (max-width: 830px) {
+  body:has(.fdg-shell.shown) {
+    overflow: hidden;
+  }
+  .fdg-shell {
+    --gutter: 14px;
+    display: block;
+  }
+  .brand-line {
+    min-height: 70px;
+  }
+  .fdg-shell .wb-side {
+    width: min(85vw, 274px);
+  }
+  .fdg-shell.shown:after,
+  .wb-top .rail-toggle {
+    display: none;
+  }
+  .nav-shade,
+  .nav-shade:hover {
+    display: block;
+    position: fixed;
+    z-index: 6;
+    inset: 0;
+    background: #071c197a;
+    backdrop-filter: blur(3px);
+    border-radius: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .fdg-shell .wb-top {
+    padding: 0 10px;
+    min-height: 56px;
+    gap: 6px;
+  }
+  .fdg-shell .wb-view {
+    padding-block: 16px 36px;
+  }
+  .fdg-shell .tenant-control select {
+    max-width: 44vw;
+  }
+  .top-left,
+  .top-right {
+    gap: 4px;
+  }
+  .fdg-shell .wb-side nav a {
+    min-height: 44px;
+  }
+  .fdg-shell .wb-side button.ghost {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 410px) {
+  .tenant-control > svg:first-child {
+    display: none;
+  }
+  .fdg-shell .tenant-control select {
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  .top-right .badge {
+    padding-inline: 6px;
+  }
+  .top-left,
+  .top-right {
+    gap: 0;
+  }
+}

@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from './ui/PageHeader'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -22,7 +23,8 @@ import { targetBinding } from '../../web/target-binding.js'
 import { changeMember, memberNotice, readMembers } from '../../web/member-change.js'
 import { announceChange, readAuditPage, needsRecheck } from '../../web/session-sync.js'
 import type { ApiOptions, Role, Session, WorkspaceProps as Props } from '../lib/types'
-import { Empty, Pending, scopeName, useResource, type Access } from './evidence/shared'
+import { Badge, Empty, Pending } from './ui/Feedback'
+import { scopeName, useResource, type Access } from './evidence/shared'
 import s from './Administration.module.css'
 
 type Member = { id: string; name: string; username: string; role: Role; version: string }
@@ -152,12 +154,7 @@ function Account({ api, session, user, signout, updateSession, recheck, toast }:
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>账户设置</h1>
-          <p>管理登录凭据，核对当前工作区与角色。</p>
-        </div>
-      </header>
+      <PageHeader title="账户设置" description="管理登录凭据，核对当前工作区与角色。" />
       <div className={s.account}>
         <form className="panel stack" onSubmit={submit} aria-busy={busy} onChange={() => setSaved(false)}>
           <h2>
@@ -277,16 +274,16 @@ function Audit({ api, session, user }: Props) {
   }
   return (
     <>
-      <header className="page-head audit-head">
-        <div>
-          <h1>操作审计</h1>
-          <p>{user.tenant_name} · 最新写入在前。翻页保留本次结果，再次搜索可查看新增记录。</p>
-        </div>
-        <span className={s.summary}>
-          <ShieldCheck size={15} />
-          仅展示操作元数据
-        </span>
-      </header>
+      <PageHeader
+        title="操作审计"
+        description={<>{user.tenant_name} · 最新写入在前。翻页保留本次结果，再次搜索可查看新增记录。</>}
+        actions={
+          <span className="console-hint">
+            <ShieldCheck size={15} />
+            仅展示操作元数据
+          </span>
+        }
+      />
       <section className="panel stack audit-panel">
         <form
           role="search"
@@ -729,22 +726,24 @@ function Workspace(props: Props) {
     )
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>{admin ? '租户与成员' : '租户与目标系统'}</h1>
-          <p>
+      <PageHeader
+        actions={
+          admin && (
+            <button id="newWorkspace" className="primary" onClick={() => setEditor({ kind: 'tenant' })}>
+              <Plus size={16} />
+              新建租户
+            </button>
+          )
+        }
+        title={admin ? '租户与成员' : '租户与目标系统'}
+        description={
+          <>
             {user.tenant_name}
             {user.industry && !user.tenant_name.includes(user.industry) && ' · ' + user.industry} ·{' '}
             {scopeName[user.mode]}
-          </p>
-        </div>
-        {admin && (
-          <button id="newWorkspace" className="primary" onClick={() => setEditor({ kind: 'tenant' })}>
-            <Plus size={16} />
-            新建租户
-          </button>
-        )}
-      </header>
+          </>
+        }
+      />
       <div className="stack">
         <section className="panel stack">
           <div className="spread">
@@ -788,11 +787,11 @@ function Workspace(props: Props) {
                           : (targetNames[target.kind] ?? target.kind)}
                     </td>
                     <td data-label="可接入范围">
-                      <span className={target.mode === 'full' ? 'badge good' : 'badge gray'}>
+                      <Badge tone={target.mode === 'full' ? 'good' : 'gray'}>
                         {target.kind === 'result'
                           ? '独立结果只读 · 授权状态见工具库'
                           : scopeName[target.mode]}
-                      </span>
+                      </Badge>
                     </td>
                     <td data-label="标识">
                       <code>{target.id}</code>
@@ -845,7 +844,7 @@ function Workspace(props: Props) {
                         </button>
                       )}
                       {member.id === user.id ? (
-                        <span className="badge">本人</span>
+                        <Badge>本人</Badge>
                       ) : (
                         <button
                           className="ghost"

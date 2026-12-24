@@ -1,7 +1,7 @@
 """Check the offline handbook, including keyboard navigation and reduced motion."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -63,15 +63,28 @@ def check_reader(browser, width):
     page.locator('a[href="#docs/demos::demo-workflow"]').click()
     expect(page.locator("#demo-workflow")).to_be_in_viewport()
     pages = page.evaluate("Object.keys(pages)")
+    assert {"docs/voice-agent-assessments", "manual/site-scan"} <= set(pages)
     for name in pages:
         page.evaluate('(name)=>{history.replaceState(null,"","#"+name);change()}', name)
+        if name in ("home", "README.en"):
+            images = page.locator("article img")
+            embedded, count, distinct = images.evaluate_all("""async images => {
+              await Promise.all(images.map(image => image.decode()))
+              const screenshots = images.filter(image => !image.closest('figure')
+                && image.src.startsWith('data:image/png;base64,'))
+              const fits = images.every(image => image.src.startsWith("data:image/")
+                && image.width > 0 && image.width <= image.closest("article").clientWidth + 1)
+              return [fits, screenshots.length, new Set(screenshots.map(image => image.src)).size]
+            }""")
+            assert count == distinct == 4, f"{name} 应有 4 张不同的工作台截图"
+            assert embedded, f"{name} 的图片未内嵌或超宽"
         if not page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"):
             errors.append(f"页面超宽 {name}")
         if name in ("docs/architecture", "docs/runtime"):
             expect(page.locator(".chart svg")).to_have_count(2)
     assert not errors, errors
     print(
-        f"离线验证通过 · {width}px · {len(pages)} 篇 · 5 组演示 · 32 种项目与权限组合 · 搜索与文内跳转"
+        f"离线验证通过 · {width}px · {len(pages)} 篇 · 中英文各 4 张截图 · 5 组演示 · 32 种项目与权限组合 · 搜索与文内跳转"
     )
     page.close()
 

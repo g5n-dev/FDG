@@ -1,0 +1,379 @@
+/* Both React pages and the embedded FDG modules expose the same surface classes.
+   Keep the public invitation and service receipt outside the console theme. */
+.fdg-shell :where(.panel) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+.fdg-shell h2 {
+  font-size: 16px;
+  font-weight: 620;
+}
+.fdg-shell h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.fdg-shell :is(.btn, button) {
+  font-size: 13px;
+}
+.fdg-shell :where(button, .btn, input, select, textarea) {
+  border-radius: var(--radius-control);
+}
+.fdg-shell :is(.btn, button).primary {
+  box-shadow: 0 2px 3px #0d633e15;
+}
+
+/* Give actions depth without moving their hit areas. Only the icons travel. */
+:root {
+  --action-duration: 160ms;
+  --action-press-duration: 70ms;
+  --action-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --action-shadow: 0 1px 2px #0a37291a, 0 4px 10px #0a372915;
+  --action-pressed: inset 0 2px 4px #062c2326, inset 0 0 0 1px #062c2314;
+}
+:is(
+  .fdg-action,
+  .fdg-shell
+    :is(.btn, button.primary, .page-head button, .wb-top button, .rev-tabs button, button[aria-pressed])
+):not(:where(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-group], audio + div button)) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
+
+  &:focus-visible {
+    box-shadow: 0 0 0 4px #37b28b29;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:active, :focus-visible, [aria-pressed='true'], .is-current) {
+      box-shadow: var(--action-shadow);
+    }
+  }
+  &:active {
+    box-shadow: var(--action-pressed);
+    transition-duration: var(--action-press-duration);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #refresh:enabled svg {
+    transition: transform 220ms var(--action-ease);
+  }
+  #refresh:enabled:focus-visible svg {
+    transform: rotate(24deg);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #refresh:enabled:hover svg {
+      transform: rotate(24deg);
+    }
+  }
+  #refresh:enabled:active svg {
+    transform: rotate(48deg);
+    transition-duration: var(--action-press-duration);
+  }
+}
+.fdg-shell :where(.field) {
+  color: #3c554e;
+  font-weight: 520;
+}
+.fdg-shell :where(.field) :is(input, textarea, select) {
+  font-weight: 420;
+}
+.fdg-shell :where(input, select, textarea):enabled:hover {
+  border-color: #92b5a9;
+}
+.fdg-shell :where(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+.fdg-shell :where(.table-wrap) th {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+.fdg-shell :where(.table-wrap) th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.fdg-shell :where(.table-wrap) th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.fdg-shell :where(.panel) :is(td, th) {
+  border-bottom-color: var(--line-soft);
+}
+.fdg-shell :where(.badge) {
+  border-radius: 7px;
+  font-weight: 560;
+}
+.fdg-shell :where(dialog)::backdrop {
+  background: #051d1a70;
+  backdrop-filter: blur(4px);
+}
+.fdg-shell :where(dialog) {
+  box-shadow: 0 24px 80px #0927252e;
+}
+
+/* Shared page identity and its single primary action. */
+.fdg-shell .page-head {
+  background: var(--header-bg);
+  color: white;
+  padding: 22px 25px;
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-panel);
+}
+.fdg-shell .page-head[data-in-grid] {
+  margin-bottom: 0;
+}
+.fdg-shell .page-head h1 {
+  color: inherit;
+  font-size: 26px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.fdg-shell .page-head p {
+  color: #d0e7df;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.fdg-shell .page-head :is(.btn, button) {
+  color: white;
+  border-color: #d1f4e754;
+  background: #ffffff0f;
+  border-radius: 10px;
+  box-shadow: none;
+  min-height: 44px;
+  font-weight: 550;
+  padding-inline: 15px;
+}
+.fdg-shell .page-head :is(.btn, button).primary {
+  background: var(--mint);
+  color: #103d33;
+  border-color: transparent;
+  font-weight: 620;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fdg-shell .page-head :is(.btn, button):not(:disabled, [aria-disabled='true']):hover {
+    background: #ffffff24;
+  }
+  .fdg-shell .page-head :is(.btn, button).primary:not(:disabled, [aria-disabled='true']):hover {
+    background: #c5fae2;
+  }
+}
+.fdg-shell .page-head :focus-visible {
+  outline-color: white;
+}
+.console-hint {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: #d4ece2;
+}
+.console-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 9px;
+  min-height: 150px;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.console-state strong {
+  font-weight: 570;
+  font-size: 14px;
+  color: var(--ink);
+}
+.console-state > svg {
+  color: var(--brand);
+}
+.console-state:not([role]) > svg {
+  background: var(--surface-accent);
+  border-radius: 13px;
+  padding: 10px;
+  width: 44px;
+  height: 44px;
+}
+.console-state[role='alert'] :is(svg, strong) {
+  color: var(--red);
+}
+@media (max-width: 830px) {
+  .fdg-shell .panel {
+    max-width: 100%;
+  }
+  .fdg-shell .page-head {
+    border-radius: 14px;
+    padding: 18px 16px;
+    gap: 12px;
+  }
+  .fdg-shell .page-head h1 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 650px) {
+  .console-actions {
+    display: grid;
+    width: 100%;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .console-actions > :last-child:nth-child(odd),
+  .console-actions [role='status'] {
+    grid-column: 1 / -1;
+  }
+  .fdg-shell .console-actions .btn {
+    padding-inline: 5px;
+  }
+  .fdg-shell .console-head > :is(.btn, button) {
+    width: 100%;
+  }
+}
+
+/* Distribution and collection share the same review workspace. */
+.fdg-shell .rev-tabs {
+  margin-block: -4px 16px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  background: #e3ebe7;
+  border: none;
+  border-radius: 11px;
+  gap: 3px;
+}
+.fdg-shell .rev-tabs button {
+  padding: 8px 16px;
+  color: var(--muted);
+  border: none;
+  border-radius: 8px;
+}
+.fdg-shell .rev-tabs button.is-current {
+  color: var(--brand);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0c302a14;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fdg-shell .rev-tabs button:enabled:hover {
+    color: var(--forest);
+  }
+}
+.fdg-shell .rev-tabs button span {
+  background: #d1e7dc;
+  color: #185548;
+}
+.fdg-shell .rev-step {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--surface-accent);
+  font-size: 12px;
+}
+.fdg-shell .rev-case {
+  border-top-color: var(--line-soft);
+}
+.fdg-shell .rev-case:has(input:checked) .rev-ranking b {
+  color: var(--brand);
+}
+.fdg-shell .rev-filters {
+  margin-block: 15px;
+}
+.fdg-shell .rev-choice {
+  border-radius: 10px;
+}
+.fdg-shell .rev-choice[aria-pressed='true'] {
+  background: var(--surface-accent);
+  box-shadow: inset 0 0 0 1px #439579;
+}
+@media (max-width: 650px) {
+  .fdg-shell .rev-tabs {
+    width: 100%;
+  }
+  .fdg-shell .rev-tabs button {
+    flex: 1;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+}
+
+/* Keep the case name readable above the scores on narrow screens. */
+@media (max-width: 520px) {
+  .fdg-shell .rev-case {
+    grid-template-columns: minmax(0, 1fr) 46px 56px 48px;
+    gap: 10px 6px;
+    padding-block: 14px;
+  }
+  .fdg-shell .rev-case > label {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+  }
+  .fdg-shell .rev-case > label input {
+    margin: 3px 0 0;
+  }
+  .fdg-shell .rev-case .badge {
+    grid-column: 1;
+    margin: 0;
+    padding-inline: 6px;
+  }
+  .fdg-shell .rev-case .rev-actions {
+    grid-column: 4;
+    align-items: center;
+  }
+  .fdg-shell .rev-case .rev-text {
+    min-height: 44px;
+  }
+  .fdg-shell .rev-filters :is(input, select, button) {
+    min-height: 44px;
+  }
+}
+.fdg-shell .opt-root .page-head {
+  margin: 0;
+}
+@media (max-width: 650px) {
+  .fdg-shell .opt-root:not(.opt-editor) .page-head .row {
+    width: 100%;
+    gap: 8px;
+  }
+  .fdg-shell .opt-root .page-head .row:has(.btn) .badge {
+    flex-basis: 100%;
+    width: auto;
+    background: none;
+    color: #cbeee1;
+    padding: 0;
+  }
+  .fdg-shell .opt-root:not(.opt-editor) .page-head .btn {
+    flex: 1;
+    padding-inline: 6px;
+  }
+}
+.fdg-shell .dbg-title a {
+  color: var(--mint);
+}
+.fdg-shell .dbg-title h1::before {
+  display: none;
+}
+.fdg-shell .cap-stack .field input[type='file'],
+.fdg-shell :is(.cap-inset, .cap-json, .cap-metrics > div) {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+}
+.fdg-shell .cap-stack .field input[type='file']::file-selector-button {
+  background: var(--surface-accent);
+  padding: 3px 9px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.fdg-shell .cap-metrics > div {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 14px;
+}
+.fdg-shell .cap-metrics strong {
+  color: var(--forest);
+  font-size: 25px;
+  letter-spacing: -0.025em;
+}
+.fdg-shell .graph-head {
+  background: var(--header-bg);
+  border-radius: var(--radius-panel);
+}

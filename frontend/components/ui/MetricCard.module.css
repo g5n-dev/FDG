@@ -1,0 +1,121 @@
+.card {
+  --tone: var(--brand);
+  --tint: var(--surface-accent);
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 16px 19px;
+  container-type: inline-size;
+  color: var(--ink);
+}
+.card[data-tone='blue'] {
+  --tone: #325da1;
+  --tint: #ebf2fc;
+}
+.card[data-tone='violet'] {
+  --tone: #6954a6;
+  --tint: #f1eefb;
+}
+.card[data-tone='amber'] {
+  --tone: #a35720;
+  --tint: #fff2e3;
+}
+a.card {
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
+  text-decoration: none;
+}
+a.card:focus-visible {
+  border-color: color-mix(in srgb, var(--tone) 46%, var(--line));
+  outline-color: var(--tone);
+  --arrow-color: var(--tone);
+  --arrow-move: translate(2px, -2px);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.card:hover {
+    border-color: color-mix(in srgb, var(--tone) 46%, var(--line));
+    box-shadow: var(--action-shadow);
+    --arrow-color: var(--tone);
+    --arrow-move: translate(2px, -2px);
+  }
+}
+a.card:active {
+  box-shadow: var(--action-pressed);
+  transition-duration: var(--action-press-duration);
+  --arrow-move: none;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 560;
+  color: #394d48;
+}
+.label svg {
+  flex: none;
+}
+.label svg:not(.arrow) {
+  background: var(--tint);
+  color: var(--tone);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+}
+.arrow {
+  margin-left: auto;
+  color: var(--arrow-color, #798a85);
+  transition-property: color, transform;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrow {
+    transform: var(--arrow-move, none);
+  }
+}
+.card strong {
+  font-size: clamp(26px, 15cqw, 34px);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  font-weight: 660;
+}
+.card small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+@container (width < 170px) {
+  .arrow {
+    display: none;
+  }
+  .label {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .label svg:not(.arrow) {
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+    border-radius: 6px;
+  }
+}
+@container (width < 102px) {
+  .label svg {
+    display: none;
+  }
+}
+@media (width <= 1140px) {
+  .card {
+    padding: 14px;
+  }
+}
+@media (width <= 680px) {
+  .card {
+    padding: 12px;
+  }
+}

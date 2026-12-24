@@ -1,75 +1,179 @@
+.modeNav {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 11px;
+  background: var(--assessment-tint);
+}
+
+.modeNav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--assessment-muted);
+  font-weight: 650;
+}
+
+.modeNav button[aria-pressed='true'] {
+  border-color: var(--assessment-line);
+  background: var(--assessment-surface);
+  color: var(--assessment-accent);
+  box-shadow: 0 1px 2px #132f3414;
+}
+
+.modeNav button svg {
+  flex: none;
+}
+
+.setupGrid,
+.batchPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  align-items: start;
+}
+
+.surface:global(.panel) {
+  gap: clamp(14px, 2.3cqw, 22px);
+  padding: clamp(14px, 2.5cqw, 25px);
+  border-color: var(--assessment-line);
+  border-radius: 15px;
+  background: var(--assessment-surface);
+  color: var(--assessment-ink);
+}
+
+.surface h2 {
+  font-size: clamp(16px, 2.1cqw, 19px);
+}
+
+.editorFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.editorFields :is(input, select),
+.editorActions button {
+  min-height: 44px;
+}
+
+.editorActions > :global(.primary) {
+  margin-inline-start: auto;
+}
+
+@container voice (width < 410px) {
+  .editorFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .metrics {
   display: grid;
-  gap: 12px;
+  gap: 13px;
   max-height: 26rem;
   overflow: auto;
-  padding: 4px;
-  border: 1px solid #dce6e1;
-  border-radius: 9px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 11px;
+  background: #f7faf9;
 }
 
 .metricGroup {
-  margin: 0;
-  border: 0;
   min-width: 0;
-  padding: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .metricGroup legend,
 .samplePicker summary {
-  color: #274f42;
+  color: var(--assessment-ink);
   font-size: 13px;
-  font-weight: 630;
+  font-weight: 650;
 }
 
 .metricGroup legend {
-  padding: 8px 8px 0;
+  padding: 2px 0 8px;
 }
 
 .metricRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 10px;
   min-height: 46px;
-  padding: 5px;
-  border-bottom: 1px solid #e1e9e5;
+  padding: 4px 8px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 7px;
+  background: var(--assessment-surface);
+}
+
+.metricRow + .metricRow {
+  margin-top: 5px;
+}
+
+.metricRow[data-selected='true'] {
+  border-color: #afcec5;
+  background: var(--assessment-tint);
 }
 
 .metricOption {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
+  min-height: 40px;
+  min-width: min(12rem, 100%);
   font-size: 13px;
   cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.metricOption input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--assessment-accent);
 }
 
 .metricOption span,
 .value,
 .batch {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .threshold {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .threshold input {
-  width: 90px;
+  width: 85px;
 }
 
 .samplePicker {
   padding: 12px;
-  border: 1px solid #dce6e1;
-  background: #f6f9f7;
-  border-radius: 8px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 9px;
+  background: #f7faf9;
 }
 
-.samplePicker summary {
+.samplePicker summary,
+.pairedCases summary {
   cursor: pointer;
 }
 
@@ -78,22 +182,168 @@
 }
 
 .batch {
-  background: #f3f7f5;
-  border-radius: 8px;
-  padding: 12px;
+  align-content: start;
+  gap: 8px;
+  height: 100%;
+  padding: clamp(13px, 2cqw, 19px);
+  border: 1px solid var(--assessment-line);
+  border-radius: 10px;
+  background: #f7faf9;
+  overflow-wrap: anywhere;
+}
+
+.batch[data-side='baseline'] {
+  border-block-start: 3px solid #718691;
+  background: #f2f6f7;
+}
+
+.batch[data-side='candidate'] {
+  border-block-start: 3px solid var(--assessment-accent);
+  background: var(--assessment-tint);
+}
+
+.batchRole {
+  color: var(--assessment-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.batch[data-side='candidate'] .batchRole {
+  color: var(--assessment-accent);
+}
+
+.batchName {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.batchMeta {
+  display: grid;
+  grid-template-columns: minmax(4.5em, max-content) minmax(0, 1fr);
+  gap: 5px 12px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.batchMeta dt {
+  color: var(--assessment-muted);
+}
+
+.batchMeta dd {
+  margin: 0;
+  font-weight: 550;
+}
+
+.comparisonNote {
+  display: block;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--assessment-line);
+}
+
+.metricLayer {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.metricLayer h3 {
+  margin: 0;
+}
+
+.tableFrame {
+  border: 1px solid var(--assessment-line);
+  border-radius: 10px;
+}
+
+.resultTable {
+  margin: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.resultTable :is(th, td) {
+  padding: 11px 14px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.resultTable th {
+  background: #f2f6f6;
+  color: var(--assessment-muted);
+  font-weight: 650;
+}
+
+.resultTable td {
+  overflow-wrap: anywhere;
+}
+
+.resultTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.resultTable .value small {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.metricValue {
+  font-size: clamp(18px, 2.6cqw, 24px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.compareTable {
+  table-layout: fixed;
+}
+.compareTable th:first-child {
+  width: 30%;
+}
+.compareTable th:last-child {
+  width: 32%;
+}
+
+.gate {
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eef3f4;
+  color: #40535a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.gate[data-gate='passed'] {
+  background: #e6f3e9;
+  color: #205e42;
+}
+
+.gate[data-gate='failed'],
+.gate[data-gate='unknown'] {
+  background: #f8eee1;
+  color: #785016;
 }
 
 .pairedCases summary {
-  cursor: pointer;
-  color: #08765f;
+  width: fit-content;
+  padding: 5px 0;
+  color: var(--assessment-accent);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .caseList,
 .caseList li {
   display: grid;
   gap: 5px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .caseList ul {
@@ -103,12 +353,97 @@
 }
 
 .caseList li {
-  border-top: 1px solid #e1e9e5;
+  border-top: 1px solid var(--assessment-line);
   padding-top: 6px;
 }
 
-@container voice (max-width:850px) {
-  .caseList {
-    max-width: 100%;
+@container voice (min-width: 640px) {
+  .batchPair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Share the role, name and details rows when one batch name wraps. */
+  @supports (grid-template-rows: subgrid) {
+    .batchPair > .batch {
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+      height: auto;
+    }
+    .batchPair .batchMeta {
+      align-self: start;
+    }
+  }
+}
+
+@container voice (min-width: 1020px) {
+  .setupGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .setupGrid > form.surface {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  .setupGrid .editorActions {
+    margin-block-start: auto;
+    align-items: end;
+  }
+}
+
+@container voice (max-width: 850px) {
+  .tableFrame .resultTable tr {
+    padding: 12px;
+    border-top: 1px solid var(--assessment-line);
+  }
+
+  .tableFrame .resultTable tr:first-child {
+    border-top: 0;
+  }
+
+  .tableFrame .resultTable td {
+    padding: 0;
+  }
+
+  .tableFrame .compareTable tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .compareTable .metricName,
+  .compareTable td.comparisonDelta {
+    grid-column: 1 / -1;
+  }
+
+  .compareTable td.comparisonSide,
+  .compareTable td.comparisonDelta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    align-content: start;
+    gap: 5px;
+  }
+
+  .compareTable td.comparisonSide {
+    padding: 8px;
+    border: 0;
+    border-radius: 7px;
+    background: #f2f6f7;
+  }
+
+  .compareTable td.comparisonSide + .comparisonSide {
+    background: var(--assessment-tint);
+  }
+
+  .compareTable td.comparisonDelta {
+    width: 100%;
+    padding-block-start: 5px;
+  }
+
+  .compareTable td:is(.comparisonSide, .comparisonDelta)::before {
+    font-size: 12px;
+    font-weight: 650;
   }
 }

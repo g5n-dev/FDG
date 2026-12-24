@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader'
 import { Plus, ShieldCheck } from 'lucide-react'
 import { useEffect, useState, useRef, type FormEvent } from 'react'
 import { reportReturn, ruleGuidance } from '../../../web/case-progress.js'
@@ -159,25 +160,32 @@ export function Rubrics({ api, user, toast, hash }: PageProps) {
   const size = 15
   return (
     <div className="analysis-workspace">
-      <header className="analysis-head">
-        <div>
-          <h1>金标规则</h1>
-          <p>每个字段独立修订。历史报告保留运行时的判定方法和版本。</p>
-        </div>
-        {owner && !editing && (
-          <button className="primary" onClick={() => setEditing(true)} disabled={!records}>
-            <Plus size={15} />
-            发布新版本
-          </button>
-        )}
-        {back && <a className="btn primary" href={back}>返回评测报告</a>}
-        {!owner && !back && (
-          <span className={s.quiet}>
-            <ShieldCheck size={14} />
-            仅金标负责人可发布
-          </span>
-        )}
-      </header>
+      <PageHeader
+        inGrid
+        title="金标规则"
+        description="每个字段独立修订。历史报告保留运行时的判定方法和版本。"
+        actions={
+          <>
+            {owner && !editing && (
+              <button className="primary" onClick={() => setEditing(true)} disabled={!records}>
+                <Plus size={15} />
+                发布新版本
+              </button>
+            )}
+            {back && (
+              <a className="btn primary" href={back}>
+                返回评测报告
+              </a>
+            )}
+            {!owner && !back && (
+              <span className="console-hint">
+                <ShieldCheck size={14} />
+                仅金标负责人可发布
+              </span>
+            )}
+          </>
+        }
+      />
       {owner && editing && records && (
         <Publish
           api={api}
@@ -195,7 +203,8 @@ export function Rubrics({ api, user, toast, hash }: PageProps) {
       <section className={s.panel}>
         <h2>判定方法与适用范围</h2>
         <p className={s.callout}>
-          {ruleGuidance}{!owner && ' 仅金标负责人可发布规则。'}
+          {ruleGuidance}
+          {!owner && ' 仅金标负责人可发布规则。'}
         </p>
         <dl className="rule-methods">
           {keys.map((k) => (

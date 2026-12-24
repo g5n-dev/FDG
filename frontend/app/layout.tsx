@@ -6,6 +6,9 @@ import '../../web/reviews.css'
 import '../../web/capabilities.css'
 import '../../web/optimization.css'
 import './globals.css'
+import './shell.css'
+import './console.css'
+import './controls.css'
 
 export const metadata: Metadata = {
   title: 'FDG · ' + productName,

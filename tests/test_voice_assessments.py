@@ -1,10 +1,10 @@
 """Project-scoped imports, review revisions and reporting through the voice API."""
 
 import json
+import wave
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-import wave
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,6 +104,7 @@ def test_imports_are_scoped_by_contract_version_and_member(assessment):
         ]:
             for route in [
                 url + "/catalog",
+                samples + "?scenario=tts&pending=true",
                 detail,
                 detail + "/audio",
                 url + "/report?scenario=tts",
@@ -191,8 +192,16 @@ def test_latest_annotations_keep_reviewer_and_sample_denominators(assessment):
         db.execute("INSERT INTO memberships VALUES('jc','fde2','fde')")
     with client_for(app, "fde2") as reviewer:
         assert ok(reviewer.get(detail))["annotation"] is None
+        # A peer's score contributes to the count but does not clear my queue.
+        pending = url + "/samples?scenario=tts&pending=true"
+        tasks = ok(reviewer.get(pending))
+        assert tasks["total"] == 2
+        peer = next(item for item in tasks["items"] if item["id"] == data["id"])
+        assert peer["review_count"] == 1 and peer["my_revision"] is None
         other = ok(reviewer.post(edit, json=annotate(ratings={"naturalness": 5})))
         assert other["annotation"]["revision"] == 1
+        remaining = ok(reviewer.get(pending))
+        assert remaining["total"] == 1 and remaining == ok(client.get(pending))
         assert ok(client.get(detail))["annotation"]["ratings"] == {"naturalness": 2}
     with client_for(app) as same_reviewer, ThreadPoolExecutor(max_workers=2) as pool:
         futures = [
@@ -646,6 +655,122 @@ def test_sample_filters_and_my_revision_status(assessment):
     assert mine["items"][0]["review_count"] == 1
 
 
+def test_pending_annotation_filter_precedes_pagination_and_stays_in_scope(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments/samples"
+    common = sample(id="reviewed", title="通知_测试")
+    for item in [
+        common | {"id": "first"},
+        common | {"id": "second"},
+        common,
+        common | {"id": "other-model", "model": "other"},
+        common | {"id": "other-title", "title": "通知A测试"},
+        common | {"id": "other-scenario", "scenario": "service", "evidence": {}},
+    ]:
+        ok(client.post(url, json=item))
+    edit = url + "/reviewed/annotations"
+    ok(client.post(edit, json=annotate()))
+    ok(client.post(edit, json=annotate(1, note="复核")))
+
+    filters = {"scenario": "tts", "model": common["model"], "q": "通知_"}
+    all_rows = ok(client.get(url, params=filters))
+    assert all_rows["total"] == 3
+    assert ok(client.get(url, params=filters | {"pending": False})) == all_rows
+    mine = ok(client.get(url, params=filters | {"mine": True}))
+    assert mine["total"] == 1 and mine["items"][0]["my_revision"] == 2
+    pending = filters | {"pending": True}
+    assert client.get(url, params=pending | {"mine": True}).status_code == 422
+    remaining = [row for row in all_rows["items"] if row["id"] != "reviewed"]
+    for offset in range(3):
+        params = pending | {"limit": 1, "offset": offset}
+        assert ok(client.get(url, params=params)) == {
+            "total": 2,
+            "items": remaining[offset : offset + 1],
+        }
+
+    # The same local ID in a new contract or project is independently pending.
+    revised = ok(
+        client.post(
+            contract.rsplit("/", 1)[0], json=body(previous=1, operation="pending-v2")
+        )
+    )
+    other = ok(
+        client.post(
+            PROJECTS, json=body(contract_no="FDG-02", operation="pending-other")
+        )
+    )
+    for scope in [revised, other]:
+        scoped = path(scope) + "/assessments/samples"
+        saved = ok(client.post(scoped, json=common))
+        assert ok(client.get(scoped, params=pending)) == {
+            "total": 1,
+            "items": [saved | {"my_revision": None}],
+        }
+
+
+def test_sample_creation_dates_are_inclusive_utc_days(assessment, monkeypatch):
+    _, client, contract = assessment
+    url = contract + "/assessments/samples"
+    rows = [
+        ("before", "2024-02-28T23:59:59.999999+00:00"),
+        ("first", "2024-02-29T00:00:00+00:00"),
+        ("reviewed", "2024-02-29T12:00:00+00:00"),
+        ("last", "2024-02-29T23:59:59.999999+00:00"),
+        ("after", "2024-03-01T00:00:00+00:00"),
+        ("year-end", "2024-12-31T23:59:59.999999+00:00"),
+        ("new-year", "2025-01-01T00:00:00+00:00"),
+    ]
+    with monkeypatch.context() as clock:
+        times = iter(stamp for _, stamp in rows)
+        clock.setattr("fdg.voice_assessments.now", lambda: next(times))
+        for key, _ in rows:
+            ok(client.post(url, json=sample(id=key)))
+    ok(client.post(url + "/reviewed/annotations", json=annotate()))
+
+    def check(total, ids, **filters):
+        result = ok(client.get(url, params={"scenario": "tts", **filters}))
+        assert result["total"] == total
+        assert [row["id"] for row in result["items"]] == ids
+
+    leap = {"created_from": "2024-02-29", "created_to": "2024-02-29"}
+    check(3, ["last", "reviewed", "first"], **leap)
+    check(4, ["last", "reviewed", "first", "before"], created_to="2024-02-29")
+    check(3, ["new-year", "year-end", "after"], created_from="2024-03-01")
+    check(2, ["year-end", "after"], created_from="2024-03-01", created_to="2024-12-31")
+    check(0, [], created_from="9999-12-31", created_to="9999-12-31")
+    check(len(rows), [key for key, _ in reversed(rows)])
+    filters = {**leap, "model": "synthesis-a", "q": "预约"}
+    check(1, ["reviewed"], mine=True, **filters)
+    check(2, ["first"], pending=True, limit=1, offset=1, **filters)
+    check(2, [], pending=True, limit=1, offset=2, **filters)
+    check(0, [], pending=True, **(filters | {"model": "different"}))
+    check(0, [], pending=True, **(filters | {"q": "different"}))
+
+
+def test_sample_creation_dates_reject_non_calendar_days_and_reversed_bounds(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments/samples"
+    for field in ("created_from", "created_to"):
+        for invalid in (
+            "",
+            "2023-02-29",
+            "2024-02-30",
+            "20240229",
+            "2024-W09-4",
+            "2024-02-29T00:00:00Z",
+        ):
+            assert (
+                client.get(url, params={"scenario": "tts", field: invalid}).status_code
+                == 422
+            )
+    reversed_days = {
+        "scenario": "tts",
+        "created_from": "2025-01-01",
+        "created_to": "2024-12-31",
+    }
+    assert client.get(url, params=reversed_days).status_code == 422
+
+
 def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
     app, client, contract = assessment
     url = contract + "/assessments"
@@ -987,7 +1112,8 @@ def test_samples_do_not_block_contract_removal_like_other_voice_tables(assessmen
 
 def test_sample_from_call_recording_inherits_holdout_revocation(assessment):
     """Audio copied from a call keeps the call's visibility, unlike plain uploads."""
-    from tests.test_voice_calls import encoded, payload, recording as pcm
+    from tests.test_voice_calls import encoded, payload
+    from tests.test_voice_calls import recording as pcm
     from tests.test_voice_cycles import project
 
     app, client, contract_path = assessment

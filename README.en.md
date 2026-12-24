@@ -1,10 +1,45 @@
-# FDG · Enterprise Governance for FDE Teams
+# FDG · Annotation, evaluation and tuning for AI systems
 
-[中文首页](README.md) · [Design principles](docs/principles.md) · [Architecture](docs/architecture.md) · [Walkthrough](docs/first-run.md) · [Contributing](CONTRIBUTING.md)
+**Which tasks got better after the model change? Which got worse?** FDG helps forward-deployed engineers (FDEs) compare versions on shared tasks, trace regressions to conversation turns and tool calls, and turn acceptance criteria into repeatable workflows.
 
-**What should stay the same when a single model becomes a retrieval pipeline and then a team of agents?**
+[Run locally](#run-locally) · [Watch the demos](docs/demos.md) · [Schedule evaluations](docs/voice-agent-assessments.md#自动评测编排) · [Add a metric](docs/voice-agent-assessments.md#注册评测算子) · [Architecture](docs/architecture.md) · [中文首页](README.md)
 
-The task, the acceptance criteria, and the responsibility for the outcome can stay the same. The execution path, available evidence, and safe changes can all differ. FDG helps forward-deployed engineers (FDEs) manage those differences across tenants and target systems.
+## The new voice starts 160 ms sooner. Would you switch?
+
+On eight synthetic Chinese prompts, time to first audio drops from 480 to 320 ms and human likeness rises from 3 to 4.25 out of 5. **Pronunciation accuracy falls from 4.75 to 4.25.** Filter for changed metrics to see where another listening pass would help.
+
+![Paired TTS comparison. Circles mark the baseline and diamonds the candidate. Naturalness, human likeness and latency improve while pronunciation declines.](docs/media/tts-comparison.png)
+
+These are illustrative ratings. Each metric uses only inputs that both versions can score. The report shows missing evidence separately. [See the scoring rules](docs/voice-agent-assessments.md#指标口径).
+
+## “Wait, I meant Saturday afternoon.”
+
+The agent is confirming a Friday booking when the caller interrupts. Three questions need different evidence.
+
+- **How quickly did the agent stop?** The caller starts at 4.850 s and the agent stops at 5.150 s, a delay of 300 ms.
+- **Did it understand the correction?** Link turn 3 to turn 2, label the caller’s intent, and check whether the agent confirms Saturday in turn 4.
+- **Did the booking change?** Compare the expected date with the recorded outcome. A missing receipt leaves the result unknown. Compare success across all eligible tasks and the subset with interruptions.
+
+![The annotation workspace highlights both turns, the interruption, five rating dimensions and progress through the queue.](docs/media/agent-annotation.png)
+
+In a [review queue](docs/voice-agent-assessments.md#连续标注), focus the rating panel and use `1–5` to score, `0` to skip and `Ctrl/⌘ + Enter` to save and advance. Saved labels link back to the evidence.
+
+## Run the comparison again on the next batch
+
+In a fully connected voice project, configure each side independently, preview the shared tasks and [schedule the comparison](docs/voice-agent-assessments.md#自动评测编排). Saved runs retain their results and annotation revisions as reviewers make changes.
+
+| Question | What to compare |
+|---|---|
+| Can an in-house model replace a vendor? | Select internal samples by model, language and time window. Pair [imported outcomes](docs/voice-agent-assessments.md#外部数据示例) by shared task namespace and ID. Summary-only sources support aggregate comparisons with matching definitions. |
+| Does a voice agent finish tasks reliably? | Import [τ-Voice results and traces](docs/voice-agent-assessments.md#τ-voice-端到端评测) to compute task success, repeated-trial reliability and full-duplex timing offline. |
+| Where did performance change? | [Separate turn, conversation and task metrics](docs/voice-agent-assessments.md#分层评测配置与批次对比). Check tool arguments in customer service, missed violations in quality assurance or skipped coaching objectives. Register versioned [adapters](docs/voice-agent-assessments.md#注册数据适配器) and [evaluators](docs/voice-agent-assessments.md#注册评测算子). |
+| What can reviewers see? | Assign [blind questionnaires](manual/02-reviews.md) to named accounts. [Voice evaluation summaries](docs/voice-agent-assessments.md#报告交付) omit audio, transcripts and individual annotations. |
+
+## Find the next cases to review
+
+The FDE dashboard shows four samples in the current tenant and five across both authorized tenants. Select a group to inspect its distribution and open the records. Roles and grants determine which actions and data are visible.
+
+![FDE dashboard showing the current tenant, comparison across authorized tenants and the distribution of sample priority scores.](docs/media/dashboard.png)
 
 ## One task, multiple runs, different ways to improve
 
@@ -18,6 +53,14 @@ A task is the unit of acceptance. A run is the unit of diagnosis. A change shoul
 | Multi-agent system | Delegation, shared state, handoffs, final artifact | Routing rule or handoff contract |
 
 The architecture separates how the project runs from how the FDE team evaluates and approves changes. Project adapters describe observations, evaluators, and permitted actions. Common controls cover identity, tenant isolation, versions, cost, approval, and audit history. Input and output alone can support end-to-end evaluation. Internal attribution needs additional evidence. Live changes require explicit authorization from the target system.
+
+## Inspect a tool before using it
+
+Administrators and FDEs can inspect OpenAPI, MCP and FDG catalogs under **数据接入与工具 → 工具连接器**. Administrators manage target instances. [Registered connectors](docs/extensions.md) start disabled. Once enabled, FDEs can try a local snapshot. The MCP example below has yet to be verified against a live service.
+
+![The connector screen pairs the selected catalog with its JSON. The table shows the registered operation, target and local snapshot status.](docs/media/connectors.png)
+
+[Read-only site modeling](manual/site-scan.md) is available separately for authorized systems.
 
 ## Watch a workflow take shape
 
@@ -47,4 +90,4 @@ The local build supports tenant and role controls, registered tools, versioned w
 
 FDG is being prepared for open-source distribution. Project licensing, redistribution rights for the included audio samples, and a private security reporting channel remain pending.
 
-[Implementation guide](docs/runtime.md) · [Extension guide](docs/extensions.md) · [Security](SECURITY.md) · [Release checklist](docs/release-checklist.md)
+[Walkthrough](docs/first-run.md) · [Design principles](docs/principles.md) · [Contributing](CONTRIBUTING.md) · [Implementation guide](docs/runtime.md) · [Extension guide](docs/extensions.md) · [Security](SECURITY.md) · [Release checklist](docs/release-checklist.md)

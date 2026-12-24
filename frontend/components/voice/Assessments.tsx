@@ -1,11 +1,35 @@
 'use client'
 
-import { AudioLines, ClipboardCheck, Download, Plus, Save, Search, Upload, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowRight,
+  AudioLines,
+  LoaderCircle,
+  ChartNoAxesCombined,
+  ClipboardCheck,
+  Download,
+  FlaskConical,
+  Headset,
+  MessagesSquare,
+  Plus,
+  Save,
+  Search,
+  ShieldCheck,
+  Upload,
+  X,
+} from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
+import { RevisionDiff, type RevisionChange } from '../ui/RevisionDiff'
 import AssessmentTimeline, { type Bounds, type TimeSpan } from './AssessmentTimeline'
+import { useRefreshWarning } from '../Shell'
+import { metricDirection } from '../../lib/metric-direction'
+import { MetricDelta, useDeltaFilter } from '../ui/MetricDelta'
+import { DateFilter } from '../ui/DateFilter'
+import type { DateRange } from '../ui/DateRangeFields'
+import { ReviewProgress } from './ReviewProgress'
+import { ReviewRatings } from './ReviewRatings'
 import TauVoice from './TauVoice'
 import EvaluationRuns from './EvaluationRuns'
 import { attachment, clock, encodeAudio, useVoiceAudio } from './Calls'
@@ -139,14 +163,14 @@ function latestFrom(error: unknown): ConflictInfo | null {
   return { latest_revision: detail.latest_revision, latest: detail.latest ?? null }
 }
 
-function describeChange(field: string, before: unknown, after: unknown) {
-  return (
-    field +
-    '：' +
-    (after === undefined ? '（无）' : String(after)) +
-    ' ← 草稿 ' +
-    (before === undefined ? '（无）' : String(before))
-  )
+function tagSummary(tag: Tag | undefined, spec: Scenario) {
+  if (!tag) return undefined
+  const parts = [spec.tags[tag.key] ?? tag.key]
+  if (tag.turn != null) parts.push(`第 ${tag.turn} 轮`)
+  if (tag.related_turn != null) parts.push(`关联第 ${tag.related_turn} 轮`)
+  if (tag.start_ms != null || tag.end_ms != null)
+    parts.push(`${tag.start_ms ?? '…'}–${tag.end_ms ?? '…'} ms`)
+  return parts.join(' · ')
 }
 
 function ConflictResolution({
@@ -162,28 +186,51 @@ function ConflictResolution({
   spec: Scenario
   onAdopt: () => void
 }) {
-  const changes: string[] = []
+  const changes: RevisionChange[] = []
   const serverRatings = latest?.ratings ?? {}
-  const mine = Object.fromEntries(Object.entries(draft.ratings).filter(([, score]) => score > 0))
-  for (const key of new Set([...Object.keys(mine), ...Object.keys(serverRatings)])) {
-    if ((mine[key] ?? 0) !== (serverRatings[key] ?? 0))
-      changes.push(describeChange(spec.ratings[key]?.label ?? key, mine[key], serverRatings[key]))
+  for (const key of new Set([...Object.keys(serverRatings), ...Object.keys(draft.ratings)])) {
+    const before = serverRatings[key]
+    const after = draft.ratings[key]
+    if ((before ?? 0) === (after ?? 0)) continue
+    changes.push({
+      id: 'rating:' + key,
+      label: spec.ratings[key]?.label ?? key,
+      before: before ? before + ' 分' : undefined,
+      after: after ? after + ' 分' : undefined,
+    })
   }
-  const count = (tags: Tag[]) => tags.length
-  if (count(draft.tags) !== count(latest?.tags ?? []))
-    changes.push(describeChange('标签数量', count(draft.tags), count(latest?.tags ?? [])))
-  if ((draft.note ?? '') !== (latest?.note ?? '')) changes.push('标注说明有差异')
+  // Tags have no stable server id. Compare displayed positions, never the local draft ids.
+  const serverTags = latest?.tags ?? []
+  const noteChanged = draft.note !== (latest?.note ?? '')
+  const onlyTags = !changes.length && !noteChanged
+  const changedNotes: number[] = []
+  if (serverTags.length !== draft.tags.length)
+    changes.push({
+      id: 'count',
+      label: '标签数量',
+      before: String(serverTags.length),
+      after: String(draft.tags.length),
+    })
+  for (let i = 0; i < Math.max(serverTags.length, draft.tags.length); i++) {
+    const before = tagSummary(serverTags[i], spec)
+    const after = tagSummary(draft.tags[i], spec)
+    if (before !== after) changes.push({ id: 'tag:' + i, label: '标签 ' + (i + 1), before, after })
+    if ((serverTags[i]?.note ?? '') !== (draft.tags[i]?.note ?? '')) changedNotes.push(i + 1)
+  }
   return (
     <div className={s.conflict} role="group" aria-label="修订冲突">
       <strong>服务器上已有 v{latestRevision}，当前草稿基于旧版本。</strong>
-      {changes.length ? (
-        <ul>
-          {changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : (
-        <p>评分与说明一致，仅标签内容不同。</p>
+      {onlyTags && (
+        <p>
+          {changes.length || changedNotes.length
+            ? '评分与说明一致，仅标签内容不同。'
+            : '草稿与最新版内容一致。'}
+        </p>
+      )}
+      <RevisionDiff changes={changes} beforeLabel={'最新版 v' + latestRevision} afterLabel="我的草稿" />
+      {noteChanged && <small>标注说明有差异，内容已隐藏。</small>}
+      {!!changedNotes.length && (
+        <small>标签 {changedNotes.join('、')} 的证据说明有差异，内容已隐藏。</small>
       )}
       <div className="row">
         <button type="button" onClick={onAdopt}>
@@ -531,7 +578,7 @@ function ImportSample({
                   </label>
                 </div>
               </details>
-              <div className={v.two}>
+              <div className={`${v.two} ${s.inputPair}`}>
                 <label className={s.field}>
                   <strong>附加 WAV 音频</strong>
                   <small>16 位 PCM，8–48 kHz，单声道或双声道，最多 8 MiB 和 5 分钟。选择后立即预检。</small>
@@ -571,7 +618,7 @@ function ImportSample({
                   {fileError}
                 </p>
               )}
-              <div className={v.two}>
+              <div className={`${v.two} ${s.inputPair}`}>
                 {Object.entries(spec.evidence).map(([key, field]) => (
                   <EvidenceInput key={key} name={'evidence-' + key} spec={field} />
                 ))}
@@ -686,16 +733,23 @@ function SampleEvidence({ sample, spec }: { sample: Sample; spec: Scenario }) {
   const fields = Object.entries(sample.evidence).filter(([key]) => key !== 'turns')
   if (!fields.length) return !Array.isArray(sample.evidence.turns) && <p>暂无结构化证据。</p>
   return (
-    <dl className={s.evidence}>
-      {fields.map(([key, value]) => (
-        <div key={key}>
-          <dt>{spec.evidence[key]?.label ?? key}</dt>
-          <dd>
-            <pre>{key === 'transcript' && value === '' ? '已确认没有转写内容' : evidenceValue(value)}</pre>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <details className={s.details}>
+      <summary>
+        结构化证据 <small>{fields.length} 项</small>
+      </summary>
+      <dl className={s.evidence}>
+        {fields.map(([key, value]) => (
+          <div key={key}>
+            <dt>{spec.evidence[key]?.label ?? key}</dt>
+            <dd>
+              <pre>
+                {key === 'transcript' && value === '' ? '已确认没有转写内容' : evidenceValue(value)}
+              </pre>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   )
 }
 
@@ -752,6 +806,10 @@ function InterruptionIntent({
   )
 }
 
+type ReviewState = 'clean' | 'dirty' | 'saving' | 'savingNext' | 'advancing'
+const writing = (state: ReviewState) => state === 'saving' || state === 'savingNext'
+const leaveReview = '标注修改尚未保存，仍要离开当前样本吗？'
+
 function ReviewSample({
   api,
   path,
@@ -759,6 +817,9 @@ function ReviewSample({
   spec,
   session,
   baselineRevision,
+  state,
+  onState,
+  queueStatus,
   onSaved,
   onRebase,
 }: {
@@ -769,7 +830,10 @@ function ReviewSample({
   session: Session
   // Revision the draft is based on; advances after a save or an explicit re-base.
   baselineRevision: number
-  onSaved: (next: Detail) => void
+  state: ReviewState
+  onState: (state: ReviewState) => void
+  queueStatus: string
+  onSaved: (next: Detail, advance: boolean) => void
   onRebase: (latest: Annotation | null) => void
 }) {
   const { sample, annotation, metrics, interruptions } = detail
@@ -778,13 +842,20 @@ function ReviewSample({
     (annotation?.tags ?? []).map((tag, localId) => ({ ...tag, localId })),
   )
   const [note, setNote] = useState(annotation?.note ?? '')
-  const [busy, setBusy] = useState(false)
+  const busy = writing(state) || state === 'advancing'
+  const goingNext = state === 'savingNext' || state === 'advancing'
+  const nextButton = useRef<HTMLButtonElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const [error, setError] = useState('')
   // On 409 the server returns the reviewer's latest revision and content.
   // Keep the local draft; the user compares and either re-bases onto it or re-submits.
   const [conflict, setConflict] = useState<{ latest_revision: number; latest: Annotation | null } | null>(
     null,
   )
+  function markDirty() {
+    onState('dirty')
+    if (!conflict) setError('')
+  }
   const pending = useRef(false)
   const nextTag = useRef(tags.length)
   const [focus, setFocus] = useState('')
@@ -821,6 +892,7 @@ function ReviewSample({
 
   function addTag(fields: Partial<Tag> = {}) {
     if (!canAdd) return
+    markDirty()
     const localId = nextTag.current++
     setTags((prev) => [...prev, { localId, key: Object.keys(spec.tags)[0], ...fields }])
     if (fields.turn != null || fields.start_ms != null) setFocus('tag:' + localId)
@@ -842,14 +914,21 @@ function ReviewSample({
   }
 
   function editTag(localId: number, values: Partial<Tag>) {
+    markDirty()
     setTags((previous) => previous.map((tag) => (tag.localId === localId ? { ...tag, ...values } : tag)))
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || busy || conflict) return
+    const advance = (event.nativeEvent as SubmitEvent).submitter === nextButton.current
+    // Re-entering the queue after a successful save never creates an extra revision.
+    if (annotation && state === 'clean' && advance) {
+      onSaved(detail, true)
+      return
+    }
     pending.current = true
-    setBusy(true)
+    onState(advance ? 'savingNext' : 'saving')
     setError('')
     setConflict(null)
     try {
@@ -880,40 +959,66 @@ function ReviewSample({
         },
       })
       // Keep the draft and playback position: update in place instead of remounting.
-      onSaved(next)
+      if (!form.current) return
+      if (next.sample.id !== sample.id || !next.annotation)
+        throw Error('保存回执与当前样本不一致，请重新核对。')
+      onSaved(next, advance)
     } catch (error) {
+      if (!form.current) return
+      onState(state)
       setError(errorMessage(error))
       setConflict(latestFrom(error))
+      requestAnimationFrame(() =>
+        form.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' }),
+      )
     } finally {
-      setBusy(false)
       pending.current = false
     }
   }
 
   const optionalNumber = (raw: string) => (raw === '' ? undefined : Number(raw))
+  const timeline = duration > 0 && (
+    <AssessmentTimeline
+      audio={audio}
+      duration={duration}
+      spans={spans}
+      active={activeSpan}
+      busy={!canAdd || !hasDuration}
+      tags={tags}
+      activeTag={activeTag}
+      onSelectTag={(id) => setFocus(id == null ? '' : 'tag:' + id)}
+      onMark={busy ? undefined : (id, field, ms) => editTag(id, { [field]: ms })}
+      onInspect={(span) => setFocus(span.id)}
+      onAdd={addTag}
+    />
+  )
   return (
     <>
-      <div>
-        <h2>{sample.title}</h2>
-        <small>
-          {sample.model} · {sample.version} · {sample.locale} · 准则 v{sample.rubric_version}
-        </small>
-      </div>
-      <div className={v.stack} ref={evidencePanel}>
-        {duration > 0 && (
-          <AssessmentTimeline
-            audio={audio}
-            duration={duration}
-            spans={spans}
-            active={activeSpan}
-            busy={!canAdd || !hasDuration}
-            tags={tags}
-            activeTag={activeTag}
-            onSelectTag={(id) => setFocus(id == null ? '' : 'tag:' + id)}
-            onMark={busy ? undefined : (id, field, ms) => editTag(id, { [field]: ms })}
-            onInspect={(span) => setFocus(span.id)}
-            onAdd={addTag}
-          />
+      <div className={s.reviewEvidence} ref={evidencePanel}>
+        {sample.scenario === 'tts' && (
+          <div className={s.prompt}>
+            {['reference_text', 'transcript', 'target_style'].map((key) => {
+              const value = sample.evidence[key]
+              return (
+                typeof value === 'string' &&
+                value && (
+                  <div key={key}>
+                    <small>{spec.evidence[key]?.label ?? key}</small>
+                    <p>{value}</p>
+                  </div>
+                )
+              )
+            })}
+            {!sample.audio_available && <small>没有可播放的音频，听评维度可留空。</small>}
+          </div>
+        )}
+        {timeline && !sample.audio_available && sample.scenario === 'tts' && !spans.length ? (
+          <details className={s.details}>
+            <summary>手动标记时间片段</summary>
+            {timeline}
+          </details>
+        ) : (
+          timeline
         )}
         {turns.length > 0 && (
           <ConversationEvidence
@@ -953,53 +1058,45 @@ function ReviewSample({
             )}
           </div>
         )}
+        <SampleEvidence sample={sample} spec={spec} />
+        <details className={s.details}>
+          <summary>样本指标</summary>
+          <dl className={s.sampleMetrics}>
+            {Object.entries(metrics).map(([key, metric]) => (
+              <div key={key}>
+                <dt>{metric.label}</dt>
+                <dd>
+                  <strong>{metricValue(metric)}</strong>
+                  {metric.reason && <small>{metric.reason}</small>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </div>
-      <SampleEvidence sample={sample} spec={spec} />
-      <details className={s.details}>
-        <summary>样本指标</summary>
-        <dl className={s.sampleMetrics}>
-          {Object.entries(metrics).map(([key, metric]) => (
-            <div key={key}>
-              <dt>{metric.label}</dt>
-              <dd>
-                <strong>{metricValue(metric)}</strong>
-                {metric.reason && <small>{metric.reason}</small>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-      <form className={v.stack} onSubmit={save} aria-label="样本标注">
+      <form ref={form} className={s.reviewForm} onSubmit={save} aria-label="样本标注">
         <fieldset className={s.form} disabled={busy}>
           <div className={v.spread}>
             <h2>
               <ClipboardCheck />
               我的标注
             </h2>
-            <small>{annotation ? '修订 v' + annotation.revision : '待标注'}</small>
+            <small className={s.reviewStatus} data-saved={!!annotation}>
+              {state === 'dirty' ? '未保存' : annotation ? '修订 v' + annotation.revision : '待标注'}
+            </small>
           </div>
-          <p>按准则填写 1–5 分。证据不足的维度可留空。</p>
-          <div className={v.two}>
-            {Object.entries(spec.ratings).map(([key, field]) => (
-              <label className={s.field} key={key}>
-                <strong>{field.label}</strong>
-                <small>{field.description}</small>
-                <select
-                  value={ratings[key] ?? 0}
-                  onChange={(event) =>
-                    setRatings((prev) => ({ ...prev, [key]: Number(event.target.value) }))
-                  }
-                >
-                  <option value={0}>未评分</option>
-                  {[1, 2, 3, 4, 5].map((score) => (
-                    <option key={score} value={score}>
-                      {score} 分
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
+          <ReviewRatings
+            fields={spec.ratings}
+            ratings={ratings}
+            disabled={busy}
+            onRate={(key, score) => {
+              markDirty()
+              setRatings((previous) => ({ ...previous, [key]: score }))
+            }}
+            onSubmit={() => {
+              if (!conflict && nextButton.current) form.current?.requestSubmit(nextButton.current)
+            }}
+          />
           {!!Object.keys(spec.tags).length && (
             <div className={s.tagList}>
               <div className={v.spread}>
@@ -1131,9 +1228,10 @@ function ReviewSample({
                     )}
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        markDirty()
                         setTags((prev) => prev.filter(({ localId }) => localId !== tag.localId))
-                      }
+                      }}
                     >
                       移除标签
                     </button>
@@ -1145,7 +1243,15 @@ function ReviewSample({
           <label className={s.field}>
             <strong>本次标注说明</strong>
             <small>请勿填写个人联系方式，手机号与邮箱会自动掩码。</small>
-            <textarea rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => {
+                markDirty()
+                setNote(e.target.value)
+              }}
+            />
           </label>
           {error && (
             <div className={v.stack}>
@@ -1171,11 +1277,44 @@ function ReviewSample({
               )}
             </div>
           )}
-          <div className={v.end}>
-            <button className="primary" type="submit">
-              <Save size={16} />
-              {busy ? '正在保存…' : '保存标注'}
-            </button>
+          <div className={s.saveBar}>
+            <div className={s.saveActions}>
+              <button
+                className="fdg-action"
+                type="submit"
+                disabled={!!conflict}
+                aria-busy={state === 'saving'}
+              >
+                {state === 'saving' ? (
+                  <LoaderCircle className="spin" size={15} aria-hidden />
+                ) : (
+                  <Save size={15} aria-hidden />
+                )}
+                {state === 'saving' ? '保存中…' : '保存标注'}
+              </button>
+              <button
+                className="primary fdg-action"
+                type="submit"
+                ref={nextButton}
+                disabled={!!conflict}
+                aria-busy={goingNext}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+              >
+                {state === 'savingNext'
+                  ? '正在保存…'
+                  : state === 'advancing'
+                    ? '读取待标…'
+                    : annotation && state === 'clean'
+                      ? '下一条待标'
+                      : '保存并下一条'}
+                {goingNext ? (
+                  <LoaderCircle className="spin" size={15} aria-hidden />
+                ) : (
+                  <ArrowRight size={15} aria-hidden />
+                )}
+              </button>
+            </div>
+            <small role="status">{queueStatus || 'Ctrl / ⌘ + Enter · 继续当前筛选下我未标注的样本'}</small>
           </div>
         </fieldset>
       </form>
@@ -1251,15 +1390,20 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
 
 function CompareView({ data }: { data: Compare }) {
   const keys = Object.keys(data.left.metrics).filter((key) => key in data.right.metrics)
+  const { visible, toolbar } = useDeltaFilter(keys, (key) => {
+    const pair = data.paired[key]
+    return pair ? [pair.left, pair.right] : [null, null]
+  })
   return (
     <div className={v.stack}>
       <p role="status">
         共同输入 {data.overlap.common} 个 · 仅基线 {data.overlap.only_left.length} · 仅候选{' '}
         {data.overlap.only_right.length}。两侧显示各组全量结果。Δ 只比较同语种、两侧各有一条且都可判的输入。
-        没有可比输入或指标为组级统计时显示“—”。
+        没有可比输入或指标为组级统计时显示“—”。方向仅描述该指标的变化，不表示统计显著性。
       </p>
+      {toolbar}
       <div className="table-wrap">
-        <table className={v.table}>
+        <table className={v.table + ' ' + s.comparison} aria-label="场景配对对比">
           <thead>
             <tr>
               <th scope="col">指标</th>
@@ -1273,7 +1417,7 @@ function CompareView({ data }: { data: Compare }) {
             </tr>
           </thead>
           <tbody>
-            {keys.map((key) => {
+            {visible.map((key) => {
               const left = data.left.metrics[key]
               const right = data.right.metrics[key]
               const paired = data.paired[key]
@@ -1283,33 +1427,43 @@ function CompareView({ data }: { data: Compare }) {
                     <strong>{left.label}</strong>
                     <small>{key}</small>
                   </td>
-                  <td>
-                    {metricValue(left)}
-                    {left.scope !== 'cohort' && (
-                      <small>
-                        可判 {left.known}/{left.total}
-                      </small>
-                    )}
+                  <td data-title="基线">
+                    <div>
+                      {metricValue(left)}
+                      {left.scope !== 'cohort' && (
+                        <small>
+                          可判 {left.known}/{left.total}
+                        </small>
+                      )}
+                    </div>
                   </td>
-                  <td>
-                    {metricValue(right)}
-                    {right.scope !== 'cohort' && (
-                      <small>
-                        可判 {right.known}/{right.total}
-                      </small>
-                    )}
+                  <td data-title="候选">
+                    <div>
+                      {metricValue(right)}
+                      {right.scope !== 'cohort' && (
+                        <small>
+                          可判 {right.known}/{right.total}
+                        </small>
+                      )}
+                    </div>
                   </td>
                   <td>
                     {paired ? (
                       <>
-                        {display(paired.right - paired.left, left.unit === '%' ? '个百分点' : left.unit)}
+                        <MetricDelta
+                          baseline={paired.left}
+                          candidate={paired.right}
+                          unit={left.unit}
+                          direction={metricDirection(key)}
+                          upperBound={left.unit === '分' && left.source === 'human' ? 5 : undefined}
+                        />
                         <small>
                           配对 {paired.count} 个 · {display(paired.left, left.unit)} →{' '}
                           {display(paired.right, right.unit)}
                         </small>
                       </>
                     ) : (
-                      '—'
+                      <small>— {left.scope === 'cohort' ? '组级统计' : '无可判配对'}</small>
                     )}
                   </td>
                 </tr>
@@ -1476,13 +1630,22 @@ function AssessmentScene({
   const [selected, setSelected] = useState(initialSample)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
+  const [dates, setDates] = useState<DateRange>(['', ''])
   const [modelFilter, setModelFilter] = useState('')
-  const [mineOnly, setMineOnly] = useState(false)
+  const [scope, setScope] = useState<'all' | 'mine' | 'pending'>('all')
+  const [review, setReview] = useState<ReviewState>('clean')
+  const [target, setTarget] = useState(5)
+  const [round, setRound] = useState<{ count: number; goal: number } | null>(null)
+  const [queueStatus, setQueueStatus] = useState('')
+  const locked = review === 'advancing' || writing(review)
+  const dirty = review === 'dirty' || writing(review)
+  useRefreshWarning(dirty ? leaveReview : '')
   const [savedDetail, setSavedDetail] = useState<Detail>()
   const detailResource = useResource<Detail>(api, selected ? samplePath(path, selected) : null)
   const fetched = detailResource.data?.sample.id === selected ? detailResource.data : undefined
   const detail = savedDetail?.sample.id === selected ? savedDetail : fetched
   const workspace = useRef<HTMLElement>(null)
+  const focusRequest = useRef<{ id: string; continuous: boolean } | null>(null)
   const samples = useResource<Samples>(
     api,
     path +
@@ -1492,8 +1655,10 @@ function AssessmentScene({
         limit: String(pageSize),
         offset: String(offset),
         ...(query ? { q: query } : {}),
+        ...(dates[0] ? { created_from: dates[0] } : {}),
+        ...(dates[1] ? { created_to: dates[1] } : {}),
         ...(modelFilter ? { model: modelFilter } : {}),
-        ...(mineOnly ? { mine: 'true' } : {}),
+        ...(scope === 'mine' ? { mine: 'true' } : scope === 'pending' ? { pending: 'true' } : {}),
       }),
   )
   const report = useResource<Report>(
@@ -1501,12 +1666,114 @@ function AssessmentScene({
     path + '/report?' + new URLSearchParams({ scenario, include_manifest: 'true' }),
   )
 
-  function openSample(id: string) {
+  useEffect(() => {
+    if (!dirty) return
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    function guardLink(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+      const target =
+        event.target instanceof Element &&
+        event.target.closest('a[href^="#"], [data-assessment-tabs] button')
+      if (
+        !target ||
+        (target instanceof HTMLAnchorElement &&
+          (target.target === '_blank' || target.hash === location.hash))
+      )
+        return
+      if (locked || !window.confirm(leaveReview)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', guard)
+    document.addEventListener('click', guardLink, true)
+    return () => {
+      window.removeEventListener('beforeunload', guard)
+      document.removeEventListener('click', guardLink, true)
+    }
+  }, [dirty, locked])
+
+  // Wait for the actual review controls to mount before handing the keyboard
+  // over. A frame scheduled at request time can run before React commits.
+  function focusWorkspace(continuous: boolean) {
+    const panel = workspace.current
+    if (!panel) return
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({
+      behavior: continuous || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    })
+  }
+  useLayoutEffect(() => {
+    const request = focusRequest.current
+    if (!request || request.id !== detail?.sample.id) return
+    focusRequest.current = null
+    focusWorkspace(request.continuous)
+  }, [detail])
+
+  function openSample(id: string, continuous = false) {
+    if (id !== selected) {
+      setReview('clean')
+      setSavedDetail(undefined)
+      setQueueStatus('')
+    }
     setSelected(id)
     setNotice('')
     onRoute(scenario, id)
-    requestAnimationFrame(() => workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    if (id === selected && detail) focusWorkspace(continuous)
+    else focusRequest.current = { id, continuous }
   }
+
+  function resetRound() {
+    setRound(null)
+    setOffset(0)
+    setQueueStatus('')
+    setNotice('')
+  }
+
+  function startQueue() {
+    setReview('advancing')
+    setScope('pending')
+    setOffset(0)
+    setQueueStatus('')
+    samples.reload()
+  }
+
+  // Consume only the fresh, reviewer-scoped list. Reloading page zero also
+  // fills the gap left by the saved item when the queue spans several pages.
+  const advanceQueue = useEffectEvent((page: Samples | undefined) => {
+    const next = page?.items[0]
+    if (page && next && next.my_revision == null) {
+      setRound((current) =>
+        current?.count === 0 ? { count: 0, goal: Math.min(target, page.total) } : current,
+      )
+      openSample(next.id, true)
+      setReview('clean')
+      return
+    }
+    const message = page && !next ? '当前筛选下已无待标样本。' : '待标队列读取失败，请重试。'
+    setReview('clean')
+    setQueueStatus(message)
+    if (!selected || !detail) setNotice(message)
+    else if (page && !next && round && round.count === round.goal) focusWorkspace(true)
+    setRound((current) => (current?.count ? current : null))
+  })
+  useEffect(() => {
+    if (review !== 'advancing' || (!samples.data && !samples.error)) return
+    const frame = requestAnimationFrame(() => advanceQueue(samples.data))
+    return () => cancelAnimationFrame(frame)
+  }, [review, samples.data, samples.error])
 
   function download(summaryOnly: boolean) {
     if (!report.data) return
@@ -1531,40 +1798,54 @@ function AssessmentScene({
   const models = [...new Set((report.data?.groups ?? []).map((item) => item.model))]
   return (
     <div className={v.stack}>
-      <div className={v.spread}>
-        <div>
-          <h2>
-            <AudioLines />
-            {spec.label}评测
-          </h2>
-          <small>标注准则 v{spec.version}</small>
+      <header className={s.sceneHead}>
+        <div className={s.sceneIdentity}>
+          <span className={s.sceneSymbol} aria-hidden="true">
+            <AudioLines size={25} />
+          </span>
+          <div>
+            <small>标注准则 v{spec.version}</small>
+            <h2>{spec.label}评测</h2>
+          </div>
         </div>
-        <div className="row">
+        {report.data && report.data.total > 0 && (
+          <div className={s.sceneProgress}>
+            <div>
+              <span>标注进度</span>
+              <strong>
+                {report.data.annotated} <span>/ {report.data.total}</span>
+              </strong>
+            </div>
+            <progress aria-label="标注进度" value={report.data.annotated} max={report.data.total} />
+          </div>
+        )}
+        <div className={s.sceneActions}>
+          <button
+            className="primary"
+            onClick={() => {
+              setNotice('')
+              setRound(null)
+              setImporting(true)
+            }}
+            disabled={importing || locked || dirty}
+          >
+            <Plus size={16} />
+            导入样本
+          </button>
           <button
             onClick={() => download(true)}
             disabled={!report.data}
             title="仅导出场景汇总，省略项目、模型标识及分组"
           >
-            <Download size={16} />
+            <Download size={16} aria-hidden="true" />
             导出外发摘要
           </button>
           <button onClick={() => download(false)} disabled={!report.data}>
-            <Download size={16} />
+            <Download size={16} aria-hidden="true" />
             导出报告
           </button>
-          <button
-            className="primary"
-            onClick={() => {
-              setNotice('')
-              setImporting(true)
-            }}
-            disabled={importing}
-          >
-            <Plus size={16} />
-            导入样本
-          </button>
         </div>
-      </div>
+      </header>
       {notice && (
         <p className={s.notice} role="status">
           {notice}
@@ -1583,33 +1864,76 @@ function AssessmentScene({
             setOffset(0)
             setNotice('样本已导入，可以开始标注。')
             refresh()
-            openSample(item.id)
+            if (!dirty && !locked) openSample(item.id)
           }}
         />
       )}
-      <section className={'panel ' + v.stack} aria-label="评测样本">
-        <div className={v.spread}>
-          <h2>评测样本 {samples.data && <small>共 {samples.data.total} 个</small>}</h2>
-          <div className="row">
+      <section className={'panel ' + v.stack + ' ' + s.library} aria-label="评测样本">
+        <div className={s.libraryToolbar}>
+          <h2>评测样本 {samples.data && <small className={s.count}>共 {samples.data.total} 个</small>}</h2>
+          <div className={s.roundControls}>
+            {round ? (
+              <button
+                type="button"
+                className="fdg-action"
+                disabled={locked}
+                onClick={() => {
+                  resetRound()
+                  setScope('all')
+                }}
+              >
+                结束本轮
+              </button>
+            ) : (
+              <>
+                <select
+                  aria-label="每轮标注目标"
+                  value={target}
+                  disabled={locked}
+                  onChange={(event) => setTarget(Number(event.target.value))}
+                >
+                  {[5, 10, 20].map((goal) => (
+                    <option key={goal} value={goal}>
+                      {goal} 条 / 轮
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="primary fdg-action"
+                  disabled={locked || importing || dirty}
+                  onClick={() => {
+                    setRound({ count: 0, goal: target })
+                    startQueue()
+                  }}
+                >
+                  开始连续标注 <ArrowRight size={15} aria-hidden />
+                </button>
+              </>
+            )}
+          </div>
+          <div className={s.libraryFilters}>
             <label className={s.search}>
               <Search size={15} />
               <input
                 type="search"
                 aria-label="搜索样本"
+                disabled={locked}
                 placeholder="搜索编号或名称"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value)
-                  setOffset(0)
+                  resetRound()
                 }}
               />
             </label>
             <select
               aria-label="按模型过滤"
+              disabled={locked}
               value={modelFilter}
               onChange={(e) => {
                 setModelFilter(e.target.value)
-                setOffset(0)
+                resetRound()
               }}
             >
               <option value="">全部模型</option>
@@ -1622,35 +1946,58 @@ function AssessmentScene({
             <label className={s.check}>
               <input
                 type="checkbox"
-                checked={mineOnly}
+                disabled={locked}
+                checked={scope === 'mine'}
                 onChange={(e) => {
-                  setMineOnly(e.target.checked)
-                  setOffset(0)
+                  setScope(e.target.checked ? 'mine' : 'all')
+                  resetRound()
                 }}
               />
               只看我已标注
             </label>
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={scope === 'pending'}
+                onChange={(e) => {
+                  setScope(e.target.checked ? 'pending' : 'all')
+                  resetRound()
+                }}
+              />
+              只看我待标
+            </label>
+            <DateFilter
+              value={dates}
+              disabled={locked}
+              onApply={(range) => {
+                setDates(range)
+                resetRound()
+              }}
+            />
           </div>
         </div>
         {!samples.data ? (
           <Pending {...samples} />
         ) : samples.data.items.length === 0 ? (
           <div className={v.empty}>
-            {query || modelFilter || mineOnly ? '没有匹配的样本，请调整过滤条件。' : '当前场景还没有样本。'}
+            {query || modelFilter || dates.some(Boolean) || scope !== 'all'
+              ? '没有匹配的样本，请调整过滤条件。'
+              : '当前场景还没有样本。'}
           </div>
         ) : (
           <>
             <ul className={s.samples}>
               {samples.data.items.map((item) => (
                 <li key={item.id} data-selected={selected === item.id}>
-                  <div>
+                  <div className={s.sampleIdentity}>
                     <strong>{item.title}</strong>
                     <small>
                       {item.model} · {item.version} · {item.locale}
                       {item.audio_available && ' · 有音频'}
                     </small>
                   </div>
-                  <small>
+                  <small className={s.sampleReview}>
                     {item.review_count ?? 0} 人标注
                     {item.my_revision != null && (
                       <span className="badge good">我已标注 v{item.my_revision}</span>
@@ -1660,7 +2007,10 @@ function AssessmentScene({
                     type="button"
                     aria-pressed={selected === item.id}
                     aria-label={'打开标注：' + item.title}
-                    onClick={() => openSample(item.id)}
+                    disabled={locked}
+                    onClick={() => {
+                      if (item.id === selected || !dirty || window.confirm(leaveReview)) openSample(item.id)
+                    }}
                   >
                     打开标注
                   </button>
@@ -1669,7 +2019,10 @@ function AssessmentScene({
             </ul>
             {samples.data.total > pageSize && (
               <div className={v.end}>
-                <button disabled={offset === 0} onClick={() => setOffset((value) => value - pageSize)}>
+                <button
+                  disabled={locked || offset === 0}
+                  onClick={() => setOffset((value) => value - pageSize)}
+                >
                   上一页
                 </button>
                 <small>
@@ -1677,7 +2030,7 @@ function AssessmentScene({
                   页
                 </small>
                 <button
-                  disabled={offset + pageSize >= samples.data.total}
+                  disabled={locked || offset + pageSize >= samples.data.total}
                   onClick={() => setOffset((value) => value + pageSize)}
                 >
                   下一页
@@ -1688,7 +2041,26 @@ function AssessmentScene({
         )}
       </section>
       {selected && (
-        <section className={'panel ' + v.stack} aria-label="标注工作区" ref={workspace}>
+        <section
+          className={'panel ' + v.stack + ' ' + s.reviewPanel}
+          aria-label="标注工作区"
+          data-review-workspace=""
+          data-ready={!!detail}
+          ref={workspace}
+          tabIndex={0}
+        >
+          <header className={s.reviewHead}>
+            {detail && (
+              <div>
+                <h2>{detail.sample.title}</h2>
+                <small>
+                  {detail.sample.model} · {detail.sample.version} · {detail.sample.locale} · 准则 v
+                  {detail.sample.rubric_version}
+                </small>
+              </div>
+            )}
+            {round && <ReviewProgress {...round} />}
+          </header>
           {!detail ? (
             <Pending error={detailResource.error} reload={detailResource.reload} />
           ) : (
@@ -1702,17 +2074,42 @@ function AssessmentScene({
                 // Re-base on the server's latest revision; the local draft stays untouched.
                 setSavedDetail({ ...detail, annotation: latest })
               }
-              onSaved={(next) => {
+              state={review}
+              onState={(state) => {
+                setReview(state)
+                setNotice('')
+                setQueueStatus('')
+              }}
+              queueStatus={queueStatus}
+              onSaved={(next, advance) => {
+                // Only the first server-confirmed annotation counts. Edits,
+                // conflicts and continuing without a write earn no progress.
+                if (!detail.annotation && next.annotation?.revision === 1) {
+                  const remaining = samples.data?.total ?? target
+                  setRound((current) => {
+                    if (!current) return null
+                    if (current.count === current.goal)
+                      return { count: 1, goal: Math.min(target, Math.max(1, remaining)) }
+                    return { ...current, count: current.count + 1 }
+                  })
+                }
                 setSavedDetail(next)
-                setNotice('已保存标注并更新统计。')
-                refresh()
+                if (advance) startQueue()
+                else {
+                  setReview('clean')
+                  setNotice('已保存标注并更新统计。')
+                  samples.reload()
+                }
+                report.reload()
               }}
             />
           )}
         </section>
       )}
-      <section className={'panel ' + v.stack} aria-label="统计分析">
-        <h2>统计分析</h2>
+      <section className={'panel ' + v.stack + ' ' + s.analytics} aria-label="统计分析">
+        <h2>
+          <ChartNoAxesCombined aria-hidden="true" /> 统计分析
+        </h2>
         {report.data ? (
           <ReportView data={report.data} spec={spec} api={api} path={path} scenario={scenario} />
         ) : (
@@ -1721,6 +2118,13 @@ function AssessmentScene({
       </section>
     </div>
   )
+}
+
+const sceneIcons = {
+  tts: AudioLines,
+  service: Headset,
+  qa: ShieldCheck,
+  coaching: MessagesSquare,
 }
 
 export default function Assessments({ api, path: contractPath, session, board, link, hash, go }: Context) {
@@ -1750,23 +2154,33 @@ export default function Assessments({ api, path: contractPath, session, board, l
   const select = (next: string) => go(link.slice(1) + '/assessments/' + next)
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
-    <div className={v.stack}>
-      <div className={s.scenarios} role="group" aria-label="评测场景">
-        {Object.entries(scenarios).map(([key, spec]) => (
-          <button key={key} aria-pressed={key === selected} onClick={() => select(key)}>
-            {spec.label}
-          </button>
-        ))}
-        {tauVoice && (
-          <button aria-pressed={selected === 'tau-voice'} onClick={() => select('tau-voice')}>
-            {tauVoice}
-          </button>
-        )}
-        {canCompare && (
-          <button aria-pressed={selected === 'evaluation-runs'} onClick={() => select('evaluation-runs')}>
-            评测配置与对比
-          </button>
-        )}
+    <div className={v.stack + ' ' + s.workbench}>
+      <div className={s.sceneNav} data-assessment-tabs="" role="group" aria-label="评测场景">
+        <div className={s.sceneTabs}>
+          {Object.entries(scenarios).map(([key, spec]) => {
+            const Icon = sceneIcons[key as keyof typeof sceneIcons] ?? AudioLines
+            return (
+              <button key={key} aria-pressed={key === selected} onClick={() => select(key)}>
+                <Icon size={16} aria-hidden="true" />
+                {spec.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className={s.evalTabs}>
+          {tauVoice && (
+            <button aria-pressed={selected === 'tau-voice'} onClick={() => select('tau-voice')}>
+              <FlaskConical size={16} aria-hidden="true" />
+              {tauVoice}
+            </button>
+          )}
+          {canCompare && (
+            <button aria-pressed={selected === 'evaluation-runs'} onClick={() => select('evaluation-runs')}>
+              <ChartNoAxesCombined size={16} aria-hidden="true" />
+              评测配置与对比
+            </button>
+          )}
+        </div>
       </div>
       {tauVoice && selected === 'tau-voice' ? (
         <TauVoice key={path} api={api} path={path + '/benchmarks/tau-voice'} />

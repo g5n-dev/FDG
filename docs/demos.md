@@ -52,6 +52,16 @@ FDG_VERIFY_BUILD=1 FDG_TEST_FRONTEND=next .venv/bin/python -B -m pytest -q scrip
 
 [录制脚本](../scripts/demos/record.py)与[额度及委托场景](../scripts/demos/governance.py)负责操作与断言，[录制画框](../scripts/demos/stage.html)只绘制字幕和点击标记。`FDG_DEMO_PROOFS` 可以指向本机临时目录，额外保存各步骤的无光标截图。时间戳和一次性测试回执号会随运行变化。检查时应比较业务结果、可见范围与画面，避免用文件散列判断语义一致性。
 
+## 更新中英文首页的四张截图
+
+在上面的隔离构建完成后运行[控制台截图脚本](../scripts/demos/console.py)。脚本在临时租户中复现 FDE 大盘、MCP 目录登记、TTS 版本对比和客服打断标注，不使用真实录音、业务账号或外部工具。
+
+```sh
+FDG_VERIFY_BUILD=1 FDG_TEST_FRONTEND=next .venv/bin/python -B -m pytest -q scripts/demos/console.py
+```
+
+运行成功后会覆盖 `docs/media/` 下的 `dashboard.png`、`connectors.png`、`tts-comparison.png` 和 `agent-annotation.png`。发布前核对两版各 8 条输入、拟人度增加 1.25 分、发音准确性减少 0.5 分、首段音频延迟减少 160 ms，以及预约更正时的 300 ms 让话时延。评分和时序均为演示数据。
+
 ## 生成可离线搜索的单文件文档
 
 要带着演示做技术分享，可以把首页、手册、设计书、架构图和分步画面合并成一个 HTML 文件。请在仓库根目录运行。下面的示例将文档构建工具安装到独立目录，不改变应用的 Python 或前端依赖。
@@ -66,7 +76,7 @@ artifacts/open-source/reader-env/bin/python scripts/demos/guide.py \
   --mermaid artifacts/open-source/tools/node_modules/mermaid/dist/mermaid.min.js
 ```
 
-在浏览器中打开 `artifacts/open-source/FDG-Guide.html`。从首页打开「切换项目类型与权限」，可以对照四类 AI 项目在不同观测与回放条件下的验收依据。搜索“盲标”或“A2UI”可跳到相应章节。动图下方可切换为单步查看，系统设置为减少动态效果时默认展示首步。正文、图表和演示已嵌入文件。源码、样例、历史原型链接需要保留仓库目录，本机应用链接需要先启动服务。
+在浏览器中打开 `artifacts/open-source/FDG-Guide.html`。从首页打开「切换项目类型与权限」，可以对照四类 AI 项目在不同观测与回放条件下的验收依据。搜索“盲标”或“A2UI”可跳到相应章节。动图下方可切换为单步查看，系统设置为减少动态效果时默认展示首步。中英文首页的截图、正文、图表和演示已嵌入文件。源码、样例、历史原型链接需要保留仓库目录，本机应用链接需要先启动服务。
 
 [构建脚本](../scripts/demos/guide.py)只应处理可信的项目文档和本机脚本，生成的文件保留 Markdown 中的 HTML。分享前按[发布检查清单](release-checklist.md)核对内容和素材许可。
 

@@ -1,7 +1,22 @@
 'use client'
 
-import { Workflow } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Calculator,
+  CalendarClock,
+  CircleCheck,
+  Database,
+  FileChartColumn,
+  GitCompareArrows,
+  History,
+  ListFilter,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  ScanSearch,
+  Workflow,
+} from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api } from '../../lib/types'
 import { Pending, time, useResource } from '../evidence/shared'
@@ -22,6 +37,16 @@ const stages = {
   compare: '批次对比',
   report: '生成报告',
 } as const
+type Stage = keyof typeof stages
+const stageIcons = {
+  select: ListFilter,
+  evaluate: Calculator,
+  compare: GitCompareArrows,
+  report: FileChartColumn,
+}
+const stageIds = Object.keys(stages) as Stage[]
+const stepStatuses = { completed: '完成', waiting: '待补证', pending: '待执行' } as const
+type StepStatus = keyof typeof stepStatuses
 const statuses = {
   queued: '已排队',
   running: '正在运行',
@@ -74,7 +99,7 @@ type Execution<C> = {
   message?: string | null
   as_of?: string
   selection?: Selection
-  steps?: { id: keyof typeof stages; status: 'completed' | 'waiting' | 'pending' }[]
+  steps?: { id: Stage; status: StepStatus }[]
   comparison?: C
 }
 type DeskPlan = { id: string; name: string; adapter: string; definitions: { scenario?: string }[] }
@@ -97,6 +122,27 @@ function Failure({ message }: { message: string }) {
       {message}
     </p>
   ) : null
+}
+
+function StageRail({ steps, label }: { steps: { id: Stage; status?: StepStatus }[]; label: string }) {
+  return (
+    <ol aria-label={label} className={s.stages}>
+      {steps.map(({ id, status }) => {
+        const Icon = status === 'completed' ? CircleCheck : stageIcons[id]
+        return (
+          <li key={id} data-status={status}>
+            <div className={s.stageIcon}>
+              <Icon size={17} aria-hidden="true" />
+            </div>
+            <div className={s.stageText}>
+              <strong>{stages[id]}</strong>
+              {status && <small>{stepStatuses[status]}</small>}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
 
 function SourceEditor({
@@ -125,9 +171,14 @@ function SourceEditor({
   const scenario = plannedScenario ?? preferredScenario
 
   return (
-    <fieldset className={s.source}>
-      <legend>{side === 'left' ? '基线来源' : '候选来源'}</legend>
-      <div className={f.fields}>
+    <fieldset className={s.source} data-side={side}>
+      <legend>
+        <span>
+          <Database size={14} aria-hidden="true" />
+          {side === 'left' ? '基线来源' : '候选来源'}
+        </span>
+      </legend>
+      <div className={s.sourceFields}>
         <label className={f.field}>
           <strong>来源类型</strong>
           <select
@@ -158,7 +209,7 @@ function SourceEditor({
           </select>
         </label>
       </div>
-      <div className={f.fields}>
+      <div className={s.sourceFields}>
         {[
           ['dataset', '数据集名称'],
           ['dataset-version', '数据集版本'],
@@ -270,6 +321,7 @@ function Editor({
   adapters,
   onSaved,
   morePlans,
+  formRef,
 }: {
   api: Api
   url: string
@@ -277,6 +329,7 @@ function Editor({
   adapters: DeskAdapter[]
   onSaved: (workflow: WorkflowConfig) => void
   morePlans?: ReactNode
+  formRef: RefObject<HTMLFormElement | null>
 }) {
   const [policy, setPolicy] = useState<Policy>('common')
   const [busy, setBusy] = useState(false)
@@ -326,18 +379,14 @@ function Editor({
     )
 
   return (
-    <form aria-label="新建评测编排" className={'panel ' + v.stack} onSubmit={submit}>
+    <form aria-label="新建评测编排" className={'panel ' + s.panel} ref={formRef} onSubmit={submit}>
       <h2>
         <Workflow aria-hidden="true" />
         新建评测编排
       </h2>
-      <ol aria-label="编排步骤" className={s.stages}>
-        {Object.values(stages).map((name) => (
-          <li key={name}>{name}</li>
-        ))}
-      </ol>
+      <StageRail label="编排步骤" steps={stageIds.map((id) => ({ id }))} />
       <fieldset disabled={busy} className={f.form}>
-        <div className={f.fields}>
+        <div className={s.settings}>
           <label className={f.field}>
             <strong>编排名称</strong>
             <input name="name" required maxLength={100} />
@@ -365,19 +414,19 @@ function Editor({
             />
           </label>
         </div>
-        <small>
+        <small className={s.policy}>
           {policy === 'common'
             ? '两侧须来自同场景的项目样本，并且任务标识可在同一数据集版本或同一命名空间中对齐。'
             : '按各自条件抽取数据，存在可对齐任务时显示配对指标。样本上限只作用于项目样本。'}
         </small>
-        <div className={v.two}>
+        <div className={s.sourcePair}>
           <SourceEditor side="left" plans={plans} adapters={adapters} common={policy === 'common'} />
           <SourceEditor side="right" plans={plans} adapters={adapters} common={policy === 'common'} />
         </div>
       </fieldset>
       <Failure message={error} />
-      <div className={v.spread}>
-        <div>{morePlans}</div>
+      <div className={s.formActions}>
+        {morePlans}
         <button className="primary" disabled={busy}>
           {busy ? '正在保存…' : '保存评测编排'}
         </button>
@@ -396,7 +445,7 @@ function SelectionView({
   asOf?: string
 }) {
   return (
-    <section aria-label={heading} className={v.stack}>
+    <section aria-label={heading} className={s.selection}>
       <div className={v.spread}>
         <strong>{heading}</strong>
         {asOf && <small>取数时点 {time(asOf)}</small>}
@@ -404,14 +453,18 @@ function SelectionView({
           <small>符合条件的共同任务 {selection.shared_available} 个</small>
         )}
       </div>
-      <div className={v.two}>
+      <div className={s.sourcePair}>
         {(['left', 'right'] as const).map((side) => {
           const item = selection[side]
           return (
-            <div key={side} className={s.measure}>
-              <strong>
-                {side === 'left' ? '基线' : '候选'} · 选中 {item.selected} / 可用 {item.available}
-              </strong>
+            <div key={side} className={s.measure} data-side={side}>
+              <strong className={s.measureLabel}>{side === 'left' ? '基线' : '候选'}</strong>
+              <div className={s.count}>
+                <span>
+                  <b>{item.selected}</b> 选中
+                </span>
+                <small>{item.available} 可用</small>
+              </div>
               {!!item.unkeyed && <small>未归档样本 {item.unkeyed} 条</small>}
               {item.reason && <small>{item.reason}</small>}
             </div>
@@ -520,28 +573,32 @@ function WorkflowRuns<C>({
   const planName = (side: Source) => plans.find((plan) => plan.id === side.plan_id)?.name ?? side.plan_id
 
   return (
-    <div className={v.stack}>
-      <section aria-label="执行评测编排" className={'panel ' + v.stack}>
+    <div className={s.workspace}>
+      <section aria-label="执行评测编排" className={'panel ' + s.panel}>
         <div className={v.spread}>
           <h2>{workflow.name}</h2>
-          <small>
+          <small className={s.schedule} data-enabled={workflow.enabled}>
+            <CalendarClock size={15} aria-hidden="true" />
             {workflow.interval_minutes
               ? `每 ${workflow.interval_minutes} 分钟 · ${workflow.enabled ? '定时运行已启用' : '定时运行已暂停'}`
               : '手动触发'}
           </small>
         </div>
-        <small>
-          {workflow.policy === 'common' ? '仅取两侧共同任务' : '两侧独立抽取'} · 每侧最多 {workflow.limit}{' '}
-          个项目样本
-        </small>
-        <div className={v.two}>
+        <div className={s.details}>
+          <small>
+            {workflow.policy === 'common' ? '仅取两侧共同任务' : '两侧独立抽取'} · 每侧最多 {workflow.limit}{' '}
+            个项目样本
+          </small>
+          {workflow.next_due && workflow.enabled && <small>下次运行 {time(workflow.next_due)}</small>}
+          {workflow.message && <small>{workflow.message}</small>}
+        </div>
+        <div className={s.sourcePair}>
           {(['left', 'right'] as const).map((key) => {
             const side = workflow[key]
             return (
-              <div key={key} className={s.measure}>
-                <strong>
-                  {key === 'left' ? '基线' : '候选'} · {planName(side)}
-                </strong>
+              <div key={key} className={s.measure} data-side={key}>
+                <strong className={s.measureLabel}>{key === 'left' ? '基线' : '候选'}</strong>
+                <b>{planName(side)}</b>
                 <small>{description(side)}</small>
                 <small>
                   {side.kind === 'latest_run' ? '最新已保存批次' : '项目样本'}
@@ -553,9 +610,11 @@ function WorkflowRuns<C>({
             )
           })}
         </div>
-        {workflow.next_due && workflow.enabled && <small>下次运行 {time(workflow.next_due)}</small>}
-        {workflow.message && <small>{workflow.message}</small>}
-        <div className={v.actions}>
+        <div className={s.runActions}>
+          <button type="button" className="primary" disabled={busy} onClick={() => void mutate('run')}>
+            <Play size={15} aria-hidden="true" />
+            运行编排
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -563,13 +622,16 @@ function WorkflowRuns<C>({
               setPreview(true)
             }}
           >
+            <ScanSearch size={16} aria-hidden="true" />
             预览选数
-          </button>
-          <button type="button" className="primary" disabled={busy} onClick={() => void mutate('run')}>
-            运行编排
           </button>
           {workflow.interval_minutes != null && (
             <button type="button" disabled={busy} onClick={() => void mutate('toggle')}>
+              {workflow.enabled ? (
+                <Pause size={15} aria-hidden="true" />
+              ) : (
+                <CalendarClock size={15} aria-hidden="true" />
+              )}
               {workflow.enabled ? '暂停定时运行' : '启用定时运行'}
             </button>
           )}
@@ -586,9 +648,12 @@ function WorkflowRuns<C>({
             <Pending {...preview} />
           ))}
       </section>
-      <section aria-label="编排运行记录" className={'panel ' + v.stack}>
+      <section aria-label="编排运行记录" className={'panel ' + s.panel}>
         <div className={v.spread}>
-          <h2>编排运行记录</h2>
+          <h2>
+            <History size={17} aria-hidden="true" />
+            编排运行记录
+          </h2>
           <button
             type="button"
             onClick={() => {
@@ -596,6 +661,7 @@ function WorkflowRuns<C>({
               reload()
             }}
           >
+            <RefreshCw size={15} aria-hidden="true" />
             刷新运行
           </button>
         </div>
@@ -636,16 +702,7 @@ function WorkflowRuns<C>({
                 {statuses[execution.status]}
                 {execution.message ? ' · ' + execution.message : ''}
               </p>
-              {!!execution.steps?.length && (
-                <ol aria-label="本次执行步骤" className={s.stages}>
-                  {execution.steps.map((step) => (
-                    <li key={step.id} data-status={step.status}>
-                      {stages[step.id]} ·{' '}
-                      {{ completed: '完成', waiting: '待补证', pending: '待执行' }[step.status]}
-                    </li>
-                  ))}
-                </ol>
-              )}
+              {!!execution.steps?.length && <StageRail label="本次执行步骤" steps={execution.steps} />}
               {execution.selection && (
                 <SelectionView selection={execution.selection} heading="本次选数" asOf={execution.as_of} />
               )}
@@ -676,45 +733,55 @@ export default function EvaluationWorkflows<C>({
 }) {
   const [selected, setSelected] = useState('')
   const [offset, setOffset] = useState(0)
+  const editor = useRef<HTMLFormElement>(null)
+  const savedList = useRef<HTMLElement>(null)
+  const revealSaved = useRef('')
   const workflows = useResource<Page<WorkflowConfig>>(api, url + '?limit=20&offset=' + offset)
   const active = workflows.data?.items.find((item) => item.id === selected) ?? workflows.data?.items[0]
+  const activeId = active?.id
+
+  useEffect(() => {
+    if (!activeId || activeId !== revealSaved.current) return
+    revealSaved.current = ''
+    savedList.current?.scrollIntoView({ block: 'start' })
+    savedList.current?.focus({ preventScroll: true })
+  }, [activeId])
 
   return (
-    <div className={v.stack}>
-      <Editor
-        api={api}
-        url={url}
-        plans={plans}
-        adapters={adapters}
-        morePlans={morePlans}
-        onSaved={(workflow) => {
-          setSelected(workflow.id)
-          setOffset(0)
-          workflows.reload()
-        }}
-      />
-      {workflows.data ? (
-        <>
-          {active && (
-            <section className={'panel ' + v.stack} aria-label="已保存编排列表">
-              <label className={f.field}>
-                <strong>已保存编排</strong>
-                <select value={active.id} onChange={(event) => setSelected(event.target.value)}>
-                  {workflows.data.items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Paging offset={offset} next={workflows.data.next_offset} onPage={setOffset} />
-            </section>
+    <div className={s.workspace}>
+      {active && workflows.data && (
+        <section
+          className={'panel ' + s.panel + ' ' + s.saved}
+          aria-label="已保存编排列表"
+          ref={savedList}
+          tabIndex={-1}
+        >
+          <label className={f.field}>
+            <strong>已保存编排</strong>
+            <select value={active.id} onChange={(event) => setSelected(event.target.value)}>
+              {workflows.data.items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!!plans.length && (
+            <button
+              type="button"
+              onClick={() => {
+                editor.current?.scrollIntoView({ block: 'start' })
+                editor.current
+                  ?.querySelector<HTMLInputElement>('[name="name"]')
+                  ?.focus({ preventScroll: true })
+              }}
+            >
+              <Plus size={16} aria-hidden="true" />
+              新建评测编排
+            </button>
           )}
-          {!active && <div className={'panel ' + v.empty}>暂无已保存的评测编排。</div>}
-          {!!offset && !active && <Paging offset={offset} onPage={setOffset} />}
-        </>
-      ) : (
-        <Pending {...workflows} />
+          <Paging offset={offset} next={workflows.data.next_offset} onPage={setOffset} />
+        </section>
       )}
       {active && (
         <WorkflowRuns<C>
@@ -726,6 +793,30 @@ export default function EvaluationWorkflows<C>({
           onToggle={workflows.reload}
           renderComparison={renderComparison}
         />
+      )}
+      <Editor
+        api={api}
+        url={url}
+        plans={plans}
+        adapters={adapters}
+        formRef={editor}
+        morePlans={morePlans}
+        onSaved={(workflow) => {
+          revealSaved.current = workflow.id
+          setSelected(workflow.id)
+          setOffset(0)
+          workflows.reload()
+        }}
+      />
+      {workflows.data ? (
+        !active && (
+          <>
+            <div className={'panel ' + v.empty}>暂无已保存的评测编排。</div>
+            {!!offset && <Paging offset={offset} onPage={setOffset} />}
+          </>
+        )
+      ) : (
+        <Pending {...workflows} />
       )}
     </div>
   )

@@ -1,6 +1,6 @@
 'use client'
 import dynamic from 'next/dynamic'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import type { WorkspaceProps } from '../../lib/types'
 import { describe } from '../../lib/api'
+import { PageHeader } from '../ui/PageHeader'
 import { Pending, useResource } from '../evidence/shared'
 import { ContractForm, ContractView } from './Contract'
 import {
@@ -150,16 +151,17 @@ function Intro({
   }
   return (
     <div className={s.stack}>
-      <div className={s.spread}>
-        <div>
-          <h1>语音客服与智能质检</h1>
-          <p>选择合成通话练习，或为自己的项目配置合同目标。</p>
-        </div>
-        <a className="btn" href="#voice/new">
-          <Plus size={16} />
-          新建语音项目
-        </a>
-      </div>
+      <PageHeader
+        title="语音客服与智能质检"
+        description="选择合成通话练习，或为自己的项目配置合同目标。"
+        inGrid
+        actions={
+          <a className="btn primary" href="#voice/new">
+            <Plus size={16} />
+            新建语音项目
+          </a>
+        }
+      />
       <div className={s.two}>
         {order.map((kind) => {
           const service = kind === 'service'
@@ -614,6 +616,15 @@ function Project(
   const { api, go, session, projects, projectId, version, tab, id } = props
   const path = base + '/' + encodeURIComponent(projectId) + '/contracts/' + version
   const response = useResource<Board>(api, path)
+  const projectTabs = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const strip = projectTabs.current
+    const active = strip?.querySelector('a[aria-current]')
+    if (tab !== 'assessments' || !strip || !active || strip.scrollWidth <= strip.clientWidth) return
+    const frame = strip.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    strip.scrollLeft += item.left + item.width / 2 - (frame.left + frame.width / 2)
+  }, [tab, response.data])
   if (!response.data)
     return (
       <>
@@ -682,10 +693,13 @@ function Project(
         <div>
           <h1>{c.demo_kind ? demoNames[c.demo_kind] : '语音客服'}</h1>
           <p>
-            {c.name} · {c.start_date} 至 {c.end_date}
+            {c.name} ·{' '}
+            <span className={s.dateRange}>
+              {c.start_date} 至 {c.end_date}
+            </span>
           </p>
         </div>
-        <div className="row">
+        <div className={'row ' + s.projectActions}>
           <a className="btn" href="#voice/new">
             <Plus size={15} />
             新建语音项目
@@ -746,7 +760,11 @@ function Project(
       {!['flows', 'progress', 'work', 'replay', 'assistant', 'tree', 'assessments'].includes(tab) && (
         <North {...context} />
       )}
-      <nav className={s.tabs} aria-label="语音项目视图">
+      <nav
+        className={tab === 'assessments' ? s.tabs + ' ' + s.assessmentTabs : s.tabs}
+        aria-label="语音项目视图"
+        ref={projectTabs}
+      >
         {tabs.map(([key, name]) => (
           <a
             key={key}

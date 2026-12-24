@@ -1,52 +1,340 @@
-.source {
+.workspace,
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+
+.workspace {
+  gap: 18px;
+}
+
+.panel {
+  gap: 18px;
+  padding: clamp(16px, 2.25cqw, 26px);
+  border: 1px solid var(--assessment-line, #d9e5e5);
+  border-radius: 15px;
+  background: var(--assessment-surface, #fff);
+  color: var(--assessment-ink, #132f34);
+  scroll-margin-top: 18px;
+}
+
+.panel h2 {
+  font-size: clamp(17px, 1.75cqw, 22px);
+  font-weight: 700;
+}
+
+.panel :is(button, select, input:not([type='checkbox'])) {
+  min-height: 44px;
+}
+
+.saved {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 16px;
+}
+
+.saved > label {
+  max-width: 34rem;
+}
+
+.saved > button {
+  justify-self: end;
+}
+
+.saved > div {
+  grid-column: 1 / -1;
+}
+
+.settings,
+.sourcePair,
+.sourceFields {
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+
+.sourcePair {
+  grid-template-columns: repeat(auto-fit, minmax(min(304px, 100%), 1fr));
+  gap: 14px;
+}
+
+.sourceFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.source {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
   margin: 0;
-  padding: 12px;
-  border: 1px solid #dce6e1;
-  border-radius: 9px;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--assessment-line, #d9e5e5);
+  border-radius: 12px;
+  background: #f7faf9;
+}
+
+.source[data-side='right'] {
+  background: #f6f9fc;
+  border-color: #dce6ed;
 }
 
 .source legend {
+  max-width: 100%;
   padding: 0 6px;
-  color: #274f42;
+  margin-inline-start: -6px;
+}
+
+.source legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--assessment-accent, #08745f);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 680;
+}
+
+.source[data-side='right'] legend span,
+.measure[data-side='right'] .measureLabel {
+  color: #345c83;
+}
+
+.sourceFields select,
+.sourceFields input {
+  background: var(--assessment-surface, #fff);
+}
+
+.policy {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--assessment-tint, #edf6f3);
 }
 
 .stages {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.stages li,
-.measure {
-  padding: 8px 10px;
-  border: 1px solid #e1e9e5;
-  border-radius: 8px;
-  background: #f3f7f5;
-  font-size: 13px;
-  color: #274f42;
+.stages li {
+  --stage-color: var(--assessment-muted, #506771);
+  --stage-background: #f5f8f8;
+  --stage-icon-background: #e9efef;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  min-height: 64px;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--assessment-line, #d9e5e5);
+  border-radius: 10px;
+  background: var(--stage-background);
+  color: var(--stage-color);
 }
 
-.stages li[data-status='waiting'],
-p.status[data-status='waiting'],
+.stages li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  inset-inline-end: -9px;
+  width: 8px;
+  border-top: 1px solid #a3b8ba;
+}
+
+.stages li[data-status='completed'] {
+  --stage-color: #086b55;
+  --stage-background: #edf7f3;
+  --stage-icon-background: #dcefe7;
+}
+
+.stages li[data-status='waiting'] {
+  --stage-color: #85480f;
+  --stage-background: #fff8ee;
+  --stage-icon-background: #f9ead4;
+}
+
+.stageIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--stage-icon-background);
+  color: var(--stage-color);
+}
+
+.stageText {
+  display: grid;
+  gap: 2px;
+  line-height: 1.35;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.stageText strong {
+  font-weight: 650;
+}
+
+.panel .stageText small {
+  color: var(--stage-color);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.details,
+.formActions,
+.runActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.details {
+  justify-content: space-between;
+}
+
+.formActions {
+  justify-content: flex-end;
+  padding-top: 14px;
+  border-top: 1px solid var(--assessment-line, #d9e5e5);
+}
+
+.formActions > :global(.primary) {
+  margin-inline-start: auto;
+}
+
+.runActions {
+  padding-top: 14px;
+  border-top: 1px solid var(--assessment-line, #d9e5e5);
+}
+
+.schedule,
+p.status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: #edf2f3;
+  font-weight: 650;
+}
+
+.schedule[data-enabled='true'],
+p.status[data-status='completed'] {
+  color: #086b55;
+  background: #e5f4ed;
+}
+
+p.status[data-status='queued'],
+p.status[data-status='running'] {
+  color: #345c83;
+  background: #eaf1f8;
+}
+
+p.status[data-status='waiting'] {
+  color: #85480f;
+  background: #fff3e0;
+}
+
 p.status[data-status='failed'] {
-  color: #8c4d18;
+  color: #9d3434;
+  background: #fff0ed;
+}
+
+.selection {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--assessment-line, #d9e5e5);
 }
 
 .measure {
   display: grid;
-  gap: 4px;
+  align-content: start;
+  gap: 3px;
   min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid #dcebe6;
+  border-inline-start: 3px solid #52a088;
+  border-radius: 9px;
+  background: #f4faf7;
+  font-size: 13px;
 }
 
-p.status {
-  font-weight: 650;
-  color: #274f42;
+.measure[data-side='right'] {
+  border-color: #dee8ef;
+  border-inline-start-color: #719bb7;
+  background: #f5f9fc;
+}
+
+.measureLabel {
+  color: var(--assessment-accent, #08745f);
+  font-weight: 675;
+}
+
+.count {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: var(--assessment-muted, #506771);
+}
+
+.count b {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  color: var(--assessment-ink, #132f34);
+}
+
+@container voice (max-width: 560px) {
+  .stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stages li:nth-child(2)::after {
+    display: none;
+  }
+
+  .runActions > :global(.primary) {
+    flex-basis: 100%;
+  }
+
+  .runActions > :not(:global(.primary)) {
+    flex: 1 1 auto;
+  }
+
+  .saved {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .saved > button {
+    justify-self: start;
+  }
+}
+
+@container voice (max-width: 350px) {
+  .sourceFields:first-of-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source {
+    padding-inline: 12px;
+  }
 }

@@ -574,7 +574,7 @@ def test_environment_group_stays_identifiable_through_detail_and_return(
 ):
     from fdg.main import create_app
     from tests.support import client_for
-    from tests.test_capabilities import commit, request_body, sample, PENDING
+    from tests.test_capabilities import PENDING, commit, request_body, sample
 
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
@@ -707,6 +707,69 @@ def test_month_trend_and_snapshot_drill_preserve_gaps_scope_and_return(
     expect(trend).to_have_count(0)
     page.reload()
     expect(picker).to_have_value("revision")
+
+
+@pytest.mark.parametrize("width", [320, 1440])
+def test_month_range_filters_only_the_utc_trend_and_resets(
+    logged_page, tmp_path, width
+):
+    monthly_samples(tmp_path)
+    page = logged_page(width=width)
+    panel = page.get_by_role("region", name="样本溯源")
+    panel.get_by_role("button", name="展开样本溯源").click()
+    panel.get_by_label("样本分组").select_option("month")
+    trend = panel.get_by_role("region", name="入库月份趋势")
+    start, end = (trend.get_by_label(label) for label in ("起始月份", "结束月份"))
+    months = trend.locator("[data-month]")
+    expect(start).to_have_value("2023-06")
+    expect(end).to_have_value("2024-05")
+    expect(months).to_have_count(12)
+    groups = panel.locator("[data-cohort]")
+    full_table = groups.all_text_contents()
+    total = page.locator("[data-aggregate]").inner_text()
+
+    start.fill("2024-02")
+    end.fill("2024-04")
+    expect(months).to_have_count(3)
+    expect(trend).to_contain_text("有证据 / 样本 1 / 3")
+    expect(trend).to_contain_text("33.3%")
+    expect(trend).to_contain_text("月中位数 50.0%")
+    expect(trend).to_contain_text("月 P90 90.0%")
+    expect(trend).to_contain_text("没有相邻的有效月份")
+    expect(trend).to_contain_text("月份未知 1 条 · 更早 2 条 · 更晚 2 条")
+    expect(trend.get_by_role("link", name="2024-02 · 待补证 2 条")).to_have_attribute(
+        "href", "#samples//jc/missing/month/2024-02"
+    )
+    start.fill("2024-03")
+    end.fill("2024-03")
+    expect(trend).to_contain_text("所选区间没有入库样本")
+    expect(trend).not_to_contain_text(re.compile(r"NaN|Infinity|%|P90"))
+    expect(trend.get_by_role("link")).to_have_count(0)
+
+    for value, message in (
+        ("", "请选择起始月份和结束月份"),
+        ("2024-04", "起始月份不能晚于结束月份"),
+        ("2023-03", "最多可选 12 个月"),
+        ("0001-01", "最多可选 12 个月"),
+    ):
+        start.fill(value)
+        expect(trend).to_contain_text(message)
+        expect(months).to_have_count(0)
+        expect(trend).not_to_contain_text(re.compile(r"NaN|Infinity|%"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    start.fill("2022-12")
+    end.fill("2022-12")
+    expect(months).to_have_count(1)
+    expect(months).to_have_attribute("href", "#samples//jc/all/month/2022-12")
+    expect(trend).to_contain_text("有证据 / 样本 1 / 1")
+    assert groups.all_text_contents() == full_table
+    expect(page.locator("[data-aggregate]")).to_have_text(total)
+    trend.get_by_role("button", name="恢复默认").click()
+    expect(start).to_have_value("2023-06")
+    expect(end).to_have_value("2024-05")
+    expect(months).to_have_count(12)
+    expect(trend).to_contain_text("有证据 / 样本 3 / 6")
 
 
 def test_month_trend_does_not_compare_nonadjacent_or_undated_samples(

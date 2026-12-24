@@ -4,9 +4,9 @@ import argparse
 import base64
 import html
 import json
-from pathlib import Path
 import posixpath
 import re
+from pathlib import Path
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -22,6 +22,8 @@ MENU = {
     "技术": {
         "docs/architecture.md": "架构设计",
         "docs/runtime.md": "运行实现",
+        "docs/voice-agent-assessments.md": "语音与 Agent 评测",
+        "manual/site-scan.md": "原站扫描与建模",
         "docs/extensions.md": "扩展开发",
         "docs/README.md": "完整文档",
     },
@@ -42,6 +44,14 @@ def blob(path):
     return (
         "data:image/" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
     )
+
+
+def inline_image(match):
+    # Only direct media files may be embedded, including after resolving symlinks.
+    path = Path(match["path"])
+    if path.resolve(strict=True) != path.absolute():
+        raise ValueError(f"无效的手册图片路径：{match['path']}")
+    return match["prefix"] + '"' + blob(path) + '"'
 
 
 def key(name):
@@ -70,7 +80,7 @@ def render_charts(markup, mermaid):
             r'<pre><code class="language-mermaid">(.*?)</code></pre>',
             chart,
             markup,
-            flags=re.S,
+            flags=re.DOTALL,
         )
         browser.close()
         return result
@@ -140,9 +150,11 @@ def build(proofs, mermaid):
             r'<figure data-kind="\1" aria-label="\2"></figure>',
             data,
         )
-        data = data.replace(
-            'src="docs/media/cover.svg"',
-            'src="' + blob(Path("docs/media/cover.svg")) + '"',
+        data = re.sub(
+            r"""(?P<prefix><img\b[^>]*?\ssrc=)(["'])"""
+            r"(?P<path>docs/media/(?:cover\.svg|[\w-][\w.-]*\.png))\2",
+            inline_image,
+            data,
         )
         pages[key(file)] = data.replace(
             "<table>", '<div class="scroll"><table>'

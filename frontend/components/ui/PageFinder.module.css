@@ -1,0 +1,116 @@
+button.trigger {
+  gap: 9px;
+  color: var(--muted);
+  padding: 5px 8px 5px 11px;
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  min-height: 36px;
+  white-space: nowrap;
+  font-weight: 450;
+}
+.trigger kbd {
+  margin-left: 24px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: 11px/1.5 var(--font);
+  background: var(--surface);
+}
+.dialog {
+  width: min(94vw, 548px);
+  padding: 0;
+  max-height: 85dvh;
+  margin-top: min(12vh, 130px);
+  border: 1px solid var(--line);
+}
+.input,
+.results a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+}
+.input {
+  padding: 10px 14px 10px 20px;
+  color: var(--brand);
+  border-bottom: 1px solid var(--line);
+}
+.input input {
+  flex: 1;
+  padding: 9px 0;
+  font-size: 16px;
+  border: none;
+}
+.input:focus-within {
+  box-shadow: inset 0 -2px var(--brand);
+}
+.input input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.results {
+  max-height: min(52dvh, 420px);
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+}
+.results a {
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 7px 13px;
+  font-weight: 530;
+}
+.results a[aria-current] {
+  color: var(--brand);
+  background: var(--surface-subtle);
+}
+.results a:is(:hover, :focus-visible) {
+  text-decoration: none;
+  background: var(--surface-accent);
+}
+.results a:focus-visible {
+  outline-offset: -2px;
+}
+.results svg {
+  color: var(--brand);
+}
+.results small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 450;
+}
+.results p {
+  padding: 34px 8px;
+  text-align: center;
+  color: var(--muted);
+}
+.dialog footer {
+  padding: 10px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1270px) {
+  button.trigger {
+    padding: 6px;
+    width: 36px;
+    flex: none;
+    background: transparent;
+    border-color: transparent;
+  }
+  .trigger kbd,
+  .trigger span {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .dialog footer {
+    display: none;
+  }
+  .dialog {
+    margin-top: 4dvh;
+  }
+}

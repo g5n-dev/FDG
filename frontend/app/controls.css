@@ -1,0 +1,137 @@
+/* Keep native form controls, including typeahead, platform calendars and touch pickers.
+   Embedded review and capability pages share these rules inside the console. */
+.fdg-shell :is(select, input:is([type='date'], [type='month'], [type='datetime-local'])) {
+  min-width: 0;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color var(--action-duration),
+    box-shadow var(--action-duration);
+}
+.fdg-shell
+  :is(select, input:is([type='date'], [type='month'], [type='datetime-local'])):enabled:focus-visible {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.fdg-shell :is(select, input:is([type='date'], [type='month'], [type='datetime-local'])):disabled {
+  background-color: var(--surface-subtle);
+  border-color: var(--line-soft);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.fdg-shell :is(select, input)[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.fdg-shell input:is([type='date'], [type='month'], [type='datetime-local']) {
+  min-height: 42px;
+  padding: 7px 10px;
+}
+.fdg-shell input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  padding: 4px;
+  margin-inline-start: 0;
+  border-radius: 5px;
+}
+.fdg-shell input:enabled::-webkit-calendar-picker-indicator:hover {
+  background-color: var(--surface-accent);
+}
+.fdg-shell select:enabled {
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .fdg-shell :is(select, input:is([type='date'], [type='month'], [type='datetime-local'])) {
+    min-height: 44px;
+  }
+}
+@media (forced-colors: none) {
+  /* The tenant picker already has its own inline icon. Never style listboxes. */
+  .fdg-shell .wb-view select:where(:not([multiple], [size])) {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23546b65' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    padding-inline-end: 27px;
+    text-overflow: ellipsis;
+  }
+}
+/* Only opt into customizable selects where both the trigger and the popup
+   can be styled. No portal, ARIA emulation, or second set of options. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    .fdg-shell :is(.wb-view, .tenant-control) select:where(:not([multiple], [size])),
+    .fdg-shell :is(.wb-view, .tenant-control) select:where(:not([multiple], [size]))::picker(select) {
+      appearance: base-select;
+    }
+    .fdg-shell :is(.wb-view, .tenant-control) select:where(:not([multiple], [size])) {
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .fdg-shell select::picker-icon {
+      display: none;
+    }
+    .fdg-shell .wb-view select:open {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2308735e' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 10 4-4 4 4'/%3E%3C/svg%3E");
+    }
+    .tenant-control:has(select:open) > svg:last-child {
+      transform: rotate(180deg);
+    }
+    .fdg-shell select:open {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px #08735e1a;
+    }
+    .fdg-shell select::picker(select) {
+      padding: 5px;
+      margin-block: 4px;
+      position-area: bottom span-right;
+      position-try-fallbacks:
+        flip-block,
+        flip-inline,
+        flip-block flip-inline,
+        bottom,
+        top;
+      min-inline-size: min(max(anchor-size(width), 164px), 100vi - 24px);
+      max-inline-size: min(30rem, 100vi - 24px);
+      inline-size: max-content;
+      max-block-size: min(45dvh, 360px);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow:
+        0 10px 30px #16382b1f,
+        0 2px 6px #16382b0d;
+      overscroll-behavior: contain;
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option {
+      min-block-size: 36px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      gap: 8px;
+      color: var(--ink);
+      font: 400 14px/1.5 var(--font);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      color: var(--brand);
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option:enabled:hover {
+      background: var(--surface-subtle);
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option:checked {
+      background: var(--surface-accent);
+      color: var(--brand);
+      font-weight: 600;
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: -2px;
+    }
+    .fdg-shell select:where(:not([multiple], [size])) option:disabled {
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+  }
+}

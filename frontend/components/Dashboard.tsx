@@ -12,15 +12,18 @@ import {
   MessageSquareWarning,
   Plus,
   Repeat2,
-  ShieldCheck,
   Workflow,
+  type LucideIcon,
 } from 'lucide-react'
 import { usagePath } from '../../web/portfolio.js'
 import { formatUncertainty } from '../../web/review-score.js'
 import type { WorkspaceProps, Tenant } from '../lib/types'
 import { Pending, useResource, sampleDrill, type Sample } from './evidence/shared'
+import { MetricCard } from './ui/MetricCard'
+import { PageHeader } from './ui/PageHeader'
+import { ContourLandscape } from './dashboard/ContourLandscape'
+import { Guide } from './dashboard/Guide'
 import styles from './Dashboard.module.css'
-
 import PortfolioAnalysis from './PortfolioAnalysis'
 
 export type Portfolio = Omit<Tenant, 'role'> & {
@@ -66,16 +69,6 @@ interface Data {
   events: { id: number; action: string; role: string; created_at: string }[]
   cases: { id: string; title: string; sample_id: string }[]
 }
-const steps = [
-  ['connections', '绑定目标系统', '接入系统，核对数据来源与授权。', 'connections'],
-  ['ontology', '校验本体与证据', '对齐请求、对话和回复时点的状态。', 'tools'],
-  ['models', '检查模型与额度', '核对判定模型、规则与可用额度。', 'models'],
-  ['samples', '检查可评样本', '定位原话、状态和回执之间的变化。', 'samples'],
-  ['reviews', '发起专家评测', '根据场景筛选样本，分发独立问卷。', 'campaigns'],
-  ['insights', '复核金标与评测', '核对冻结金标与未知项，检查评测覆盖率。', 'evaluations'],
-  ['automation', '启动自动迭代', '冻结样本并运行受限搜索，可选独立验收。', 'runs'],
-  ['experiments', '审批、分流与恢复', '核对授权、版本与保护条件，检查恢复回执。', 'active'],
-] as const
 const events: Record<string, string> = {
   'session.login': '登录工作台',
   'session.switch': '切换工作区',
@@ -112,175 +105,99 @@ const events: Record<string, string> = {
   'voice.cycle.observe': '复核意图进度',
   'voice.cycle.close': '结束意图迭代',
 }
-function SignalLines() {
+function PanelHeader({ title, href, action }: { title: string; href: string; action: string }) {
   return (
-    <svg className={styles.signal} viewBox="0 0 840 210" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="fdg-signal" x1="0" x2="1" y1="0" y2="0">
-          <stop stopColor="#238c77" stopOpacity="0" />
-          <stop offset=".36" stopColor="#62cbc9" stopOpacity=".48" />
-          <stop offset=".7" stopColor="#acf5da" />
-          <stop offset="1" stopColor="#92bafa" stopOpacity=".58" />
-        </linearGradient>
-        <pattern id="fdg-points" width="23" height="23" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#bbfce0" opacity=".2" />
-        </pattern>
-      </defs>
-      <rect x="235" width="605" height="210" fill="url(#fdg-points)" />
-      <g stroke="url(#fdg-signal)" strokeWidth="1" fill="none">
-        {Array.from({ length: 42 }, (_, i) => (
-          <path
-            key={i}
-            d={`M -5 ${126 + i * 2.5} C 156 ${66 + i * 4.2} 213 ${270 - i * 5} 365 ${141 - i * 1.4} S 546 ${-58 + i * 7} 686 ${93 + i * 1.1} S 826 ${238 - i * 6} 930 ${26 - i * 1.3}`}
-            opacity={0.83 - i * 0.009}
-          />
-        ))}
-      </g>
-    </svg>
+    <header className={styles.panelHeader}>
+      <h2>{title}</h2>
+      <a href={href}>
+        {action}
+        <ArrowUpRight size={15} aria-hidden />
+      </a>
+    </header>
   )
 }
 
-function Guide({ t }: { t: Portfolio }) {
+function ActionLink({
+  href,
+  icon: Icon,
+  title,
+  detail,
+}: {
+  href: string
+  icon: LucideIcon
+  title: string
+  detail: string
+}) {
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>流程指引</h1>
-          <p>
-            {t.mode === 'io'
-              ? '仅有对话时，单列无法核验的结果，等待补证。'
-              : '独立评测、审批和版本核验通过后，才能启动本地实验。'}
-          </p>
-        </div>
+    <a href={href}>
+      <Icon aria-hidden />
+      <div>
+        <b>{title}</b>
+        <small>{detail}</small>
       </div>
-      <div className="grid2">
-        {['接入与准备', '验证与交付'].map((name, n) => (
-          <section key={name} className="panel">
-            <h2>{name}</h2>
-            {steps
-              .slice(n * 4, n * 4 + 4)
-              .filter((_, i) => n === 0 || t.mode === 'full' || i < 2)
-              .map(([path, title, text], i) => (
-                <a key={path} className="wb-link" href={'#' + path}>
-                  <span className="num">{String(n * 4 + i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <b>{title}</b>
-                    <small>{text}</small>
-                  </div>
-                  <span>
-                    <ArrowRight size={16} />
-                  </span>
-                </a>
-              ))}
-            {n === 1 && t.mode === 'io' && (
-              <a className="wb-link" href="#optimization/new">
-                <span className="num">07</span>
-                <div>
-                  <b>生成补证清单</b>
-                  <small>整理缺失的业务状态和可见时间。</small>
-                </div>
-                <span>
-                  <ArrowRight size={16} />
-                </span>
-              </a>
-            )}
-          </section>
-        ))}
-      </div>
-      <section className={'panel ' + styles.records}>
-        <h2>当前工作区记录</h2>
-        <div className="wb-flow">
-          {[
-            '样本 ' + t.samples,
-            '专家问卷 ' + t.campaigns,
-            '已交指派 ' + t.submitted,
-            '金标样本 ' + t.gold,
-            '评测 ' + t.evaluations,
-            '调优运行 ' + t.runs,
-            '实验中 ' + t.active,
-          ].map((x) => (
-            <span key={x}>{x}</span>
-          ))}
-        </div>
-      </section>
-    </>
+      <ChevronRight aria-hidden />
+    </a>
   )
 }
 
 function Coverage({ t }: { t: Portfolio }) {
-  if (
-    !Number.isSafeInteger(t.known) ||
-    !Number.isSafeInteger(t.samples) ||
-    t.known < 0 ||
-    t.known > t.samples
-  )
-    return (
-      <section className={'panel ' + styles.coverage}>
-        <header>
-          <h2>时点证据覆盖</h2>
-          <a href="#ontology">证据图谱</a>
-        </header>
-        <p role="alert">时点证据数据不完整</p>
-      </section>
-    )
-  const coverage = t.samples ? (100 * t.known) / t.samples : 0
+  const valid =
+    Number.isSafeInteger(t.known) && Number.isSafeInteger(t.samples) && t.known >= 0 && t.known <= t.samples
+  const coverage = valid && t.samples ? (100 * t.known) / t.samples : 0
   return (
     <section className={'panel ' + styles.coverage}>
-      <header>
-        <h2>时点证据覆盖</h2>
-        <a href="#ontology">
-          证据图谱
-          <ArrowUpRight size={14} />
-        </a>
-      </header>
-      <div className={styles.ring}>
-        <svg viewBox="0 0 160 160" aria-hidden="true">
-          <circle cx="80" cy="80" r="68" fill="none" stroke="#e5eeea" strokeWidth="13" />
-          <circle
-            cx="80"
-            cy="80"
-            r="68"
-            fill="none"
-            stroke="#10846a"
-            strokeWidth="13"
-            pathLength="100"
-            strokeDasharray={coverage + ' ' + (100 - coverage)}
-            transform="rotate(-90 80 80)"
-          />
-        </svg>
-        <div>
-          <strong>{t.samples ? Math.round(coverage) + '%' : '—'}</strong>
-          <span>可核验比例</span>
-        </div>
-      </div>
-      <div className={styles.legend}>
-        <div>
-          <i />
-          回执可核验<b>{t.known}</b>
-        </div>
-        <div>
-          <i />
-          待补证<b>{t.samples - t.known}</b>
-        </div>
-      </div>
-      <p>
-        {t.mode === 'io' ? '仅有输入输出，内部业务状态保持未知。' : '以回复时点为准，缺证样本单独跟进。'}
-      </p>
+      <PanelHeader title="时点证据覆盖" href="#ontology" action="证据图谱" />
+      {!valid ? (
+        <p role="alert">时点证据数据不完整</p>
+      ) : (
+        <>
+          <div className={styles.ring}>
+            <svg viewBox="0 0 160 160" aria-hidden="true">
+              <circle cx="80" cy="80" r="68" fill="none" stroke="#e3eee9" strokeWidth="14" />
+              <circle
+                cx="80"
+                cy="80"
+                r="68"
+                fill="none"
+                stroke="#0b8869"
+                strokeWidth="14"
+                pathLength="100"
+                strokeDasharray={coverage + ' ' + (100 - coverage)}
+                transform="rotate(-90 80 80)"
+              />
+            </svg>
+            <div>
+              <strong>{t.samples ? Math.round(coverage) + '%' : '—'}</strong>
+              <span>可核验比例</span>
+            </div>
+          </div>
+          <div className={styles.legend}>
+            <div>
+              <i />
+              回执可核验<b>{t.known}</b>
+            </div>
+            <div>
+              <i />
+              待补证<b>{t.samples - t.known}</b>
+            </div>
+          </div>
+          <p>
+            {t.mode === 'io'
+              ? '仅有输入输出，内部业务状态保持未知。'
+              : '以回复时点为准，缺证样本单独跟进。'}
+          </p>
+        </>
+      )}
     </section>
   )
 }
+
 function Samples({ samples, tenant }: { samples: Sample[]; tenant: string }) {
   const [priority, setPriority] = useState(false)
   const rows = priority ? samples.filter((x) => (x.score ?? 0) >= 80) : samples
   return (
     <section className={'panel ' + styles.list}>
-      <header>
-        <h2>优先复核的样本</h2>
-        <a href={'#' + sampleDrill(tenant, 'all')}>
-          全部数据
-          <ArrowRight size={14} />
-        </a>
-      </header>
+      <PanelHeader title="优先复核的样本" href={'#' + sampleDrill(tenant, 'all')} action="全部数据" />
       <div className={styles.listControls}>
         <span>按优先分排序 · 最多展示 6 条</span>
         <label>
@@ -307,14 +224,14 @@ function Samples({ samples, tenant }: { samples: Sample[]; tenant: string }) {
                   {x.id} · {x.tags.slice(0, 2).join(' / ')}
                 </small>
               </div>
-              <span>{x.turns} 轮</span>
+              <span className={styles.turns}>{x.turns} 轮</span>
               <div className={styles.score}>
-                {x.score ?? '—'}
+                <span>{x.score ?? '—'}</span>
                 <i>
                   <i style={{ width: Math.max(0, Math.min(100, x.score ?? 0)) + '%' }} />
                 </i>
               </div>
-              <span>{formatUncertainty(x.uncertainty)}</span>
+              <span className={styles.uncertainty}>{formatUncertainty(x.uncertainty)}</span>
               <span className={'badge ' + (known ? 'good' : 'warn')}>{known ? '可核验' : '待补证'}</span>
               <ChevronRight size={14} />
             </a>
@@ -344,16 +261,16 @@ function Activity({ data }: { data: Data }) {
   const max = Math.max(1, ...days.map((x) => x.total))
   return (
     <section className="panel">
-      <header>
+      <header className={styles.panelHeader}>
         <h2>近七天操作量</h2>
         <span className="muted">按 UTC 统计</span>
       </header>
-      <div className={styles.chart} aria-label="近七天每日操作次数">
+      <div className={styles.chart} role="group" aria-label="近七天每日操作次数">
         {days.map(({ day, total }) => (
           <div key={day}>
             <b>{total}</b>
             <i style={{ height: (total / max) * 76 + 'px' }} />
-            <small>{day.slice(5).replace('-', '/')}</small>
+            <time dateTime={day}>{day.slice(5).replace('-', '/')}</time>
           </div>
         ))}
       </div>
@@ -405,65 +322,75 @@ export default function Dashboard({ api, user, session, view, switchTenant, go, 
           : work.awaiting_owner
             ? work.awaiting_owner + ' 题复核受阻'
             : '根据场景和优先分发起问卷'
-  const indicators = [
-    ['业务样本', t.samples, '优先分 ≥ 80 的样本 ' + t.ready + ' 条', sampleDrill(t.id, 'all'), Database],
-    ['冻结金标', t.gold, '累计评测 ' + t.evaluations + ' 次', 'insights', Award],
-    [
-      '待收专家判断',
-      work.pending,
-      '我发起的问卷 · 已交 ' +
-        work.submitted +
-        ' 份' +
-        (work.shortfall ? ' · 缺 ' + work.shortfall + ' 份' : '') +
-        ' · 争议 ' +
-        work.conflicts +
-        ' 条',
-      queue,
-      ClipboardCheck,
-    ],
-    ['跟进中的问题', t.open, '已发起 ' + t.campaigns + ' 次问卷', 'cases', MessageSquareWarning],
-  ] as const
   const full = t.mode === 'full'
   return (
     <div className={styles.page}>
-      <div className={styles.overview}>
-        <div className={'page-head ' + styles.hero}>
-          <SignalLines />
-          <div>
-            <h1>FDE 大盘</h1>
-            <p>
-              当前租户 · {t.name}
-              {t.industry && !t.name.includes(t.industry) && ' · ' + t.industry} ·{' '}
-              {full ? '样本、评测与调优进度' : '样本、评测与待补证项'}
-            </p>
-          </div>
+      <PageHeader
+        title="FDE 大盘"
+        inGrid
+        className={styles.hero}
+        artwork={<ContourLandscape className={styles.landscape} />}
+        description={
+          <>
+            当前租户 · {t.name}
+            {t.industry && !t.name.includes(t.industry) && ' · ' + t.industry} ·{' '}
+            {full ? '样本、评测与调优进度' : '样本、评测与待补证项'}
+          </>
+        }
+        actions={
           <div className="row">
             <a className="btn" href="#modeling">
-              <Blocks size={16} />
+              <Blocks size={16} aria-hidden />
               业务建模
             </a>
             <a className="btn" href="#reviews/select/new">
-              <Plus size={16} />
+              <Plus size={16} aria-hidden />
               发起问卷评测
             </a>
             <a className="btn primary" href={full ? '#automation' : '#optimization/new'}>
-              <Repeat2 size={16} />
+              <Repeat2 size={16} aria-hidden />
               {full ? '自动迭代' : '生成补证清单'}
             </a>
           </div>
-        </div>
-      </div>
+        }
+      />
       <div className={styles.kpis}>
-        {indicators.map(([name, value, help, path, Icon]) => (
-          <a key={path} href={'#' + path} className={'panel ' + styles.kpi}>
-            <span>{name}</span>
-            <i>
-              <Icon size={19} />
-            </i>
-            <strong>{value.toLocaleString('zh-CN')}</strong>
-            <small>{help}</small>
-          </a>
-        ))}
+        <MetricCard
+          icon={Database}
+          label="业务样本"
+          value={t.samples.toLocaleString('zh-CN')}
+          href={'#' + sampleDrill(t.id, 'all')}
+          detail={`优先分 ≥ 80 的样本 ${t.ready} 条`}
+        />
+        <MetricCard
+          tone="blue"
+          icon={Award}
+          label="冻结金标"
+          value={t.gold.toLocaleString('zh-CN')}
+          href="#insights"
+          detail={`累计评测 ${t.evaluations} 次`}
+        />
+        <MetricCard
+          tone="violet"
+          icon={ClipboardCheck}
+          label="待收专家判断"
+          value={work.pending.toLocaleString('zh-CN')}
+          href={'#' + queue}
+          detail={
+            <>
+              我发起的问卷 · 已交 {work.submitted} 份
+              {work.shortfall ? ' · 缺 ' + work.shortfall + ' 份' : ''} · 争议 {work.conflicts} 条
+            </>
+          }
+        />
+        <MetricCard
+          tone="amber"
+          icon={MessageSquareWarning}
+          label="跟进中的问题"
+          value={t.open.toLocaleString('zh-CN')}
+          href="#cases"
+          detail={`已发起 ${t.campaigns} 次问卷`}
+        />
       </div>
       {work.awaiting_owner > 0 && work.owner_focus && (
         <aside className="rev-owner-note" aria-label="复核受阻">
@@ -494,73 +421,52 @@ export default function Dashboard({ api, user, session, view, switchTenant, go, 
         <Samples samples={d.samples} tenant={t.id} />
         <Coverage t={t} />
         <section className={'panel ' + styles.actions}>
-          <header>
-            <h2>待办与下一步</h2>
-            <a href="#guide">
-              流程指引
-              <ArrowRight size={14} />
-            </a>
-          </header>
+          <PanelHeader title="待办与下一步" href="#guide" action="流程指引" />
           {d.cases.slice(0, 2).map((c) => (
-            <a key={c.id} href={'#cases/' + c.id}>
-              <MessageSquareWarning />
-              <div>
-                <b>{c.title}</b>
-                <small>{c.sample_id} · 查看问题进展</small>
-              </div>
-              <ChevronRight />
-            </a>
+            <ActionLink
+              key={c.id}
+              href={'#cases/' + c.id}
+              icon={MessageSquareWarning}
+              title={c.title}
+              detail={c.sample_id + ' · 查看问题进展'}
+            />
           ))}
-          <a href={work.focus ? '#' + queue : '#reviews/select/new'}>
-            <ClipboardCheck />
-            <div>
-              <b>{nextReview}</b>
-              <small>{nextHint}</small>
-            </div>
-            <ChevronRight />
-          </a>
-          <a href={full ? '#automation' : '#insights'}>
-            {full ? <Workflow /> : <ChartNoAxesCombined />}
-            <div>
-              <b>{full ? '自动回放与独立验收' : '复核可见回复'}</b>
-              <small>
-                {full
-                  ? '已有 ' + t.runs + ' 个调优任务，' + t.waiting + ' 项待审批'
-                  : '内部状态不可核验，单列缺证项目'}
-              </small>
-            </div>
-            <ChevronRight />
-          </a>
+          <ActionLink
+            href={work.focus ? '#' + queue : '#reviews/select/new'}
+            icon={ClipboardCheck}
+            title={nextReview}
+            detail={nextHint}
+          />
+          <ActionLink
+            href={full ? '#automation' : '#insights'}
+            icon={full ? Workflow : ChartNoAxesCombined}
+            title={full ? '自动回放与独立验收' : '复核可见回复'}
+            detail={
+              full
+                ? '已有 ' + t.runs + ' 个调优任务，' + t.waiting + ' 项待审批'
+                : '内部状态不可核验，单列缺证项目'
+            }
+          />
           {full && (
-            <a
+            <ActionLink
               href={
                 t.traffic_pending > 0
                   ? '#experiments//' + encodeURIComponent(t.id) + '/traffic_pending'
                   : '#experiments'
               }
-            >
-              <FlaskConical />
-              <div>
-                <b>实验与审批</b>
-                <small>
-                  {Number.isSafeInteger(t.active) && Number.isSafeInteger(t.traffic_pending)
-                    ? t.active + ' 项已核实分流 · ' + t.traffic_pending + ' 项回执待核对'
-                    : '分流回执数据不完整'}
-                </small>
-              </div>
-              <ChevronRight />
-            </a>
+              icon={FlaskConical}
+              title="实验与审批"
+              detail={
+                Number.isSafeInteger(t.active) && Number.isSafeInteger(t.traffic_pending)
+                  ? t.active + ' 项已核实分流 · ' + t.traffic_pending + ' 项回执待核对'
+                  : '分流回执数据不完整'
+              }
+            />
           )}
         </section>
         <Activity data={d} />
         <section className="panel">
-          <header>
-            <h2>租户概览</h2>
-            <a href="#workspace">
-              目标系统
-              <ArrowRight size={14} />
-            </a>
-          </header>
+          <PanelHeader title="租户概览" href="#workspace" action="目标系统" />
           <div className="table-wrap">
             <table className={styles.portfolio}>
               <thead>
@@ -599,13 +505,8 @@ export default function Dashboard({ api, user, session, view, switchTenant, go, 
           </div>
         </section>
         <section className="panel">
-          <header>
-            <h2>最近操作</h2>
-            <a href="#audit">
-              <ShieldCheck size={14} />
-              操作审计
-            </a>
-          </header>
+          <PanelHeader title="最近操作" href="#audit" action="操作审计" />
+          {!d.events.length && <p className="empty">暂无操作记录</p>}
           {d.events.slice(0, 5).map((ev) => (
             <div key={ev.id} className={styles.event}>
               <b>{events[ev.action] || ev.action}</b>

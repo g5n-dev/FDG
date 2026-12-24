@@ -80,7 +80,7 @@
 .sample,
 .record {
   padding: 13px 0;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--line-soft);
   color: var(--ink);
   gap: 13px;
 }
@@ -103,14 +103,14 @@
 }
 .sample:hover,
 .record[href]:hover {
-  background: #f8faff;
+  background: var(--surface-subtle);
   color: var(--brand);
   text-decoration: none;
 }
 .breakdown {
   margin-top: auto;
   padding: 15px;
-  background: #f6f8fc;
+  background: var(--surface-subtle);
   border-radius: 9px;
   font-size: 13px;
 }
@@ -132,11 +132,11 @@
 }
 .check,
 .message {
-  background: #eff5ff;
+  background: var(--surface-accent);
   border-radius: 9px;
   padding: 15px;
   gap: 10px;
-  color: #234677;
+  color: #24584c;
   font-size: 14px;
 }
 .check {
@@ -189,7 +189,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: #dce3ef;
+  background: var(--line);
   margin-inline: 4px;
 }
 .track > div:last-child {
@@ -201,7 +201,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  background: #eff2f7;
+  background: var(--surface-subtle);
   border-radius: 100%;
   font-size: 12px;
 }
@@ -224,7 +224,7 @@
   gap: 12px;
 }
 .metrics > div {
-  background: #f5f8fc;
+  background: var(--surface-subtle);
   padding: 13px 16px;
   border-radius: 9px;
 }
@@ -363,43 +363,12 @@
 }
 
 /* Keep the task identity, current state and recovery controls together. */
-.monitor .hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: clamp(16px, 2.2vw, 28px);
-  border-radius: 18px;
-  color: #fff;
-  background: radial-gradient(ellipse at 94% 145%, #226551, transparent 55%), var(--forest);
-  margin-bottom: 16px;
-}
-.hero h1 {
-  color: inherit;
-  font-size: clamp(22px, 2.1vw, 28px);
-  letter-spacing: -0.035em;
-}
-.hero p {
-  color: #c5dfd6;
-  margin: 4px 0 0;
-  font-size: 14px;
-}
-.monitor .hero a {
-  background: var(--mint);
-  color: var(--forest);
-  border: 0;
-  font-weight: 600;
-}
 .monitor :is(button, a, summary) {
   min-height: 44px;
 }
 .monitor :is(button, a, summary, input):focus-visible {
   outline: 3px solid #139976;
   outline-offset: 3px;
-}
-.monitor .hero a:focus-visible {
-  outline-color: white;
 }
 .monitor .heading > div {
   min-width: 0;
@@ -448,20 +417,6 @@
   color: var(--brand);
 }
 @media (max-width: 580px) {
-  .monitor .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
-  }
-  .hero > div {
-    display: contents;
-  }
-  .hero p {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin: 0;
-    line-height: 1.55;
-  }
   .monitor .heading :global(.row) {
     width: 100%;
     justify-content: space-between;

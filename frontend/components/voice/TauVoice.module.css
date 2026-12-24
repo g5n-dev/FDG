@@ -40,3 +40,55 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.importer,
+.report {
+  border-color: var(--assessment-line);
+}
+.importHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: clamp(14px, 1.8cqw, 20px);
+  border-radius: 12px;
+  background: var(--assessment-tint);
+}
+.importHead h2 {
+  font-size: clamp(17px, 1.75cqw, 21px);
+  color: var(--assessment-ink);
+}
+.importer .inputs label {
+  padding: 12px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 10px;
+  background: #fcfdfd;
+}
+.importer button,
+.importer input,
+.report button,
+.report select {
+  min-height: 44px;
+}
+.metrics > div {
+  background: var(--assessment-tint);
+  border-color: var(--assessment-line);
+  color: var(--assessment-ink);
+}
+.metrics > div:first-child {
+  background: #deefe8;
+  border-color: #bedfd0;
+}
+.metrics > div b {
+  font-size: clamp(18px, 2.15cqw, 28px);
+  line-height: 1.3;
+}
+@container voice (max-width: 540px) {
+  .report .history {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

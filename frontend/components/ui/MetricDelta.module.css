@@ -1,0 +1,147 @@
+.delta,
+.legend {
+  --delta-color: #325e80;
+  --delta-tint: #eaf2f8;
+}
+.delta {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.delta[data-trend='better'] {
+  --delta-color: var(--brand);
+  --delta-tint: var(--surface-accent);
+}
+.delta[data-trend='worse'] {
+  --delta-color: #ac3e2b;
+  --delta-tint: #fff0eb;
+}
+.delta[data-trend='flat'] {
+  --delta-color: var(--muted);
+  --delta-tint: #eef2f1;
+}
+.heading,
+.legend,
+.legend span,
+.badge {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.heading,
+.legend {
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.legend,
+.unavailable {
+  color: var(--muted);
+  font-size: 12px;
+}
+.legend {
+  gap: 6px 16px;
+}
+.heading strong {
+  font-size: 14px;
+  color: var(--delta-color);
+  font-weight: 650;
+}
+.badge {
+  background: var(--delta-tint);
+  color: var(--delta-color);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 3px;
+  white-space: nowrap;
+}
+.plot {
+  position: relative;
+  margin: 12px 7px 9px;
+  height: 4px;
+  border-radius: 4px;
+  background: #e5eceb;
+}
+.link,
+.plot .before,
+.plot .after {
+  position: absolute;
+  top: 50%;
+}
+.link {
+  height: 100%;
+  background: var(--delta-color);
+  transform: translateY(-50%);
+}
+.before,
+.after {
+  display: inline-block;
+  flex: none;
+}
+.before {
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid #637975;
+}
+.after {
+  height: 10px;
+  width: 10px;
+  border-radius: 2px;
+  background: var(--delta-color);
+  border: 1px solid white;
+  transform: rotate(45deg);
+}
+.plot .before {
+  transform: translate(-50%, -50%);
+}
+.plot .after {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.plot[data-flat='true'] .before {
+  height: 16px;
+  width: 16px;
+}
+@media (forced-colors: active) {
+  .link,
+  .after {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.filters button {
+  min-height: 38px;
+  padding: 6px 10px;
+  color: var(--muted);
+}
+.filters b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@container voice (max-width:560px) {
+  .filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters button {
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+}

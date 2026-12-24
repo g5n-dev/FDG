@@ -1,54 +1,54 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FDG · 企业级 FDE 治理工具</title>
 <style>
-*{box-sizing:border-box}html{color-scheme:light;scroll-padding-top:38px}body{margin:0;font:16px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#32465e;overflow-wrap:anywhere}a{color:#1255bf;text-decoration:none}a:hover{text-decoration:underline}
-aside{position:fixed;inset:0 auto 0 0;overflow:auto;width:235px;padding:29px 15px;background:#f6f8fc;border-right:1px solid #dce4ef}
-#logo{display:flex;align-items:center;gap:9px;color:#12284d;font-size:13px;font-weight:580;margin:0 12px 29px}#logo b{font:800 24px Arial;letter-spacing:-1px}#logo em{font-style:normal;color:#61718b;border-left:1px solid #d1dcea;padding-left:10px}
-nav b{display:block;margin:22px 13px 5px;font-size:12px;color:#7084a4;letter-spacing:.12em}
-nav a{display:block;padding:6px 14px;color:#365274;font-size:14px;font-weight:510;border-radius:7px;margin:2px 0}nav a:hover{background:#ecf1f8;text-decoration:none}nav a.now{background:#e2edff;color:#1457c2;font-weight:650}
+*{box-sizing:border-box}html{color-scheme:light;--ink:#162e29;--brand:#08735e;--forest:#0e302b;--mint:#a6f2d1;--muted:#546b65;--line:#dae5df;--tint:#e5f5ee;--subtle:#f5f8f7;scroll-padding-top:38px}body{margin:0;font:16px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#304b43;overflow-wrap:anywhere}a{color:var(--brand);text-decoration:none}article a{text-decoration:underline;text-underline-offset:.18em;text-decoration-color:#08735e66}article a:hover{text-decoration-color:currentColor}article>p:has(>a:nth-of-type(5)){text-wrap:balance}a:hover{text-decoration:underline}
+aside{position:fixed;inset:0 auto 0 0;overflow:auto;width:235px;padding:29px 15px;background:linear-gradient(165deg,#133d35,#0d302b 43%,#0c2926);color:white}
+#logo{display:flex;align-items:center;gap:9px;color:white;font-size:13px;font-weight:580;margin:0 12px 29px}#logo b{font:800 24px Arial;letter-spacing:-1px}#logo em{font-style:normal;color:#b2d0c6;border-left:1px solid #ffffff33;padding-left:10px}
+nav b{display:block;margin:22px 13px 5px;font-size:12px;color:#97bcb0;letter-spacing:.12em}
+nav a{display:block;padding:6px 14px;color:#deeee8;font-size:14px;font-weight:510;border-radius:7px;margin:2px 0}aside :focus-visible{outline:2px solid var(--mint);outline-offset:2px}nav a:hover{background:#ffffff14;text-decoration:none}nav a.now{background:var(--mint);color:var(--forest);font-weight:650}
 main{margin-left:235px;padding:35px 6vw 80px}
 article{max-width:960px;margin:auto}
-h1,h2,h3,h4,strong{color:#102849}h1,h2,h3{line-height:1.4;letter-spacing:-.025em}h1{font-size:31px;margin:26px 0 12px}
-h2{font-size:23px;border-top:1px solid #dae4f0;padding-top:30px;margin:36px 0 14px}
+h1,h2,h3,h4,strong{color:var(--ink)}h1,h2,h3{line-height:1.4;letter-spacing:-.025em}h1{font-size:31px;text-wrap:balance;margin:26px 0 12px}
+h2{font-size:23px;border-top:1px solid var(--line);padding-top:30px;margin:36px 0 14px}
 h3{font-size:19px;margin:30px 0 13px}
 p,ol,ul{margin:0 0 17px}li{margin:8px 0}li p{margin:0}p[align]{font-size:14px}
-img{max-width:100%;display:block}blockquote{margin:18px 0;border-left:3px solid #3575d9;padding:14px 20px;background:#f4f8ff;color:#1a4476}blockquote p:last-child{margin:0}
-code{font:14px/1.65 ui-monospace,Menlo,monospace;color:#153e70;background:#eff4fb;padding:2px 5px;border-radius:4px}pre{padding:18px 21px;background:#102541;border-radius:10px;overflow:auto}pre code{font-size:13px;background:none;color:#e1f1ff;padding:0}
-.scroll{overflow:auto;border:1px solid #dce5ef;border-radius:10px;margin:22px 0}table{width:100%;font-size:14px;line-height:1.7;border-collapse:collapse}td,th{vertical-align:top;padding:12px 15px}th{text-align:left;background:#f2f6fc;color:#16365e}td{border-top:1px solid #dce5ef}td:first-child{font-weight:550;color:#223e63}tr:hover td{background:#f9fbff}
-figure{margin:22px 0;border:1px solid #d9e2ef;border-radius:12px;overflow:hidden;box-shadow:0 7px 22px #23489009}
-figcaption{display:flex;align-items:center;padding:10px 14px;gap:9px;flex-wrap:wrap;background:#f7f9fc;border-top:1px solid #d9e2ef;font-size:13px}
-figcaption b{margin-right:auto;color:#425b78}figcaption button{cursor:pointer;font:inherit;color:#17478a;background:white;border:1px solid #cbdbf1;border-radius:6px;padding:4px 11px}figcaption button:hover{background:#e9f2ff}button:disabled{opacity:.48;cursor:default}
-.chart{padding:15px 10px;max-width:100%;overflow:auto}.chart svg{min-width:620px;display:block;margin:auto}footer{margin-top:50px;padding:22px 0;border-top:1px solid #e0e8f0;color:#64799a;font-size:13px}
-@media(max-width:850px){aside{position:static;padding:12px 16px;width:auto;overflow:visible;border-bottom:1px solid #dbe4ee}#logo{margin:0 0 7px}nav{display:flex;gap:4px;overflow:auto}nav a{white-space:nowrap;padding:6px 10px}nav b{display:none}main{margin:0;padding:22px 17px 56px}h1{font-size:25px}h2{font-size:21px}td{min-width:125px}td,th{padding:10px}figcaption{padding:9px;gap:5px}figcaption button{padding:3px 8px}figcaption b{width:100%}body{font-size:15px}}
+img{max-width:100%;display:block}blockquote{margin:18px 0;border-left:3px solid var(--brand);padding:14px 20px;background:var(--tint);color:var(--ink)}blockquote p:last-child{margin:0}
+code{font:14px/1.65 ui-monospace,Menlo,monospace;color:var(--forest);background:var(--tint);padding:2px 5px;border-radius:4px}pre{padding:18px 21px;background:var(--forest);border-radius:10px;overflow:auto}pre code{font-size:13px;background:none;color:#e5fff1;padding:0}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:22px 0}table{width:100%;font-size:14px;line-height:1.7;border-collapse:collapse}td,th{vertical-align:top;padding:12px 15px}th{text-align:left;background:var(--subtle);color:var(--ink)}td{border-top:1px solid var(--line)}td:first-child{font-weight:550;color:var(--ink)}tr:hover td{background:var(--subtle)}
+figure{margin:22px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 7px 22px #152f2709}
+figcaption{display:flex;align-items:center;padding:10px 14px;gap:9px;flex-wrap:wrap;background:var(--subtle);border-top:1px solid var(--line);font-size:13px}
+figcaption b{margin-right:auto;color:var(--muted)}figcaption button{cursor:pointer;font:inherit;color:var(--brand);background:white;border:1px solid var(--line);border-radius:6px;padding:4px 11px}figcaption button:hover{background:var(--tint)}button:disabled{opacity:.48;cursor:default}
+.chart{padding:15px 10px;max-width:100%;overflow:auto}.chart svg{min-width:620px;display:block;margin:auto}footer{margin-top:50px;padding:22px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media(max-width:850px){aside{position:static;padding:12px 16px;width:auto;overflow:visible;border-bottom:1px solid var(--line)}#logo{margin:0 0 7px}nav{display:flex;gap:4px;overflow:auto}nav a{white-space:nowrap;padding:6px 10px}nav b{display:none}main{margin:0;padding:22px 17px 56px}h1{font-size:clamp(21px,6.25vw,25px);margin-top:12px}h2{font-size:21px}td{min-width:125px}td,th{padding:10px}figcaption{padding:9px;gap:5px}figcaption button{padding:3px 8px}figcaption b{width:100%}body{font-size:15px}}
 
-#query{width:100%;border:1px solid #cdd9e9;border-radius:8px;padding:9px 12px;font-size:14px;color:#102849;background:white}
-#query:focus{outline:2px solid #5595e8}
+#query{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px;color:var(--ink);background:white}
+#query:focus{outline:2px solid var(--mint)}
 #hits{max-height:50vh;overflow:auto;font-size:13px}
 #hits a{display:block;margin:5px 0;padding:8px 10px;background:white;border-radius:7px}
-#hits small{display:block;font-size:12px;color:#566a87;line-height:1.55}
-#hits a:hover{background:#e2edff;text-decoration:none}
+#hits small{display:block;font-size:12px;color:var(--muted);line-height:1.55}
+#hits a:hover{background:var(--tint);text-decoration:none}
 #hits:not(:empty){margin:8px 0}
 @media(max-width:850px){#query{font-size:16px;margin-bottom:6px}}
 
-#scope{margin:28px 0 36px;border:1px solid #d3e0ef;border-radius:15px;overflow:hidden;background:white;font-size:15px}
-#scope .contextBar{background:#0d2548;color:white;padding:21px 23px}
-#scope .contextBar small{color:#9ec3fc;font-size:12px;letter-spacing:.08em}
+#scope{margin:28px 0 36px;border:1px solid var(--line);border-radius:15px;overflow:hidden;background:white;font-size:15px}
+#scope .contextBar{background:var(--forest);color:white;padding:21px 23px}
+#scope .contextBar small{color:var(--mint);font-size:12px;letter-spacing:.08em}
 #scope h3{color:white;margin:3px 0 14px;font-size:21px}
 #scope .choices{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-#scope button{font:inherit;color:#c9dbf7;background:transparent;border:1px solid #3f6089;border-radius:7px;padding:7px 4px;cursor:pointer}
-#scope button:hover{background:#213e68}
-#scope button[aria-pressed=true]{background:#eaf5ff;color:#163d79;font-weight:620;border-color:#eaf5ff}
+#scope button{font:inherit;color:#deeee8;background:transparent;border:1px solid #598578;border-radius:7px;padding:7px 4px;cursor:pointer}
+#scope button:hover{background:#ffffff14}
+#scope button[aria-pressed=true]{background:var(--mint);color:var(--ink);font-weight:620;border-color:var(--mint)}
 #scope .path{display:flex;gap:13px;align-items:center;flex-wrap:wrap;font-size:14px;padding-top:18px;color:#a5eddf}
-#scope .path i{color:#7197c3;font-style:normal}
-#scope .options{display:flex;flex-wrap:wrap;gap:8px 19px;padding:16px 22px;background:#f3f7fc;border-bottom:1px solid #dfe8f2;align-items:center;font-size:14px}
+#scope .path i{color:#92b5aa;font-style:normal}
+#scope .options{display:flex;flex-wrap:wrap;gap:8px 19px;padding:16px 22px;background:var(--subtle);border-bottom:1px solid var(--line);align-items:center;font-size:14px}
 #scope label{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-#scope input{accent-color:#165cc6;width:16px;height:16px;margin:0}
+#scope input{accent-color:var(--brand);width:16px;height:16px;margin:0}
 #scope dl{margin:5px 22px 12px}
-#scope dl div{display:grid;grid-template-columns:125px 1fr;padding:13px 0;gap:8px;border-bottom:1px solid #e3eaf4}
-#scope dt{color:#193f75;font-weight:620}
+#scope dl div{display:grid;grid-template-columns:125px 1fr;padding:13px 0;gap:8px;border-bottom:1px solid var(--line)}
+#scope dt{color:var(--ink);font-weight:620}
 #scope dd{margin:0}
-#scope .notation{padding:0 22px 17px;color:#627795;font-size:13px}
+#scope .notation{padding:0 22px 17px;color:var(--muted);font-size:13px}
 @media(max-width:640px){#scope .choices{grid-template-columns:repeat(2,1fr)}#scope .contextBar{padding:16px}#scope .options{padding:14px 16px;gap:10px 18px}#scope .options b{width:100%}#scope dl{margin:0 16px 12px}#scope dl div{grid-template-columns:1fr;gap:2px}#scope .notation{padding:0 16px 16px}#scope .path{gap:6px}#scope h3{font-size:19px}}
-</style></head><body><aside><a id="logo" href="#home"><svg width="30" height="30" viewBox="0 0 36 36" fill="#1b61d9"><path d="m1 10 17-8 17 8-17 8Z"/><path opacity=".82" d="M1 14l17 8 17-8v6l-17 8-17-8Z"/><path opacity=".55" d="M1 24l17 8 11-5v4l-11 5-17-8Z"/></svg><b>FDG</b> <em>项目文档</em></a><input id="query" type="search" aria-label="搜索全文" placeholder="搜索全文" autocomplete="off">
+</style></head><body><aside><a id="logo" href="#home"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#ffffff14" stroke="#c5ffe133"/><path fill="#b6f5d6" d="M9 10h19l-5 5H9z"/><path fill="#78d8ac" d="M9 17h14l-5 5H9z"/><path fill="#f0fff7" d="M9 24h7l-5 5H9z"/></svg><b>FDG</b> <em>项目文档</em></a><input id="query" type="search" aria-label="搜索全文" placeholder="搜索全文" autocomplete="off">
 <div id="hits" aria-live="polite"></div><nav><!--menu--></nav></aside><main><article></article></main>
 <template id="scope-template">
   <section id="scope" aria-labelledby="scope-title">
@@ -194,7 +194,8 @@ function change(){
    link.textContent='切换项目类型与权限，查看可以验证什么 →'
    const line=document.createElement('p')
    line.append(link)
-   book.querySelector('h2').before(line)
+   const section=book.querySelector('.scroll') || book.querySelector('h1')
+   section.after(line)
  }
  nav.forEach(a=>a.classList.toggle('now',a.getAttribute('href')==='#'+k));
  document.title=(book.querySelector('h1')?.textContent||'FDG')+' · 项目文档'

@@ -1,3 +1,4 @@
+import {bindDirectory,connectorView,discoveryForm,toolQuery,toolStatus,toolToggle} from './tool-catalog.js';
 import {targetBinding} from './target-binding.js';
 import {base,h,post,opts,field,badge,button,table,tip,time,tabs,title,jsonBlock,listen,errorBox,readLocal} from './cap_ui.js';
 import {modelView} from './cap_model_ui.js';
@@ -32,7 +33,6 @@ const jsonSample=[
   {status:'CONFIRMED',occurred_at:'2026-01-09T10:05:01+08:00',observed_at:'2026-01-09T10:05:03+08:00'}]},
  {request_id:'A-1003',user:'能安排明天吗？',reply:'正在处理中。',replied_at:'2026-01-09T10:24:01+08:00',events:[]}
 ];
-const manifest={openapi:'3.1.0',paths:{'/orders':{get:{operationId:'getOrderEvents',parameters:[{name:'request_id'}]},post:{operationId:'submitOrder'}},'/turns':{get:{operationId:'getTurns'}}}};
 const previewState=r=>r.quality==='ambiguous'?badge('时点冲突','warn'):r.quality==='known'?badge(stateNames[r.status]||r.status,r.status==='CONFIRMED'?'good':'warn'):badge('缺回执','warn');
 const draftItem=r=>r.claim===null?'表述待判断':r.false_claim===null?'待核验':r.false_claim?'误报':'未命中误报';
 const ratio=(a,b)=>b?(a/b*100).toFixed(1)+'%':'不可计算';
@@ -125,8 +125,15 @@ function importScreen(ctx,c,body) {
       full:'每行至少包含请求 ID 和客服回复。回执可按数组或同一请求分行提供。时间戳须带时区。',
       result:'请核对请求号与回复时间。补交结果还要核对原样本号和版本。'
     };
+    const dialogue=format.value==='dialogue';
+    const columns=dialogue?['id','title','chat','meta','outputs']:
+      ['request_id','reply',...(mode()==='io'?['user']:['replied_at','events'])];
+    const labels={...fieldLabels,id:'请求 ID',title:'标题',chat:'多轮对话',meta:'评测信息',outputs:'候选输出（可选）'};
     mapping.innerHTML=`<h2>2　确认映射</h2>
-      <div class="cap-inset"><strong>核对${modeLabel[mode()]}字段</strong><p>${guidance[mode()]}</p></div>
+      <div class="cap-inset"><strong>核对${dialogue?'多轮记录':modeLabel[mode()]+'字段'}</strong><p>${dialogue?'提供标题、请求 ID、分轮对话及截止轮、问题和目标字段。候选输出可留空，填写时须成对。':guidance[mode()]}</p></div>
+      <div class="cap-mapping-guide" role="group" aria-label="字段示例">
+        ${columns.map(k=>`<div><code>${k}</code><span aria-hidden="true">→</span>${labels[k]}</div>`).join('')}
+      </div>
       ${tip('点击「探测字段」生成映射，调整后请重新预览。')}
       <a href="#connections/history">查看已导入批次 →</a>`;
   }
@@ -186,6 +193,7 @@ function importScreen(ctx,c,body) {
       format.value=file.name.toLowerCase().endsWith('.csv')?'csv':format.value==='dialogue'?'dialogue':'json';
       form.elements.name.value=file.name.replace(/\.(csv|json)$/i,'').slice(0,60);
       updateMode();
+      resetMapping();
     }catch{
       if(reading!==file||!form.isConnected)return;
       upload.value='';
@@ -230,7 +238,7 @@ function importScreen(ctx,c,body) {
     }else if(data.supplement||data.supplement_id){
       mapping.innerHTML='<h2>2　核对补交结果</h2>'+tip('只更新清单指定的原样本，保留原请求号与回复。');
     }else if(source.format==='dialogue'){
-      mapping.innerHTML='<h2>2　核对多轮记录</h2>'+tip('每笔使用独立请求 ID。保留截止轮、观测字段和两组候选。金标答案须经独立复核，不允许在导入中提供。')+
+      mapping.innerHTML='<h2>2　核对多轮记录</h2>'+tip('每笔使用独立请求 ID。保留截止轮和观测字段。若提供候选，须成对填写。金标答案须经独立复核，不允许在导入中提供。')+
       (data.cases?table(['请求','总轮次 / 截止','目标字段','可见 / 内部检查点'],data.cases.map(x=>[h(x.request_id),x.turns+' / '+x.cutoff,h(x.fields.join(' · ')),x.visible+' / '+x.internal])):'');
     }else if(!fromMapping)mappingPanel(data);
     const adjustment=mapping.querySelector('#cap-adjust');
@@ -372,23 +380,10 @@ function history(ctx,c,body,target,before){
   body.querySelector('[name=historyTarget]').onchange=e=>ctx.go('connections/history'+historyQuery(e.target.value));
 }
 
-function toolStatus(p){
-  const state=p.ready?'快照演练可用':p.binding==='blocked'?(p.origin==='subflow'?'待重新提取':'待重新登记'):!p.enabled&&p.can_enable?'未启用':p.origin==='subflow'?'依赖停用':'不可用';
-  const reason=p.ready?'外部服务未验证':p.reason||'请核对依赖和来源授权。';
-  return badge(state,p.ready?'':'warn')+'<small class="cap-block">'+h(reason)+'</small>';
-}
-
 function replayTargets(c,cap){
   const turns=cap===toolSteps[0];
   return c.targets.filter(t=>turns?t.kind==='service':t.kind==='business'&&t.mode==='full')
     .map(t=>[t.id,t.name+' · '+(turns?'仅对话':'含回执')+' · '+t.id]);
-}
-
-function toolQuery(tool,backQuery=''){
-  if(!tool)return backQuery;
-  const params=new URLSearchParams({tool:tool.id,revision:tool.revision,binding:tool.binding_digest});
-  for(const [key,value] of new URLSearchParams(backQuery))params.set(key,value);
-  return '?'+params;
 }
 
 function migrationHistory(list,admin){
@@ -419,7 +414,7 @@ function resultAccessRow(t,canManage){
     <small>独立结果只读 · ${h(status)}</small></div>${action}</div>`;
 }
 
-function catalogView(ctx,c,body) {
+function catalogView(ctx,c,body,connectors=false) {
   const {root,user}=ctx;
   const list=c.plugins;
   const choices=cap=>list.filter(p=>p.ready&&p.capability===cap&&(cap!==toolSteps[0]||p.target==='service'));
@@ -430,21 +425,22 @@ function catalogView(ctx,c,body) {
   const kinds=[['service','通用输入输出（含会话）']];
   if(full)kinds.push(['business','历史回执']);
   if(access?.granted)kinds.push(['result','独立结果只读']);
-  body.innerHTML=`<div class="cap-duo">
-    <section class="panel cap-stack"><div class="cap-header"><h2>目标实例</h2>${badge(c.targets.length+' 个实例','gray')}</div>
+  body.innerHTML=connectors?connectorView(c,user.role==='fde'):`<div class="cap-duo cap-catalog">
+    <section class="panel cap-stack cap-catalog-card"><div class="cap-header"><h2>目标实例</h2>${badge(c.targets.length+' 个实例','gray')}</div>
       <div class="cap-scroll cap-targets" role="region" aria-label="目标实例列表" tabindex="0">
       ${c.targets.filter(t=>t.kind!=='result').map(t=>`<div class="cap-item"><div><strong>${h(t.name)}</strong><small>${h(t.id)}</small></div>${importMode(user,t)==='full'?badge('业务回执','good'):badge(t.kind==='service' && t.id!=='service'?'通用输入输出':'仅对话 · 会话输出')}</div>`).join('')}
       ${access?.granted?tip('独立结果只读授权已生效。仅核验回复时点，不开放内部轨迹。'):tip('未获独立结果读取授权。需由授权方单独开通。')}
       ${(access?.sources||[]).map(t=>resultAccessRow(t,admin&&access.granted)).join('')}
       </div>
-      ${admin?`<form class="cap-stack" data-target-form>${inputBox('新实例名称')}${field('接入类型','kind',opts(kinds))}<div>${button('绑定本地文件来源','target',true)}</div></form>`:tip('系统管理员维护目标实例。当前工具仅执行本地快照读取。')}
+      ${admin?`<form class="cap-stack" data-target-form>
+        <div class="cap-form">${inputBox('新实例名称')}${field('接入类型','kind',opts(kinds))}</div>
+        <div class="cap-catalog-actions">${button('绑定本地文件来源','target',true)}</div>
+      </form>`:tip('系统管理员维护目标实例。当前工具仅执行本地快照读取。')}
     </section>
-    <form class="panel cap-stack"><div class="cap-header"><h2>发现工具</h2>${button('填入示例','sampleSpec')}</div>
-      <label class="field">OpenAPI / MCP 目录 / FDG 清单（JSON）<textarea name="spec" class="cap-src" rows="5" placeholder="粘贴接口或工具描述"></textarea></label>
-      <div class="cap-header"><small>静态解析，不连接外部服务。</small>${button('解析目录','discover',true)}</div><div id="cap-discovery" class="cap-stack"></div></form>
+    ${discoveryForm()}
    </div>
    <section class="panel cap-stack cap-library"><div class="cap-header"><h2>租户工具库</h2>${badge(list.filter(x=>x.ready).length+' 项快照演练可用')}</div>
-    ${table(['名称与版本','能力契约','实现来源','状态','操作'],list.map(p=>[`<b>${h(p.name)}</b><small class="cap-block">${h(p.revision)}</small>`,h(p.capability),h(({builtin:'内置',subflow:'组合工具'})[p.origin]||p.origin),toolStatus(p),button(p.enabled?'停用':'启用','toggle',false,`data-id="${h(p.id)}" ${!p.enabled&&!p.can_enable?'disabled':''}`)+(full&&p.origin==='subflow'&&p.binding==='blocked'?button('重新提取','reextract',false,`data-id="${h(p.id)}"`):'')]),'租户工具列表')}
+    ${table(['名称与版本','能力契约','实现来源','状态','操作'],list.map(p=>[`<b>${h(p.name)}</b><small class="cap-block">${h(p.revision)}</small>`,h(p.capability),h(({builtin:'内置',subflow:'组合工具'})[p.origin]||p.origin),toolStatus(p),toolToggle(p)+(full&&p.origin==='subflow'&&p.binding==='blocked'?button('重新提取','reextract',false,`data-id="${h(p.id)}"`):'')]),'租户工具列表')}
     ${full?migrationHistory(list,admin):''}
     ${full?`<details><summary>提取为组合工具</summary><form class="cap-stack"><div class="cap-form">${inputBox('工具名称','答复时点核验')}
        <label class="field">组合版本<input name="toolRevision" value="1.0.0" required maxlength="17" placeholder="例如 1.0.1"></label>
@@ -452,7 +448,7 @@ function catalogView(ctx,c,body) {
        <div data-reviewed-sources class="cap-hint"></div>
        <div class="cap-header"><small>${canExtract?'仅组合本地快照步骤。停用任一依赖即阻断调用，外部服务仍未验证。':'缺少可用的依赖步骤，请核对工具状态和来源授权。'}</small>${button('保存组合工具','extract',true,canExtract?'':'disabled')}</div></form></details>`:tip('仅会话租户可以读取对话，无法组装历史回执工具。')}
     ${!admin?'<a href="#ontology">去图谱选择样本并调用工具 →</a>':''}</section>`;
-  const box=root.querySelector('#cap-discovery'), spec=root.querySelector('[name=spec]');
+  const box=body.querySelector('#cap-discovery');
   let predecessor=null;
   const extraction=body.querySelector('.cap-library details form');
   function showSources(){
@@ -474,8 +470,18 @@ function catalogView(ctx,c,body) {
     targetForm.querySelector('[data-cap=target]').textContent=binding.label||'绑定本地文件来源';
   }
   syncBinding();
-  let found=null, revision=0;
-  spec.oninput=()=>{++revision;found=null;box.replaceChildren()};
+  let found=null;
+  const draft=bindDirectory(body,c.capabilities,()=>{found=null;box.replaceChildren()});
+  async function savePlugin(path,payload,message){
+    // Keep a second edit from racing a successful write and page refresh.
+    if(connectors)body.inert=true;
+    try{
+      await post(ctx,path,payload);
+      if(!body.isConnected||ctx.signal?.aborted)return;
+      ctx.toast(message);
+      await ctx.refresh();
+    }finally{if(connectors)body.inert=false}
+  }
   listen(root,{
     async resultAccess(b){
       const source=resultSource(c,b.dataset.id);
@@ -507,12 +513,15 @@ function catalogView(ctx,c,body) {
         await ctx.refresh();
       } finally {syncBinding()}
     },
-    sampleSpec(){spec.value=JSON.stringify(manifest,null,2);spec.oninput()},
+    sampleSpec:draft.sampleSpec,
     async discover(){
-      const version=++revision, text=spec.value;
+      const version=draft.start(), text=draft.spec.value;
+      if(!version)return;
       found=null;box.replaceChildren();
-      const result=await post(ctx,'/discover',{text});
-      if(version!==revision||spec.value!==text)return;
+      let result;
+      try{result=await post(ctx,'/discover',{text})}
+      catch(err){if(!draft.current(version))return;throw err}
+      if(!draft.current(version)||draft.spec.value!==text)return;
       found=result;
       const reasons=new Map();
       for(const item of found.operations){
@@ -524,7 +533,7 @@ function catalogView(ctx,c,body) {
         }
       }
       const compatible=found.operations.filter(x=>!reasons.has(x));
-      box.innerHTML=table(['操作','类型','准入与依据'],found.operations.map(x=>[
+      box.innerHTML=`<div class="cap-header"><h2>解析结果</h2>${badge(found.source+' · '+compatible.length+' / '+found.operations.length+' 项可登记')}</div>`+table(['操作','类型','准入与依据'],found.operations.map(x=>[
         h(x.operation),h(x.method),
         badge(reasons.has(x)?'未开放':'仅快照演练',reasons.has(x)?'warn':'')+
         '<small class="cap-block">'+h(reasons.get(x)||x.reason||'外部服务未验证。')+'</small>'
@@ -533,7 +542,7 @@ function catalogView(ctx,c,body) {
           ${field('绑定读取契约','capability','')}
           ${field('目标实例','target','')}
           <label class="field">版本<input type="text" name="revision" value="1.0.0" required></label></div>
-          ${tip('仅登记本地快照演练。外部服务未验证，启用后也不会请求外部接口。')}<div>${button('登记插件','register',true)}</div>`:'');
+          <div class="cap-catalog-actions">${tip('仅登记本地快照演练。外部服务未验证，启用后也不会请求外部接口。')}${button('登记插件','register',true)}</div>`:'');
       if(compatible.length){
         const op=box.querySelector('[name=operation]'), cap=box.querySelector('[name=capability]'), target=box.querySelector('[name=target]');
         op.onchange=()=>{
@@ -547,12 +556,14 @@ function catalogView(ctx,c,body) {
     },
     async register(_,form){
       const {spec,...values}=form;
-      await post(ctx,'/plugins',{text:spec,source_digest:found.digest,...values});ctx.toast('快照演练已登记，请在工具库核对后启用。');ctx.refresh();
+      await savePlugin('/plugins',{text:spec,source_digest:found.digest,...values},
+        connectors?'已登记，请在已登记连接器中核对后启用。':'快照演练已登记，请在工具库核对后启用。');
     },
     async toggle(b){
+      if(!draft.mayRefresh())return;
       const p=list.find(x=>x.id===b.dataset.id);
-      await post(ctx,'/plugins/'+encodeURIComponent(p.id)+'/status',{active:!p.enabled});
-      ctx.toast(p.enabled?'已停用，依赖该插件的工具将停止调用。':'已启用本地快照演练。');ctx.refresh();
+      await savePlugin('/plugins/'+encodeURIComponent(p.id)+'/status',{active:!p.enabled},
+        p.enabled?'已停用，依赖该插件的工具将停止调用。':'已启用本地快照演练。');
     },
     reextract(b){
       const previous=list.find(p=>p.id===b.dataset.id);
@@ -899,19 +910,23 @@ export async function render(ctx) {
   const params=new URLSearchParams(query);
   const target=params.get('target')||'', before=params.get('before')||'';
   const admin=user.role==='admin';
-  const key=admin?'connections/tools':['connections/history','connections/tools','connections/debug'].includes(path)?path:'connections';
+  const sections=[
+    ...(admin?[]:[['connections','本地导入'],['connections/debug','通用调试'],['connections/history','导入历史']]),
+    ['connections/connectors','工具连接器'],['connections/tools','插件与工具库']
+  ];
+  const key=sections.some(([route])=>route===path)?path:admin?'connections/tools':'connections';
   const c=key==='connections/debug'?null:await ctx.api(base+'/catalog'+(key==='connections/history'?historyQuery(target,before,true):''));
   const heading=key==='connections/debug'
     ?`<div class="page-head dbg-title"><div><h1>通用调试</h1><p>${h(user.tenant_name)} · 离线对照两版输出，记录可复用的判断。</p></div>
        <a href="#modeling">返回业务建模 ↗</a></div>`
     :title('数据接入与工具','在当前租户绑定读取能力，先核对一笔，再固定批次。',badge(c.result_access?.sources?.some(t=>t.active)?'独立结果按来源授权':user.mode==='io'?'仅输入输出':'本地快照环境'));
   root.innerHTML=heading+
-   (admin?'':tabs([['connections','本地导入'],['connections/debug','通用调试'],['connections/history','导入历史'],['connections/tools','插件与工具库']],key))+
+   tabs(sections,key)+
    `<div class="cap-stack">${errorBox}<div class="cap-stack" id="cap-main"></div></div>`;
   const body=root.querySelector('#cap-main');
   if(key==='connections/debug')return debugWorkspace(ctx,body,params);
   if(key==='connections/history')history(ctx,c,body,target,before);
-  else if(key==='connections/tools')catalogView(ctx,c,body);
+  else if(key==='connections/tools'||key==='connections/connectors')catalogView(ctx,c,body,key==='connections/connectors');
   else importScreen(ctx,c,body);
 }
 

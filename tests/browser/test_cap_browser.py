@@ -198,6 +198,90 @@ def test_multiturn_upload_and_tenant_switch(logged_page, fdg_url, tmp_path, widt
     fits(page)
 
 
+def test_import_panels_stay_aligned_while_editing_mapping(logged_page, fdg_url):
+    page = logged_page(width=1440)
+    go(page, fdg_url, "connections", "数据接入与工具")
+    button(page, "填入示例").click()
+    button(page, "探测字段").click()
+    expect(button(page, "更新预览")).to_be_visible()
+
+    def aligned():
+        for selector in (
+            "#cap-source h2, #cap-mapping h2",
+            "#cap-source [name=target], #cap-mapping .field:first-child select",
+            "[data-cap=scan], [data-cap=rescan]",
+        ):
+            edges = page.locator(selector).evaluate_all(
+                """nodes => nodes.map(node => {
+                    const {top, bottom} = node.getBoundingClientRect();
+                    return [top, bottom];
+                })"""
+            )
+            assert edges[0] == pytest.approx(edges[1], abs=1), selector
+        fits(page)
+
+    aligned()
+    page.locator("#cap-mapping summary").click()
+    for width in (1081, 1440, 1920):
+        page.set_viewport_size({"width": width, "height": 960})
+        aligned()
+    page.set_viewport_size({"width": 390, "height": 844})
+    fits(page)
+    assert (
+        page.locator("#cap-source").bounding_box()["y"]
+        < page.locator("#cap-mapping").bounding_box()["y"]
+    )
+
+
+@pytest.mark.parametrize(
+    "account,width", [("admin", 1440), ("fde", 1440), ("admin", 390)]
+)
+def test_tool_panels_align_before_and_after_discovery(
+    logged_page, fdg_url, account, width
+):
+    page = logged_page(account, width=width)
+    go(page, fdg_url, "connections/tools", "发现工具")
+
+    def panel(title):
+        return page.get_by_role("heading", level=2, name=title, exact=True).evaluate(
+            """h => {
+                const card = h.closest('section, form, article');
+                const {top, bottom, left, right} = card.getBoundingClientRect();
+                return {top, bottom, left, right, title: h.getBoundingClientRect().top};
+            }"""
+        )
+
+    def button_edges(name):
+        return button(page, name).evaluate(
+            "b => { const {top, bottom} = b.getBoundingClientRect(); return [top, bottom] }"
+        )
+
+    def check_layout():
+        fits(page)
+        left, right = panel("目标实例"), panel("发现工具")
+        if width == 390:
+            assert left["bottom"] <= right["top"]
+            return
+        assert left["right"] <= right["left"]
+        for edge in ("top", "title", "bottom"):
+            assert left[edge] == pytest.approx(right[edge], abs=1), edge
+        if account == "admin":
+            assert button_edges("绑定本地文件来源") == pytest.approx(
+                button_edges("解析目录"), abs=1
+            )
+
+    check_layout()
+    button(page, "填入示例").click()
+    button(page, "解析目录").click()
+    results = page.get_by_role("region", name="发现的操作列表")
+    expect(results).to_be_visible()
+    check_layout()
+    assert results.bounding_box()["y"] >= panel("发现工具")["bottom"]
+    page.get_by_placeholder("粘贴接口或工具描述").fill("")
+    expect(results).to_have_count(0)
+    check_layout()
+
+
 def test_plugin_discovery_activation_composition_and_invalidation(logged_page, fdg_url):
     page = logged_page()
     go(page, fdg_url, "connections/tools", "发现工具")

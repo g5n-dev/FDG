@@ -81,7 +81,7 @@ function TaskResults({ task }: { task: TaskSummary }) {
           {task.complete ? '导入范围已核对' : '导入范围仍有缺项'}
         </span>
       </div>
-      <div className={v.stats}>
+      <div className={v.stats + ' ' + s.metrics}>
         <div>
           <small>观测成功率</small>
           <b>{percent(task.observed_score)}</b>
@@ -166,7 +166,7 @@ function InteractionResults({ data }: { data: Interaction }) {
         <AudioLines />
         全双工交互 · {counts.n_simulations} 通
       </h2>
-      <div className={v.stats}>
+      <div className={v.stats + ' ' + s.metrics}>
         <div>
           <small>平均响应时延</small>
           <b>{seconds(data.response_latency_mean)}</b>
@@ -305,14 +305,14 @@ export default function TauVoice({ api, path }: { api: Api; path: string }) {
   return (
     <div className={v.stack}>
       <form
-        className={'panel ' + v.stack}
+        className={'panel ' + v.stack + ' ' + s.importer}
         aria-label="导入 τ-Voice 评测"
         onSubmit={submit}
         onChange={() => {
           operation.current = ''
         }}
       >
-        <div className={v.spread}>
+        <div className={s.importHead}>
           <h2>
             <Upload />
             τ-Voice 端到端评测
@@ -356,7 +356,7 @@ export default function TauVoice({ api, path }: { api: Api; path: string }) {
         <Pending {...history} />
       ) : (
         entries.length > 0 && (
-          <section className={'panel ' + v.stack} aria-label="τ-Voice 评测报告">
+          <section className={'panel ' + v.stack + ' ' + s.report} aria-label="τ-Voice 评测报告">
             <label className={s.history}>
               历史评测
               <select disabled={busy} value={id} onChange={(event) => setSelected(event.target.value)}>

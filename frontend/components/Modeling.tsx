@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
@@ -1653,18 +1654,21 @@ export default function Modeling({
   const full = user.mode === 'full'
   return (
     <div className={s.page}>
-      <header className={s.hero}>
-        <div>
-          <h1>业务建模</h1>
-          <p>
+      <PageHeader
+        inGrid
+        title="业务建模"
+        description={
+          <>
             {user.tenant_name} · {full ? '全轨迹接入' : '仅输入输出'}
-          </p>
-        </div>
-        <a href="#dashboard">
-          <ArrowLeft size={16} />
-          返回大盘
-        </a>
-      </header>
+          </>
+        }
+        actions={
+          <a className="btn" href="#dashboard">
+            <ArrowLeft size={16} />
+            返回大盘
+          </a>
+        }
+      />
       {!hidden && (
         <div key={revision} className={s.content}>
           <Enterprise key={user.tenant} api={read} user={user} selection={selection} />

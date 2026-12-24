@@ -165,6 +165,12 @@ def test_layered_plan_compares_shared_cases_across_different_datasets(
     expect(task_row.get_by_text("50%", exact=True)).to_have_count(2)
     expect(task_row).to_contain_text(re.compile(r"配对差值\s+-100\s*个百分点"))
     expect(task_row).to_contain_text("1 个共同任务 · 100% → 0%")
+    # Both overall results are 50%. Plot only the change on the matched task.
+    trend = task_row.locator("[data-trend]")
+    expect(trend).to_have_attribute("data-trend", "worse")
+    expect(trend).to_contain_text("回落")
+    endpoints = trend.locator('div[aria-hidden="true"] span').all()
+    assert endpoints[-2].bounding_box()["x"] > endpoints[-1].bounding_box()["x"]
     task_row.get_by_text("查看配对任务", exact=True).click()
     expect(task_row.get_by_text("共同任务 1 个", exact=True)).to_be_visible()
     expect(
@@ -181,14 +187,18 @@ def test_layered_plan_compares_shared_cases_across_different_datasets(
     assert (task["paired_left"], task["paired_right"]) == (100, 0)
 
     result = page.get_by_role("region", name="批次对比结果")
+    # Filtering the visible rows must not trim the exported snapshot.
+    result.get_by_role("button", name="有变化 2").click()
+    expect(result.get_by_role("table", name="单项与轮次对比")).to_have_count(0)
+    expect(trend).to_be_visible()
     with page.expect_download() as exported:
         button(result, "导出对比摘要").click()
     content = exported.value.path().read_text(encoding="utf-8")
     for private in ("shared", "left-common", "booking-v1", "对话 Agent", "售前改约"):
         assert private not in content
-    exported_task = next(
-        row for row in json.loads(content)["rows"] if row["id"] == success
-    )
+    exported_rows = {row["id"]: row for row in json.loads(content)["rows"]}
+    assert set(exported_rows) == {intent, recovery, success}
+    exported_task = exported_rows[success]
     assert (exported_task["matched"], exported_task["paired_delta"]) == (1, -100)
     assert read_json(page.request.get(legacy_url, headers=headers)) == legacy
     fits_screen(page)

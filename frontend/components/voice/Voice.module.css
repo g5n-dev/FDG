@@ -90,6 +90,9 @@
 .spread {
   justify-content: space-between;
 }
+.dateRange {
+  display: inline-block;
+}
 .end {
   justify-content: flex-end;
 }
@@ -302,6 +305,26 @@
   color: #fff;
 }
 
+@container voice (max-width: 680px) {
+  .tabs.assessmentTabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    padding: 6px;
+    scrollbar-width: thin;
+  }
+  .tabs.assessmentTabs a {
+    min-height: 44px;
+    padding-inline: 11px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .tabs.assessmentTabs a:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -374,6 +397,18 @@
   width: 93px;
   text-align: right;
 }
+.contractGoals .threshold > span:last-child {
+  flex: 0 0 1.75em;
+}
+@container voice (width > 850px) {
+  .contractGoals > section {
+    display: flex;
+    flex-direction: column;
+  }
+  .contractGoals > section > small {
+    margin-block-start: auto;
+  }
+}
 .check {
   cursor: pointer;
   font-size: 14px;
@@ -410,6 +445,40 @@
 .stats b {
   font-size: 19px;
   letter-spacing: -0.3px;
+}
+.cycleChanges {
+  container: changes / inline-size;
+  min-width: 0;
+}
+.cycleChanges > :first-child {
+  margin-bottom: 10px;
+}
+.cycleChange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(160px, 1.2fr) 72px;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+.cycleChange > div:first-child small {
+  display: block;
+}
+.cycleChange > span:last-child {
+  justify-self: end;
+}
+@container changes (width < 610px) {
+  .cycleChange {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cycleChange > span:last-child {
+    grid-area: 1 / 2;
+  }
+  .cycleChange > :nth-child(2),
+  .cycleChange > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
 }
 .turn {
   font-size: 13px;
@@ -509,6 +578,16 @@
   }
 }
 @container voice (max-width:510px) {
+  .projectActions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 6px;
+    width: 100%;
+  }
+  .projectActions :is(a, button) {
+    min-height: 44px;
+    padding-inline: 3px;
+  }
   .north,
   .guards,
   .stack > section:global(.panel) {
@@ -653,6 +732,9 @@
   }
 }
 @container voice (max-width: 345px) {
+  .projectActions svg {
+    display: none;
+  }
   .chips button {
     flex-basis: 29%;
   }

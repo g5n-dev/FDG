@@ -13,6 +13,7 @@ import {
   type SampleScope,
 } from './evidence/shared'
 import type { Portfolio } from './Dashboard'
+import { DateRangeFields } from './ui/DateRangeFields'
 import s from './PortfolioAnalysis.module.css'
 
 const measures = [
@@ -54,11 +55,12 @@ function calculate(rows: Portfolio[], measure: Measure) {
   const [field, , , , base] = measure
   if (!base) {
     const value = total(rows, field)
-    const note = field === 'model_disputes'
-      ? '有回执且尚未核对的用量争议'
-      : field === 'model_estimated'
-        ? '上限或字节估算的已结算笔数，非实际费用'
-        : ''
+    const note =
+      field === 'model_disputes'
+        ? '有回执且尚未核对的用量争议'
+        : field === 'model_estimated'
+          ? '上限或字节估算的已结算笔数，非实际费用'
+          : ''
     return { value, note: value === null ? '数据不完整' : note }
   }
   const denominator = field === 'closure' ? 'cases_total' : 'samples'
@@ -203,7 +205,16 @@ function monthLabel(index: number) {
   return String(Math.floor(index / 12)).padStart(4, '0') + '-' + String((index % 12) + 1).padStart(2, '0')
 }
 
+function monthRangeError(start: string, end: string) {
+  if (!start || !end) return '请选择起始月份和结束月份。'
+  if (![start, end].every((key) => bucketLabel('month', key) === key && key >= '0001-01'))
+    return '请输入有效月份，格式为 YYYY-MM。'
+  if (start > end) return '起始月份不能晚于结束月份。'
+  if (monthIndex(end) - monthIndex(start) >= 12) return '含起止月份，最多可选 12 个月。'
+}
+
 function MonthlyTrend({ rows, tenant }: { rows: Cohort[]; tenant: string }) {
+  const [range, setRange] = useState<[string, string] | null>(null)
   const byMonth = new Map<string, Cohort>()
   let first = Infinity,
     last = -Infinity,
@@ -225,9 +236,49 @@ function MonthlyTrend({ rows, tenant }: { rows: Cohort[]; tenant: string }) {
       </section>
     )
 
-  const start = Math.max(first, last - 11)
-  const months = Array.from({ length: last - start + 1 }, (_, i) => {
-    const key = monthLabel(start + i)
+  const [start, end] = range ?? [monthLabel(Math.max(first, last - 11)), monthLabel(last)]
+  const error = monthRangeError(start, end)
+  return (
+    <section aria-label="入库月份趋势" className={s.trend}>
+      <div className={s.trendFilters}>
+        <div className={s.trendTitle}>
+          <h3>时点证据覆盖率</h3>
+          <span>仅筛选趋势 · UTC · 最多 12 个月</span>
+        </div>
+        <DateRangeFields
+          type="month"
+          labels={['起始月份', '结束月份']}
+          value={[start, end]}
+          onChange={setRange}
+          min="0001-01"
+          max="9999-12"
+          error={error}
+        />
+        <button type="button" className="ghost" disabled={!range} onClick={() => setRange(null)}>
+          恢复默认
+        </button>
+      </div>
+      {!error && <TrendWindow {...{ byMonth, tenant, start, end, unknown }} />}
+    </section>
+  )
+}
+
+function TrendWindow({
+  byMonth,
+  tenant,
+  start,
+  end,
+  unknown,
+}: {
+  byMonth: Map<string, Cohort>
+  tenant: string
+  start: string
+  end: string
+  unknown: number
+}) {
+  const first = monthIndex(start)
+  const months = Array.from({ length: monthIndex(end) - first + 1 }, (_, i) => {
+    const key = monthLabel(first + i)
     const row = byMonth.get(key)
     return { key, row, rate: row ? row.known / row.samples : null }
   })
@@ -246,24 +297,29 @@ function MonthlyTrend({ rows, tenant }: { rows: Cohort[]; tenant: string }) {
     if (!swing || Math.abs(delta) >= Math.abs(swing.delta)) swing = { from: previous.key, to: key, delta }
   }
   rates.sort((a, b) => a - b)
-  const earlier = rows.reduce((sum, row) => sum + row.samples, 0) - samples - unknown
+  let earlier = 0,
+    later = 0
+  for (const [key, row] of byMonth) {
+    if (key < start) earlier += row.samples
+    if (key > end) later += row.samples
+  }
   const percent = (rate: number) => (100 * rate).toFixed(1) + '%'
   const points = swing ? Math.abs(100 * swing.delta) : 0
   return (
-    <section aria-label="入库月份趋势" className={s.trend}>
-      <div className={s.trendTitle}>
-        <h3>时点证据覆盖率</h3>
-        <span>
-          {monthLabel(start)} 至 {monthLabel(last)} · UTC
-        </span>
-      </div>
-      <div className={s.trendStats}>
-        <strong>{percent(known / samples)}</strong>
-        <span>
-          有证据 / 样本 {known} / {samples}
-        </span>
-        <span>月中位数 {percent(quantile(rates, 0.5)!)}</span>
-        <span>月 P90 {percent(quantile(rates, 0.9)!)}</span>
+    <>
+      <div className={s.trendStats} role="status">
+        {samples ? (
+          <>
+            <strong>{percent(known / samples)}</strong>
+            <span>
+              有证据 / 样本 {known} / {samples}
+            </span>
+            <span>月中位数 {percent(quantile(rates, 0.5)!)}</span>
+            <span>月 P90 {percent(quantile(rates, 0.9)!)}</span>
+          </>
+        ) : (
+          '所选区间没有入库样本。'
+        )}
       </div>
       <div className={s.months}>
         {months.map(({ key, row, rate }) => {
@@ -299,25 +355,29 @@ function MonthlyTrend({ rows, tenant }: { rows: Cohort[]; tenant: string }) {
           )
         })}
       </div>
-      <div className={s.swing}>
-        {!swing ? (
-          '没有相邻的有效月份'
-        ) : !points ? (
-          '相邻有效月份的覆盖率均持平'
-        ) : (
-          <>
-            相邻月最大变化 · {swing.from} → {swing.to}{' '}
-            <b>
-              {swing.delta > 0 ? '上升' : '下降'} {points < 0.05 ? '不足 0.1' : points.toFixed(1)} 个百分点
-            </b>
-          </>
-        )}
-      </div>
+      {samples > 0 && (
+        <div className={s.swing}>
+          {!swing ? (
+            '没有相邻的有效月份'
+          ) : !points ? (
+            '相邻有效月份的覆盖率均持平'
+          ) : (
+            <>
+              相邻月最大变化 · {swing.from} → {swing.to}{' '}
+              <b>
+                {swing.delta > 0 ? '上升' : '下降'} {points < 0.05 ? '不足 0.1' : points.toFixed(1)}{' '}
+                个百分点
+              </b>
+            </>
+          )}
+        </div>
+      )}
       <small>
-        截至最新入库月，最多展示 12 个月。合计按样本数加权，分位数按 {rates.length}{' '}
-        个有样本月份的覆盖率线性插值。月份未知 {unknown} 条 · 更早 {earlier} 条，均未计入。
+        {start} 至 {end} · UTC。
+        {samples > 0 && <>合计按样本数加权，分位数按 {rates.length} 个有样本月份的覆盖率线性插值。</>}
+        月份未知 {unknown} 条 · 更早 {earlier} 条 · 更晚 {later} 条，均未计入。
       </small>
-    </section>
+    </>
   )
 }
 
