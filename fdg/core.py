@@ -178,6 +178,13 @@ async def suspend_writer(request: Request, db: sqlite3.Connection):
 
 
 def _transaction(request: Request, write=Depends(transaction_slot, scope="function")):
+    with request_transaction(request, write) as db:
+        yield db
+
+
+@contextmanager
+def request_transaction(request: Request, write: bool):
+    """Open a request transaction after its read or write slot was acquired."""
     try:
         with request.app.state.connect(write=write) as db:
             if getattr(request.state, "read_only", False):
@@ -363,8 +370,18 @@ CREATE INDEX IF NOT EXISTS service_sample ON service_links(tenant,sample_id);
 """
 
 
+# Index only the mode bit, never report bodies. Old workspaces can contain
+# damaged JSON. It must not prevent startup or grant IO-only access.
+IO_REPORT = (
+    "CASE WHEN json_valid(report) THEN json_extract(report,'$.mode')='io' ELSE 0 END"
+)
+
+
 def init_base(db):
     db.executescript(SCHEMA)
+    db.execute(
+        f"CREATE INDEX IF NOT EXISTS eval_scope ON evaluations(tenant,sample_id,{IO_REPORT})"
+    )
 
 
 # Bind the tenant on both sides so SQLite builds the excluded family set once
@@ -374,14 +391,20 @@ VISIBLE_SAMPLES = """tenant=:tenant AND coalesce(json_extract(meta,'$.family'),i
      WHERE tenant=:tenant AND json_extract(meta,'$.holdout')=1)"""
 
 
-# detail tables carry both tenant and sample_id. Filter before counting or
-# paginating, including reports saved before a family became a holdout.
-VISIBLE_RESOURCE = """EXISTS (SELECT 1 FROM samples AS scoped
-    WHERE scoped.tenant=:tenant AND scoped.id=sample_id AND NOT EXISTS (
+def visible_family_sql(alias):
+    """Use the held_families index for a single sample or a linked resource."""
+    assert alias in ("samples", "scoped")
+    return f"""NOT EXISTS (
         SELECT 1 FROM samples AS hidden WHERE hidden.tenant=:tenant
         AND json_extract(hidden.meta,'$.holdout')=1
         AND coalesce(json_extract(hidden.meta,'$.family'),hidden.id)=
-            coalesce(json_extract(scoped.meta,'$.family'),scoped.id)))"""
+            coalesce(json_extract({alias}.meta,'$.family'),{alias}.id))"""
+
+
+# Detail tables carry both tenant and sample_id. Filter before counting or
+# paginating, including reports saved before a family became a holdout.
+VISIBLE_RESOURCE = f"""EXISTS (SELECT 1 FROM samples AS scoped
+    WHERE scoped.tenant=:tenant AND scoped.id=sample_id AND {visible_family_sql("scoped")})"""
 
 
 def visible_sample(db, tenant, sid):

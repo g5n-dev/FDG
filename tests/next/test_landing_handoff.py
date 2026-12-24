@@ -6,6 +6,25 @@ import pytest
 from playwright.sync_api import expect
 
 
+def test_reading_the_dashboard_does_not_rewrite_the_history_entry(logged_page):
+    page = logged_page()
+    panel = page.get_by_role("region", name="指标分析")
+    expect(panel).to_be_visible()
+    page.locator('nav a[href="#reviews"]').click()
+    expect(page.locator(".wb-view h1").first).to_have_text("问卷评测")
+    page.go_back()
+    expect(panel).to_be_visible()
+    # Let mount effects run. No choices have been made on this entry, and
+    # writing its URL again would let the router overwrite a fast Forward.
+    page.evaluate(
+        "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+    assert page.evaluate("history.state?.fdgAnalysis === undefined")
+    page.go_forward()
+    expect(page.locator(".wb-view h1").first).to_have_text("问卷评测")
+    assert page.url.endswith("#reviews")
+
+
 @pytest.mark.parametrize("from_task_link", [False, True], ids=["home", "task-link"])
 @pytest.mark.parametrize(
     "view,heading", [("reviews", "问卷评测"), ("models", "模型与额度")]

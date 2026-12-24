@@ -401,3 +401,256 @@ def test_saturated_read_slots_do_not_block_writer(tmp_path, monkeypatch):
             assert all(r.status_code == 200 for r in pending)
 
     asyncio.run(run())
+
+
+async def _wait_for_dashboard_readers(app, count):
+    async with asyncio.timeout(5):
+        while sum(len(p) for _, p in app.state.dashboard_requests.values()) < count:
+            await asyncio.sleep(0)
+
+
+def test_overlapping_dashboard_reads_isolate_users_and_sessions(app, monkeypatch):
+    from anyio import CapacityLimiter
+    from fdg import workbench
+    from fdg.core import view_key
+    from tests.test_dashboard_review_closure import add_manager
+
+    with app.state.connect(write=True) as db:
+        add_manager(db)
+        db.execute(
+            "INSERT INTO guides(tenant,user_id,step) VALUES ('jc','second-fde','private')"
+        )
+    readers = [client_for(app, name) for name in ("fde", "second-fde", "fde")]
+    expert = client_for(app, "expert1")
+    batches = []
+    original = workbench._read_dashboard
+
+    def observe(batch):
+        batches.append((batch[0].headers["x-tenant"], len(batch)))
+        return original(batch)
+
+    monkeypatch.setattr(workbench, "_read_dashboard", observe)
+
+    def cookie(reader):
+        return {"Cookie": "fdg=" + reader.cookies["fdg"]}
+
+    async def burst():
+        slot = CapacityLimiter(1)
+        monkeypatch.setattr(app.state, "read_limit", lambda: slot)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            headers={"X-Tenant": "jc"},
+        ) as client:
+
+            def queue(headers):
+                return asyncio.create_task(
+                    client.get("/api/dashboard", headers=headers)
+                )
+
+            async with slot:
+                leader = queue(cookie(readers[0]))
+                await _wait_for_dashboard_readers(app, 1)
+                denied = [
+                    queue({}),
+                    queue(cookie(expert)),
+                    queue(cookie(readers[0]) | {"Authorization": "Bearer example"}),
+                    queue(cookie(readers[0]) | {"X-Tenant": "hl"}),
+                ]
+                tasks = [queue(cookie(reader)) for reader in readers * 11]
+                await _wait_for_dashboard_readers(app, 1 + len(denied) + len(tasks))
+                # A cancelled leader must release its lock for the next reader.
+                leader.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await leader
+            async with asyncio.timeout(10):
+                failures = await asyncio.gather(*denied)
+                replies = await asyncio.gather(*tasks)
+            assert [r.status_code for r in failures] == [401, 403, 403, 409]
+            assert failures[1].headers["X-FDG-View"] == view_key(
+                expert.headers["X-CSRF-Token"]
+            )
+            assert "Cookie" in failures[1].headers["Vary"]
+            assert "X-FDG-View" not in failures[0].headers
+            assert sorted(batches) == [("hl", 1), ("jc", 4), ("jc", 32)]
+            for reader, reply in zip(readers * 11, replies, strict=True):
+                assert reply.status_code == 200
+                assert reply.headers["X-FDG-View"] == view_key(
+                    reader.headers["X-CSRF-Token"]
+                )
+                data = reply.json()
+                second = reader is readers[1]
+                assert data["guides"] == ([{"step": "private"}] if second else [])
+                assert {t["id"] for t in data["portfolio"]} == (
+                    {"jc"} if second else {"jc", "hl"}
+                )
+            assert not app.state.dashboard_requests
+            # Bad private data affects only the account that owns it.
+            with app.state.connect(write=True) as db:
+                db.execute("UPDATE guides SET step=x'ff' WHERE user_id='second-fde'")
+            async with slot:
+                broken = queue(cookie(readers[1]))
+                healthy = queue(cookie(readers[0]))
+                await _wait_for_dashboard_readers(app, 2)
+            with pytest.raises(UnicodeDecodeError):
+                await broken
+            assert (await healthy).status_code == 200
+            assert batches[-1] == ("jc", 2)
+            with app.state.connect(write=True) as db:
+                db.execute(
+                    "DELETE FROM memberships WHERE tenant='jc' AND user_id='fde'"
+                )
+            assert (await queue(cookie(readers[0]))).status_code == 401
+            assert not app.state.dashboard_requests
+
+    asyncio.run(burst())
+
+
+def test_dashboard_keeps_reading_in_small_batches_while_writes_wait(app, monkeypatch):
+    from anyio import CapacityLimiter
+    from fdg import workbench
+
+    reader = client_for(app)
+    batches = []
+    original = workbench._read_dashboard
+
+    def observe(batch):
+        batches.append(len(batch))
+        return original(batch)
+
+    monkeypatch.setattr(workbench, "_read_dashboard", observe)
+
+    async def run():
+        slot = CapacityLimiter(1)
+        monkeypatch.setattr(app.state, "read_limit", lambda: slot)
+        writers = app.state.write_limit()
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://testserver",
+                cookies=reader.cookies,
+                headers={
+                    "X-Tenant": "jc",
+                    "X-CSRF-Token": reader.headers["X-CSRF-Token"],
+                },
+            ) as client,
+            asyncio.timeout(10),
+        ):
+            async with writers:
+                submissions = [
+                    asyncio.create_task(
+                        client.post(
+                            "/api/samples/MC-01/evaluate",
+                            json={"gold_version": 1, "sample_revision": 1},
+                        )
+                    )
+                    for _ in range(8)
+                ]
+                while writers.statistics().tasks_waiting < 8:
+                    await asyncio.sleep(0)
+                async with slot:
+                    reads = [
+                        asyncio.create_task(client.get("/api/dashboard"))
+                        for _ in range(9)
+                    ]
+                    await _wait_for_dashboard_readers(app, len(reads))
+                assert all(r.status_code == 200 for r in await asyncio.gather(*reads))
+                assert batches == [4, 4, 1]
+            assert all(r.status_code == 200 for r in await asyncio.gather(*submissions))
+            result = (await client.get("/api/dashboard")).json()
+            assert (
+                next(t for t in result["portfolio"] if t["id"] == "jc")["evaluations"]
+                == 8
+            )
+
+    asyncio.run(run())
+
+
+def test_dashboard_arrival_after_commit_takes_new_snapshot(app, monkeypatch):
+    from fdg import workbench
+
+    started, release = Event(), Event()
+    original = workbench._dashboard_preview
+
+    def hold_first(db, tenant):
+        if not started.is_set():
+            started.set()
+            assert release.wait(timeout=10)
+        return original(db, tenant)
+
+    monkeypatch.setattr(workbench, "_dashboard_preview", hold_first)
+    reader = client_for(app)
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            cookies=reader.cookies,
+            headers={"X-Tenant": "jc"},
+        ) as client:
+            first = asyncio.create_task(client.get("/api/dashboard"))
+            try:
+                assert await asyncio.to_thread(started.wait, 3)
+                with app.state.connect(write=True) as db:
+                    db.execute("""UPDATE samples SET meta=json_set(meta,'$.holdout',1)
+                                  WHERE tenant='jc' AND id='MC-01'""")
+                later = asyncio.create_task(client.get("/api/dashboard"))
+                await _wait_for_dashboard_readers(app, 2)
+            finally:
+                release.set()
+            replies = await asyncio.wait_for(asyncio.gather(first, later), timeout=5)
+            for reply, count in zip(replies, [4, 3], strict=True):
+                assert reply.status_code == 200
+                data = reply.json()
+                jc = next(t for t in data["portfolio"] if t["id"] == "jc")
+                assert jc["samples"] == len(data["samples"]) == count
+            assert not app.state.dashboard_requests
+
+    asyncio.run(run())
+
+
+def test_evaluation_keeps_authentication_before_validation_and_rollback(
+    app, monkeypatch
+):
+    from fdg import workbench
+
+    route = "/api/samples/MC-01/evaluate"
+    body = {"gold_version": 1, "sample_revision": 1}
+    with TestClient(app) as anonymous, client_for(app) as fde:
+        assert anonymous.post(route, json={}).status_code == 401
+        assert (
+            fde.post(route, json={}, headers={"X-CSRF-Token": "wrong"}).status_code
+            == 403
+        )
+        assert fde.post(route, json={}).status_code == 422
+        assert (
+            fde.post(route, json=body, headers={"X-CSRF-Token": "wrong"}).status_code
+            == 403
+        )
+
+        def fail(sid, body, u, db):
+            from fastapi import HTTPException
+
+            db.execute(
+                "INSERT INTO events(tenant,action) VALUES ('jc','rollback-test')"
+            )
+            raise HTTPException(409, "conflict")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(workbench, "run_eval", fail)
+            assert fde.post(route, json=body).status_code == 409
+        with app.state.connect() as db:
+            assert (
+                db.execute(
+                    "SELECT count(*) FROM events WHERE action='rollback-test'"
+                ).fetchone()[0]
+                == 0
+            )
+            assert (
+                db.execute(
+                    "SELECT count(*) FROM events WHERE action='access.denied' AND tenant='jc'"
+                ).fetchone()[0]
+                == 1
+            )
+        assert fde.post(route, json=body).status_code == 200

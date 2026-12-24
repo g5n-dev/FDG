@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import sqlite3
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from importlib import import_module, util
 from contextlib import asynccontextmanager
@@ -18,6 +19,7 @@ from fastapi.responses import JSONResponse
 from .frontend import POLICY, mount_ui
 from pydantic import BaseModel, Field, ConfigDict
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.datastructures import MutableHeaders
 
 from .core import (
     ROOT,
@@ -61,6 +63,58 @@ MODULES = (
     "voice_replay",
     "replay_protocols",
 )
+
+
+class _Guards:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        h = request.headers
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = h.get("origin")
+            if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+                return await JSONResponse({"detail": "请求来源与工作台不一致。"}, 403)(
+                    scope, receive, send
+                )
+            size = h.get("content-length", "0")
+            if (
+                not size.isdecimal()
+                or int(size) > 12 * 1024 * 1024
+                or "transfer-encoding" in h
+            ):
+                return await JSONResponse(
+                    {"detail": "请使用有明确长度且小于 12 MB 的请求。"}, 413
+                )(scope, receive, send)
+
+        async def guarded_send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                if request.method == "GET" and (
+                    view := getattr(request.state, "view_key", None)
+                ):
+                    headers["X-FDG-View"] = view
+                    headers.add_vary_header("Cookie, X-Tenant, Authorization")
+                headers.setdefault("Content-Security-Policy", POLICY.format(hashes=""))
+                static = request.url.path.startswith("/_next/static/")
+                immutable = static and message["status"] in (200, 304)
+                headers.update(
+                    {
+                        "X-Frame-Options": "DENY",
+                        "X-Content-Type-Options": "nosniff",
+                        "Referrer-Policy": "no-referrer",
+                        "Cache-Control": "public, max-age=31536000, immutable"
+                        if immutable
+                        else "no-store",
+                        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+                    }
+                )
+            await send(message)
+
+        await self.app(scope, receive, guarded_send)
 
 
 class Login(BaseModel):
@@ -247,6 +301,9 @@ def create_app(path=None, testing=False, workers=True):
     app.state.prepare = prepare
     app.state.testing = testing
     app.state.attempts = {}
+    app.state.dashboard_totals = OrderedDict()
+    app.state.dashboard_totals_lock = Lock()
+    app.state.dashboard_requests = {}
     app.state.read_limit = concurrency_limit(
         "FDG_READ_CONCURRENCY", int(os.getenv("FDG_READ_CONCURRENCY", "4"))
     )
@@ -266,45 +323,7 @@ def create_app(path=None, testing=False, workers=True):
         ],
     )
 
-    @app.middleware("http")
-    async def guards(request: Request, call_next):
-        h = request.headers
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
-            origin = h.get("origin")
-            if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
-                return JSONResponse({"detail": "请求来源与工作台不一致。"}, 403)
-            size = h.get("content-length", "0")
-            if (
-                not size.isdecimal()
-                or int(size) > 12 * 1024 * 1024
-                or "transfer-encoding" in h
-            ):
-                return JSONResponse(
-                    {"detail": "请使用有明确长度且小于 12 MB 的请求。"}, 413
-                )
-        r = await call_next(request)
-        if request.method == "GET" and (
-            view := getattr(request.state, "view_key", None)
-        ):
-            r.headers["X-FDG-View"] = view
-            r.headers.add_vary_header("Cookie, X-Tenant, Authorization")
-        r.headers.setdefault("Content-Security-Policy", POLICY.format(hashes=""))
-        immutable = request.url.path.startswith("/_next/static/") and r.status_code in (
-            200,
-            304,
-        )
-        r.headers.update(
-            {
-                "X-Frame-Options": "DENY",
-                "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer",
-                "Cache-Control": "public, max-age=31536000, immutable"
-                if immutable
-                else "no-store",
-                "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-            }
-        )
-        return r
+    app.add_middleware(_Guards)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):

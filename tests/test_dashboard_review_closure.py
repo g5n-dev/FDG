@@ -252,6 +252,195 @@ def test_dashboard_index_upgrade_preserves_visibility_and_rechecks_access(desk):
         assert counts("hl") == before["hl"]
 
 
+def _observe_dashboard_scans(monkeypatch, on_scan):
+    import sqlite3
+
+    connect = sqlite3.connect
+
+    def traced(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        db.set_trace_callback(
+            lambda sql: on_scan(sql) if " as priority_bins" in sql.lower() else None
+        )
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+
+
+def test_sample_version_upgrade_is_repeatable_without_optional_modules(tmp_path):
+    from fdg import core, workbench
+
+    with core.connect(tmp_path / "base.sqlite3", write=True) as db:
+        core.init_base(db)
+        db.execute("INSERT INTO tenants VALUES('jc','演示','full','通用','2026-01-01')")
+        workbench.init(db)
+        query = "SELECT stamp FROM dashboard_sample_versions WHERE tenant='jc'"
+        before = db.execute(query).fetchone()[0]
+        workbench.init(db)
+        assert db.execute(query).fetchone()[0] == before
+        db.execute("INSERT INTO samples(tenant,id) VALUES('jc','new')")
+        assert db.execute(query).fetchone()[0] != before
+
+
+def test_evaluation_totals_match_individual_visibility_after_upgrade(desk):
+    from fdg import core, workbench
+
+    app, _, _ = desk
+    previous = f"""SELECT count(*) FROM evaluations WHERE tenant=:tenant
+        AND {workbench.VISIBLE_EVALUATION} AND {core.VISIBLE_RESOURCE}"""
+
+    def counts():
+        with app.state.connect() as db:
+            result = []
+            for tenant in ("jc", "hl"):
+                params = {"tenant": tenant}
+                old = db.execute(previous, params).fetchone()[0]
+                assert (
+                    db.execute(workbench.EVALUATION_COUNT, params).fetchone()[0] == old
+                )
+                result.append(old)
+            return result
+
+    with app.state.connect(write=True) as db:
+        db.execute("DROP INDEX eval_scope")
+        db.executemany(
+            """INSERT INTO evaluations(id,tenant,sample_id,report)
+               VALUES(?,?,?,json_object('mode',?))""",
+            [
+                (f"{tenant}-{sid}-{i}", tenant, sid, mode)
+                for tenant in ("jc", "hl")
+                for sid in ("MC-01", "orphan")
+                for i, mode in enumerate(("full", "io", "full", "io", None))
+            ],
+        )
+        original = db.execute("SELECT * FROM evaluations ORDER BY id").fetchall()
+        core.init_base(db)
+        core.init_base(db)
+        assert (
+            db.execute("SELECT * FROM evaluations ORDER BY id").fetchall() == original
+        )
+        assert "eval_scope" in {
+            r[1] for r in db.execute("PRAGMA index_list(evaluations)")
+        }
+    assert counts() == [5, 2]
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE tenants SET mode='io' WHERE id='jc'")
+    assert counts() == [2, 2]
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE evaluations SET report='{}' WHERE id='jc-MC-01-1'")
+    assert counts() == [1, 2]
+    hold_out_family(app, "MC-01")
+    assert counts() == [0, 2]
+    # A damaged legacy report must neither block the index build nor become
+    # visible to an IO-only workspace. The old json_extract would fail here.
+    with app.state.connect(write=True) as db:
+        db.execute("DROP INDEX eval_scope")
+        db.execute("UPDATE evaluations SET report='{' WHERE id='hl-MC-01-1'")
+        core.init_base(db)
+        assert (
+            db.execute(workbench.EVALUATION_COUNT, {"tenant": "hl"}).fetchone()[0] == 1
+        )
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_dashboard_reuses_only_sample_counts_within_one_app(tmp_path, monkeypatch):
+    from fdg.main import create_app
+
+    scans = []
+    _observe_dashboard_scans(monkeypatch, scans.append)
+    path = tmp_path / "shared.sqlite3"
+    app = create_app(path, testing=True, workers=False)
+    peer = create_app(path, testing=True, workers=False)
+
+    def portfolio(client):
+        return {r["id"]: r for r in ok(client.get("/api/dashboard"))["portfolio"]}
+
+    with client_for(app) as fde, client_for(peer) as other:
+        before = portfolio(fde)
+        assert len(scans) == len(before) == 2
+        assert portfolio(other) == before
+        assert len(scans) == 4
+        scans.clear()
+        ok(
+            other.post(
+                "/api/samples/MC-01/evaluate",
+                json={"gold_version": 1, "sample_revision": 1},
+            )
+        )
+        after = portfolio(fde)
+        assert after["jc"]["evaluations"] == before["jc"]["evaluations"] + 1
+        assert not scans
+        hold_out_family(peer, "MC-01")
+        scoped = portfolio(fde)
+        assert scoped["jc"]["samples"] == before["jc"]["samples"] - 1
+        assert scoped["jc"]["evaluations"] == 0
+        assert scoped["hl"] == before["hl"]
+        assert len(scans) == 1
+        with peer.state.connect(write=True) as db:
+            db.execute("UPDATE tenants SET mode='io' WHERE id='jc'")
+        assert scoped["jc"]["known"] > 0
+        assert portfolio(fde)["jc"]["known"] == 0
+        with peer.state.connect(write=True) as db:
+            db.execute("UPDATE tenants SET mode='full' WHERE id='jc'")
+        assert portfolio(fde) == scoped
+        with peer.state.connect(write=True) as db:
+            db.execute("DELETE FROM memberships WHERE tenant='hl' AND user_id='fde'")
+        assert portfolio(fde) == {"jc": scoped["jc"]}
+
+
+def test_dashboard_late_reader_cannot_publish_under_a_newer_version(
+    tmp_path, monkeypatch
+):
+    from fdg.main import create_app
+
+    writers = []
+
+    def commit_during_scan(_):
+        # The reader already saw its tenant list and holds a WAL read snapshot.
+        if writers:
+            writers.pop().commit()
+
+    _observe_dashboard_scans(monkeypatch, commit_during_scan)
+    app = create_app(tmp_path / "snapshot.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde:
+
+        def current():
+            rows = ok(fde.get("/api/dashboard"))["portfolio"]
+            return next(row for row in rows if row["id"] == "jc")
+
+        with app.state.connect(write=True) as db:
+            db.execute("UPDATE samples SET score=0 WHERE tenant='jc'")
+            writers.append(db)
+            assert current()["ready"] == 3
+            assert not db.in_transaction
+        assert current()["ready"] == 0
+        with app.state.connect(write=True) as db:
+            db.execute("UPDATE samples SET score=100 WHERE tenant='jc'")
+            db.rollback()
+        assert current()["ready"] == 0
+
+
+def test_dashboard_tracks_both_sides_of_moves_into_a_new_tenant(desk):
+    app, _, fde = desk
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "INSERT INTO tenants VALUES('new','新租户','full','通用','2026-01-01')"
+        )
+        db.execute("INSERT INTO memberships VALUES('new','second-fde','fde')")
+
+    def counts():
+        rows = ok(fde.get("/api/dashboard"))["portfolio"]
+        return {row["id"]: row["samples"] for row in rows}
+
+    assert counts() == {"jc": 4, "new": 0}
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE samples SET tenant='new' WHERE tenant='jc' AND id='MC-02'")
+    assert counts() == {"jc": 3, "new": 1}
+    with app.state.connect(write=True) as db:
+        db.execute("DELETE FROM samples WHERE tenant='new'")
+    assert counts() == {"jc": 3, "new": 0}
+
+
 def test_dashboard_distributions_follow_holdout_scope_and_case_denominator(desk):
     app, fde, _ = desk
     with app.state.connect(write=True) as db:
