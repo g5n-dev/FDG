@@ -430,18 +430,26 @@ function catalogView(ctx,c,body) {
   const kinds=[['service','通用输入输出（含会话）']];
   if(full)kinds.push(['business','历史回执']);
   if(access?.granted)kinds.push(['result','独立结果只读']);
-  body.innerHTML=`<div class="cap-duo">
-    <section class="panel cap-stack"><div class="cap-header"><h2>目标实例</h2>${badge(c.targets.length+' 个实例','gray')}</div>
+  body.innerHTML=`<div class="cap-duo cap-catalog">
+    <section class="panel cap-stack cap-catalog-card"><div class="cap-header"><h2>目标实例</h2>${badge(c.targets.length+' 个实例','gray')}</div>
       <div class="cap-scroll cap-targets" role="region" aria-label="目标实例列表" tabindex="0">
       ${c.targets.filter(t=>t.kind!=='result').map(t=>`<div class="cap-item"><div><strong>${h(t.name)}</strong><small>${h(t.id)}</small></div>${importMode(user,t)==='full'?badge('业务回执','good'):badge(t.kind==='service' && t.id!=='service'?'通用输入输出':'仅对话 · 会话输出')}</div>`).join('')}
       ${access?.granted?tip('独立结果只读授权已生效。仅核验回复时点，不开放内部轨迹。'):tip('未获独立结果读取授权。需由授权方单独开通。')}
       ${(access?.sources||[]).map(t=>resultAccessRow(t,admin&&access.granted)).join('')}
       </div>
-      ${admin?`<form class="cap-stack" data-target-form>${inputBox('新实例名称')}${field('接入类型','kind',opts(kinds))}<div>${button('绑定本地文件来源','target',true)}</div></form>`:tip('系统管理员维护目标实例。当前工具仅执行本地快照读取。')}
+      ${admin?`<form class="cap-stack" data-target-form>
+        <div class="cap-form">${inputBox('新实例名称')}${field('接入类型','kind',opts(kinds))}</div>
+        <div class="cap-catalog-actions">${button('绑定本地文件来源','target',true)}</div>
+      </form>`:tip('系统管理员维护目标实例。当前工具仅执行本地快照读取。')}
     </section>
-    <form class="panel cap-stack"><div class="cap-header"><h2>发现工具</h2>${button('填入示例','sampleSpec')}</div>
-      <label class="field">OpenAPI / MCP 目录 / FDG 清单（JSON）<textarea name="spec" class="cap-src" rows="5" placeholder="粘贴接口或工具描述"></textarea></label>
-      <div class="cap-header"><small>静态解析，不连接外部服务。</small>${button('解析目录','discover',true)}</div><div id="cap-discovery" class="cap-stack"></div></form>
+    <form class="cap-catalog-discover">
+      <section class="panel cap-stack cap-catalog-card">
+        <div class="cap-header"><h2>发现工具</h2>${button('填入示例','sampleSpec')}</div>
+        <label class="field">OpenAPI / MCP 目录 / FDG 清单（JSON）<textarea name="spec" class="cap-src" rows="5" placeholder="粘贴接口或工具描述"></textarea></label>
+        <div class="cap-catalog-actions"><small>静态解析，不连接外部服务。</small>${button('解析目录','discover',true)}</div>
+      </section>
+      <section id="cap-discovery" class="panel cap-stack"></section>
+    </form>
    </div>
    <section class="panel cap-stack cap-library"><div class="cap-header"><h2>租户工具库</h2>${badge(list.filter(x=>x.ready).length+' 项快照演练可用')}</div>
     ${table(['名称与版本','能力契约','实现来源','状态','操作'],list.map(p=>[`<b>${h(p.name)}</b><small class="cap-block">${h(p.revision)}</small>`,h(p.capability),h(({builtin:'内置',subflow:'组合工具'})[p.origin]||p.origin),toolStatus(p),button(p.enabled?'停用':'启用','toggle',false,`data-id="${h(p.id)}" ${!p.enabled&&!p.can_enable?'disabled':''}`)+(full&&p.origin==='subflow'&&p.binding==='blocked'?button('重新提取','reextract',false,`data-id="${h(p.id)}"`):'')]),'租户工具列表')}
@@ -524,7 +532,7 @@ function catalogView(ctx,c,body) {
         }
       }
       const compatible=found.operations.filter(x=>!reasons.has(x));
-      box.innerHTML=table(['操作','类型','准入与依据'],found.operations.map(x=>[
+      box.innerHTML='<h2>解析结果</h2>'+table(['操作','类型','准入与依据'],found.operations.map(x=>[
         h(x.operation),h(x.method),
         badge(reasons.has(x)?'未开放':'仅快照演练',reasons.has(x)?'warn':'')+
         '<small class="cap-block">'+h(reasons.get(x)||x.reason||'外部服务未验证。')+'</small>'
@@ -533,7 +541,7 @@ function catalogView(ctx,c,body) {
           ${field('绑定读取契约','capability','')}
           ${field('目标实例','target','')}
           <label class="field">版本<input type="text" name="revision" value="1.0.0" required></label></div>
-          ${tip('仅登记本地快照演练。外部服务未验证，启用后也不会请求外部接口。')}<div>${button('登记插件','register',true)}</div>`:'');
+          <div class="cap-catalog-actions">${tip('仅登记本地快照演练。外部服务未验证，启用后也不会请求外部接口。')}${button('登记插件','register',true)}</div>`:'');
       if(compatible.length){
         const op=box.querySelector('[name=operation]'), cap=box.querySelector('[name=capability]'), target=box.querySelector('[name=target]');
         op.onchange=()=>{
