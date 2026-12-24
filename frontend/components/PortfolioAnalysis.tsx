@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Layers3, ChevronDown, ChartColumn, ArrowUpRight, ChevronRight, X } from 'lucide-react'
 import { fraction, groupPortfolio, total, usagePath } from '../../web/portfolio.js'
 import type { WorkspaceProps } from '../lib/types'
@@ -627,19 +627,26 @@ export default function PortfolioAnalysis({
     }
     return isSystemAxis(prior?.axis) && !canGroupTargets ? null : (prior?.axis ?? null)
   })
+  const selection = useMemo(
+    () => ({ scope, dimension, metric, selected, kind, axis }),
+    [scope, dimension, metric, selected, kind, axis],
+  )
+  const previous = useRef(selection)
   // Keep only chart choices on this history entry, never sample searches or counts.
   useEffect(() => {
-    const selection = { scope, dimension, metric, selected, kind, axis }
     lastSelection.set(user, selection)
-    if (location.hash.split('/')[0] === '#dashboard')
-      history.replaceState(
-        { ...history.state, fdgAnalysis: { user: user.id, tenant: user.tenant, selection } },
-        '',
-        location.hash.startsWith('#dashboard/') && axis
-          ? '#dashboard/' + axis + '/' + encodeURIComponent(user.tenant)
-          : '#dashboard',
-      )
-  }, [user, scope, dimension, metric, selected, kind, axis])
+    if (location.hash.split('/')[0] !== '#dashboard') return
+    const hash =
+      location.hash.startsWith('#dashboard/') && selection.axis
+        ? '#dashboard/' + selection.axis + '/' + encodeURIComponent(user.tenant)
+        : '#dashboard'
+    // Back already restored this entry. Resubmitting its URL to the router
+    // on mount can overwrite a subsequent Forward after the browser moved on.
+    if (previous.current === selection && hash === location.hash) return
+    previous.current = selection
+    const state = { ...history.state, fdgAnalysis: { user: user.id, tenant: user.tenant, selection } }
+    history.replaceState(state, '', hash)
+  }, [user, selection])
   const measure = measures.find(([id]) => id === metric)!
   const [, name, unit, to] = measure
   const destination = (id: string) => {
