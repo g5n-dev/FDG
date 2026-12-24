@@ -314,6 +314,15 @@
   flex: 1;
   min-width: 0;
 }
+.target > span {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.target a {
+  margin-top: auto;
+}
 .preview {
   border-left: 3px solid #299977;
   background: #f6fbf9;

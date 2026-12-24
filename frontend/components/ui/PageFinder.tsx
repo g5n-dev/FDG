@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUpRight, Search, X } from 'lucide-react'
+import { ArrowUpRight, Cable, Search, X } from 'lucide-react'
 import { pages, type View, type menuFor } from '../../lib/navigation'
 import styles from './PageFinder.module.css'
 
@@ -63,11 +63,19 @@ function FinderDialog({ menu, active, onClose }: Omit<FinderProps, 'disabled'> &
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
-  const results = menu.flatMap(({ name, links }) =>
-    links
+  const results = menu.flatMap(({ name, links }) => {
+    const matches: { href: string; name: string; label: string; Icon: typeof Cable }[] = links
       .filter((key) => (name + ' ' + pages[key][0] + ' ' + key).toLowerCase().includes(term))
-      .map((key) => ({ key, name })),
-  )
+      .map((key) => ({ href: key, name, label: pages[key][0], Icon: pages[key][1] }))
+    if (
+      term &&
+      links.includes('connections') &&
+      '工具连接器 connectors openapi swagger mcp fdg 插件'.includes(term)
+    ) {
+      matches.push({ href: 'connections/connectors', name, label: '工具连接器', Icon: Cable })
+    }
+    return matches
+  })
   useEffect(() => {
     const box = dialog.current!
     box.showModal()
@@ -129,13 +137,12 @@ function FinderDialog({ menu, active, onClose }: Omit<FinderProps, 'disabled'> &
         </button>
       </div>
       <div className={styles.results} key={term}>
-        {results.map(({ key, name }) => {
-          const [label, Icon] = pages[key]
+        {results.map(({ href, name, label, Icon }) => {
           return (
             <a
-              key={key}
-              href={'#' + key}
-              aria-current={active === key ? 'page' : undefined}
+              key={href}
+              href={'#' + href}
+              aria-current={active === href ? 'page' : undefined}
               onClick={() => dialog.current?.close()}
             >
               <Icon size={17} aria-hidden />

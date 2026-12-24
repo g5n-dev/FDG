@@ -578,7 +578,7 @@ function ImportSample({
                   </label>
                 </div>
               </details>
-              <div className={v.two}>
+              <div className={`${v.two} ${s.inputPair}`}>
                 <label className={s.field}>
                   <strong>附加 WAV 音频</strong>
                   <small>16 位 PCM，8–48 kHz，单声道或双声道，最多 8 MiB 和 5 分钟。选择后立即预检。</small>
@@ -618,7 +618,7 @@ function ImportSample({
                   {fileError}
                 </p>
               )}
-              <div className={v.two}>
+              <div className={`${v.two} ${s.inputPair}`}>
                 {Object.entries(spec.evidence).map(([key, field]) => (
                   <EvidenceInput key={key} name={'evidence-' + key} spec={field} />
                 ))}

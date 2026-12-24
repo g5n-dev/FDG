@@ -397,6 +397,18 @@
   width: 93px;
   text-align: right;
 }
+.contractGoals .threshold > span:last-child {
+  flex: 0 0 1.75em;
+}
+@container voice (width > 850px) {
+  .contractGoals > section {
+    display: flex;
+    flex-direction: column;
+  }
+  .contractGoals > section > small {
+    margin-block-start: auto;
+  }
+}
 .check {
   cursor: pointer;
   font-size: 14px;

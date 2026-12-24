@@ -198,6 +198,41 @@ def test_multiturn_upload_and_tenant_switch(logged_page, fdg_url, tmp_path, widt
     fits(page)
 
 
+def test_import_panels_stay_aligned_while_editing_mapping(logged_page, fdg_url):
+    page = logged_page(width=1440)
+    go(page, fdg_url, "connections", "数据接入与工具")
+    button(page, "填入示例").click()
+    button(page, "探测字段").click()
+    expect(button(page, "更新预览")).to_be_visible()
+
+    def aligned():
+        for selector in (
+            "#cap-source h2, #cap-mapping h2",
+            "#cap-source [name=target], #cap-mapping .field:first-child select",
+            "[data-cap=scan], [data-cap=rescan]",
+        ):
+            edges = page.locator(selector).evaluate_all(
+                """nodes => nodes.map(node => {
+                    const {top, bottom} = node.getBoundingClientRect();
+                    return [top, bottom];
+                })"""
+            )
+            assert edges[0] == pytest.approx(edges[1], abs=1), selector
+        fits(page)
+
+    aligned()
+    page.locator("#cap-mapping summary").click()
+    for width in (1081, 1440, 1920):
+        page.set_viewport_size({"width": width, "height": 960})
+        aligned()
+    page.set_viewport_size({"width": 390, "height": 844})
+    fits(page)
+    assert (
+        page.locator("#cap-source").bounding_box()["y"]
+        < page.locator("#cap-mapping").bounding_box()["y"]
+    )
+
+
 @pytest.mark.parametrize(
     "account,width", [("admin", 1440), ("fde", 1440), ("admin", 390)]
 )

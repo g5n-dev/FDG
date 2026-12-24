@@ -51,8 +51,14 @@
   display: grid;
   grid-template-columns: minmax(320px, 1.5fr) minmax(240px, 1fr);
   gap: 18px;
-  align-items: start;
   max-width: 1180px;
+}
+.account > :global(.panel) {
+  display: flex;
+  flex-direction: column;
+}
+.account > :global(.panel) > :last-child {
+  margin-top: auto;
 }
 .profile {
   gap: 12px;

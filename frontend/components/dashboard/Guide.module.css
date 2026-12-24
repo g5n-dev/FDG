@@ -61,6 +61,31 @@
   color: var(--muted);
   flex: none;
 }
+@media (width > 830px) {
+  @supports (grid-template-rows: subgrid) {
+    .stages {
+      row-gap: 0;
+    }
+    .stages > section,
+    .steps {
+      display: grid;
+      grid-template-rows: subgrid;
+    }
+    .stages > section {
+      /* One heading and up to four steps, sized by the longer text in each pair. */
+      grid-row: span 5;
+    }
+    .steps {
+      grid-row: 2 / -1;
+    }
+    .steps a {
+      height: 100%;
+    }
+    .steps a > div {
+      align-self: start;
+    }
+  }
+}
 .records {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

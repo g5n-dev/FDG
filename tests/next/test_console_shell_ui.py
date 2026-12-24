@@ -194,3 +194,44 @@ def test_native_menu_keyboard_long_names_and_high_contrast(logged_page):
     scope.select_option("all")
     expect(scope).to_have_value("all")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_connector_search_uses_the_current_roles_navigation(logged_page, fdg_url):
+    page = logged_page("admin")
+    page.get_by_role("button", name="查找页面", exact=True).click()
+    finder = page.get_by_role("dialog", name="查找页面")
+    search = finder.get_by_role("searchbox")
+    for term in ("MCP", "OpenAPI", "连接器"):
+        search.fill(term)
+        expect(finder.get_by_role("link")).to_have_attribute(
+            "href", "#connections/connectors"
+        )
+    search.press("Enter")
+    expect(page).to_have_url(fdg_url + "/#connections/connectors")
+    expect(page.get_by_role("heading", name="已登记连接器")).to_be_visible()
+
+    auditor = logged_page("auditor")
+    auditor.get_by_role("button", name="查找页面", exact=True).click()
+    finder = auditor.get_by_role("dialog", name="查找页面")
+    finder.get_by_role("searchbox").fill("MCP")
+    expect(finder.get_by_role("link")).to_have_count(0)
+    expect(finder.get_by_role("status")).to_contain_text("没有匹配的页面")
+
+
+def test_account_actions_align_on_desktop_and_stack_on_mobile(logged_page):
+    page = logged_page(width=1440)
+    page.get_by_role("link", name="账户设置", exact=True).click()
+    main = page.get_by_role("main")
+    save = main.get_by_role("button", name="保存密码", exact=True)
+    logout = main.get_by_role("button", name="退出登录", exact=True)
+    expect(save).to_be_visible()
+    expect(logout).to_be_visible()
+    left, right = save.bounding_box(), logout.bounding_box()
+    assert left["x"] + left["width"] <= right["x"]
+    assert abs(left["y"] - right["y"]) <= 1
+    assert abs(left["height"] - right["height"]) <= 1
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    top, bottom = save.bounding_box(), logout.bounding_box()
+    assert top["y"] + top["height"] <= bottom["y"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

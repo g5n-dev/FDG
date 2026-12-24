@@ -227,7 +227,7 @@ function PlanEditor({
         评测配置
       </h2>
       <fieldset className={f.form} disabled={save.busy}>
-        <div className={f.fields}>
+        <div className={s.editorFields}>
           <label className={f.field}>
             <strong>配置名称</strong>
             <input name="name" required maxLength={100} placeholder="例如 客服版本回归" />
@@ -356,7 +356,7 @@ function PlanEditor({
         </div>
       </fieldset>
       <Failure message={save.error} />
-      <div className={v.spread}>
+      <div className={`${v.spread} ${s.editorActions}`}>
         <small>{Object.keys(selected).length} 项已选 · 已保存的配置保留原指标与阈值。</small>
         <button className="primary" disabled={save.busy}>
           {save.busy ? '正在保存…' : '保存配置'}
@@ -576,7 +576,7 @@ function RunEditor({
         评测批次
       </h2>
       <fieldset className={f.form} disabled={save.busy}>
-        <div className={f.fields}>
+        <div className={s.editorFields}>
           <label className={f.field}>
             <strong>评测配置</strong>
             <select value={plan.id} onChange={(event) => onPlan(event.target.value)}>
@@ -592,7 +592,7 @@ function RunEditor({
             <input name="name" required maxLength={100} />
           </label>
         </div>
-        <div className={f.fields}>
+        <div className={s.editorFields}>
           {[
             ['dataset', '数据集名称'],
             ['dataset-version', '数据集版本'],
@@ -666,7 +666,7 @@ function RunEditor({
         {!adapter && <p role="alert">当前配置的适配器不可用。</p>}
       </fieldset>
       <Failure message={save.error} />
-      <div className={v.spread}>
+      <div className={`${v.spread} ${s.editorActions}`}>
         <div>{morePlans}</div>
         <button
           className="primary"

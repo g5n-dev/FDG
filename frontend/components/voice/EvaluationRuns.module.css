@@ -56,6 +56,27 @@
   font-size: clamp(16px, 2.1cqw, 19px);
 }
 
+.editorFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.editorFields :is(input, select),
+.editorActions button {
+  min-height: 44px;
+}
+
+.editorActions > :global(.primary) {
+  margin-inline-start: auto;
+}
+
+@container voice (width < 410px) {
+  .editorFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .metrics {
   display: grid;
   gap: 13px;
@@ -340,11 +361,35 @@
   .batchPair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* Share the role, name and details rows when one batch name wraps. */
+  @supports (grid-template-rows: subgrid) {
+    .batchPair > .batch {
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+      height: auto;
+    }
+    .batchPair .batchMeta {
+      align-self: start;
+    }
+  }
 }
 
 @container voice (min-width: 1020px) {
   .setupGrid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .setupGrid > form.surface {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  .setupGrid .editorActions {
+    margin-block-start: auto;
+    align-items: end;
   }
 }
 

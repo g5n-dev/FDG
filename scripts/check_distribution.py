@@ -115,6 +115,7 @@ REQUIRED = {
     "web/member-change.js",
     "web/session-sync.js",
     "web/target-binding.js",
+    "web/tool-catalog.js",
     "web/capabilities.js",
     "web/debug-workspace.js",
     "web/cap_ui.js",
@@ -265,6 +266,7 @@ REQUIRED = {
     "tests/browser/test_trajectory_extra.py",
     "tests/browser/test_workbench_browser.py",
     "tests/browser/test_cap_browser.py",
+    "tests/browser/test_tool_connectors.py",
     "tests/support.py",
     # The backend and browser tests import this design template from disk.
     "examples/booking-optimization.flow.yaml",

@@ -33,6 +33,38 @@ def create_project(page, fdg_url):
     page.goto(fdg_url + "/#voice/" + created.json()["project_id"] + "/1/assessments")
 
 
+def test_manual_plan_and_batch_align_controls_without_stretching_mobile(
+    logged_page, fdg_url
+):
+    from tests.next.test_evaluation_runs_ui import create_plan, open_evaluations, submit
+
+    page = logged_page(width=1440)
+    base, _ = open_evaluations(page, fdg_url)
+    plan, save = create_plan(page, "客服回归配置", "inhouse@1")
+    plan.get_by_label("指标场景").select_option("service")
+    plan.get_by_role("checkbox", name="端到端任务成功率", exact=True).check()
+    submit(page, base + "/evaluations/plans", save)
+    batch = page.get_by_role("form", name="创建评测批次")
+    run = button(batch, "运行并保存")
+    expect(run).to_be_visible()
+
+    for width in (1440, 1920, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        fits_screen(page)
+        if width < 400:
+            assert batch.bounding_box()["y"] > save.bounding_box()["y"]
+            continue
+        assert batch.bounding_box()["x"] > plan.bounding_box()["x"]
+        for left, right in (
+            (plan.get_by_role("heading"), batch.get_by_role("heading")),
+            (plan.get_by_label("配置名称"), batch.get_by_label("评测配置")),
+            (plan.get_by_label("指标场景"), batch.get_by_label("数据集名称")),
+            (batch.get_by_label("模型名称"), batch.get_by_label("模型版本")),
+            (save, run),
+        ):
+            assert abs(left.bounding_box()["y"] - right.bounding_box()["y"]) <= 1
+
+
 def test_tts_import_playback_review_and_missing_evidence_report(logged_page, fdg_url):
     page = logged_page(width=390, height=844)
     create_project(page, fdg_url)

@@ -207,7 +207,7 @@ export function ContractForm({
             />
           </label>
         </section>
-        <div className={s.two}>
+        <div className={`${s.two} ${s.contractGoals}`}>
           <section className={'panel ' + s.stack}>
             <h2>
               <Star />

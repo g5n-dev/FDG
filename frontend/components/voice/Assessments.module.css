@@ -56,6 +56,15 @@
   border-radius: 8px;
   border: 1px solid #dce5e1;
 }
+@container voice (width > 850px) {
+  /* Keep optional help and JSON examples below the paired controls. */
+  .inputPair label.field > :is(input, select, textarea) {
+    grid-row: 2;
+  }
+  .inputPair label.field > :is(input, select) {
+    min-height: 44px;
+  }
+}
 .totals {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
