@@ -45,7 +45,11 @@ def sources(page, url):
 def test_rule_impact_scopes_can_be_reconciled_in_graph(logged_page, fdg_url):
     page = logged_page(width=1440)
     batches = sources(page, fdg_url)
-    page.goto(fdg_url + "/#ontology/batch/" + batches[1]["id"])
+    # The workspace mounts before the graph and catalog have both loaded.
+    # Match the selected sample too: both environments use the same request ID.
+    go(page, fdg_url, "ontology/batch/" + batches[1]["id"], "证据关系")
+    selected = page.locator("[name=selected]")
+    expect(selected).to_have_value(batches[1]["first_sample"])
     page.locator('[data-node="rule"]').click()
     impact = page.locator("[data-impact]")
     expect(impact).to_contain_text("本批次 1 笔")
@@ -58,7 +62,8 @@ def test_rule_impact_scopes_can_be_reconciled_in_graph(logged_page, fdg_url):
     screenshot(page, "round4-graph-scopes")
     page.set_viewport_size({"width": 390, "height": 844})
     fits(page)
-    page.goto(fdg_url + "/#ontology/" + batches[0]["first_sample"])
+    go(page, fdg_url, "ontology/" + batches[0]["first_sample"], "证据关系")
+    expect(selected).to_have_value(batches[0]["first_sample"])
     page.locator('[data-node="rule"]').click()
     expect(impact).to_contain_text("同实例同环境 1 笔")
     expect(impact).not_to_contain_text("本批次 1 笔")
@@ -150,7 +155,9 @@ def test_rule_impact_pages_reconcile_without_losing_batch(logged_page, fdg_url):
         headers=headers,
     )
     assert batch.ok
-    page.goto(fdg_url + "/#ontology/batch/" + batch.json()["id"])
+    batch_id = batch.json()["id"]
+    go(page, fdg_url, "ontology/batch/" + batch_id, "证据关系")
+    expect(page.locator("[name=batch]")).to_have_value(batch_id)
     page.locator('[data-node="rule"]').click()
     section = page.locator("[data-impact]")
     links = section.locator("tbody a")

@@ -1,0 +1,52 @@
+.source {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #dce6e1;
+  border-radius: 9px;
+}
+
+.source legend {
+  padding: 0 6px;
+  color: #274f42;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stages li,
+.measure {
+  padding: 8px 10px;
+  border: 1px solid #e1e9e5;
+  border-radius: 8px;
+  background: #f3f7f5;
+  font-size: 13px;
+  color: #274f42;
+}
+
+.stages li[data-status='waiting'],
+p.status[data-status='waiting'],
+p.status[data-status='failed'] {
+  color: #8c4d18;
+}
+
+.measure {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+p.status {
+  font-weight: 650;
+  color: #274f42;
+}

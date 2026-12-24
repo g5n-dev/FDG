@@ -7,7 +7,7 @@ from io import BytesIO
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import assessment_ops
 from .cap_alignment import redact
@@ -16,6 +16,7 @@ from .voice_calls import MAX_DURATION, MAX_ENCODED, _require_fde, validated_audi
 
 PATH = "/api/voice/projects/{project_id}/contracts/{version}/assessments"
 SAMPLE = "/samples/{sample_id}"
+TAU_VOICE = "/benchmarks/tau-voice"
 router = APIRouter(prefix=PATH, tags=["TTS 与 Agent 评测"])
 U, DB = Depends(actor), Depends(get_db)
 Scenario = Literal["tts", "service", "qa", "coaching"]
@@ -35,6 +36,11 @@ def init(db):
         );
         CREATE INDEX IF NOT EXISTS voice_assessment_sample_list
             ON voice_assessment_samples(tenant,project_id,contract_version,scenario,created_at DESC,id);
+        CREATE INDEX IF NOT EXISTS voice_assessment_sample_selection
+            ON voice_assessment_samples(
+                tenant,project_id,contract_version,scenario,
+                json_extract(payload,'$.model'),json_extract(payload,'$.version'),created_at DESC
+            );
         CREATE TABLE IF NOT EXISTS voice_assessment_annotations(
             tenant TEXT NOT NULL, project_id TEXT NOT NULL, contract_version INTEGER NOT NULL,
             sample_id TEXT NOT NULL, reviewer TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -43,6 +49,14 @@ def init(db):
             FOREIGN KEY(tenant,project_id,contract_version,sample_id)
                 REFERENCES voice_assessment_samples(tenant,project_id,contract_version,id)
         );
+        CREATE TABLE IF NOT EXISTS voice_assessment_benchmarks(
+            tenant TEXT NOT NULL, project_id TEXT NOT NULL, contract_version INTEGER NOT NULL,
+            id TEXT NOT NULL, name TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            report TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY(tenant,project_id,contract_version,id),
+            FOREIGN KEY(tenant,project_id,contract_version)
+                REFERENCES voice_contracts(tenant,project_id,version)
+        );
     """)
 
 
@@ -50,6 +64,32 @@ class Strict(BaseModel):
     model_config = ConfigDict(
         strict=True, extra="forbid", str_strip_whitespace=True, allow_inf_nan=False
     )
+
+
+class SampleDataset(Strict):
+    name: str = Field(min_length=1, max_length=100)
+    version: str = Field(min_length=1, max_length=100)
+    case_namespace: str | None = Field(
+        None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$"
+    )
+
+    @field_validator("name", "version")
+    @classmethod
+    def valid_text(cls, value: str) -> str:
+        value.encode("utf-8")
+        return value
+
+
+class SampleCollection(Strict):
+    dataset: SampleDataset
+    case_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$")
+
+    @field_validator("case_id")
+    @classmethod
+    def explicit_key(cls, value: str) -> str:
+        if value.startswith("legacy:"):
+            raise ValueError("任务键不能使用系统保留的 legacy: 前缀。")
+        return value
 
 
 class ImportSample(Strict):
@@ -68,6 +108,7 @@ class ImportSample(Strict):
     # Reuse an authorized call recording instead of uploading audio. The sample
     # inherits the call's visibility, so a later holdout revokes this audio too.
     source_call_id: str | None = Field(None, min_length=1, max_length=120)
+    collection: SampleCollection | None = None
 
     @model_validator(mode="after")
     def one_audio_source(self):
@@ -83,6 +124,7 @@ class Tag(Strict):
     start_ms: int | None = Field(None, ge=0, le=MAX_DURATION)
     end_ms: int | None = Field(None, gt=0, le=MAX_DURATION)
     turn: int | None = Field(None, ge=1)
+    related_turn: int | None = Field(None, ge=1)
     note: str = Field(default="", max_length=1000)
 
 
@@ -200,6 +242,7 @@ def _detail(db, u, key, sample, revision=None):
     return {
         "sample": {**sample, "review_count": len(current)},
         "annotation": mine,
+        "interruptions": assessment_ops.interruption_events(sample),
         "metrics": assessment_ops.evaluate(
             sample, current, include_restricted=u["mode"] != "io"
         ),
@@ -224,6 +267,7 @@ def catalog(project_id: str, version: int, u=U, db=DB):
         }
     return {
         "scenarios": scenarios,
+        "benchmarks": {"tau-voice": "τ-Voice 端到端"} if u["mode"] == "full" else {},
         "operators": assessment_ops.operator_catalog(
             include_restricted=u["mode"] != "io"
         ),
@@ -351,6 +395,10 @@ def _prepare_sample(db, u, scope, body):
     if evidence_size > assessment_ops.MAX_EVIDENCE_BYTES:
         raise HTTPException(422, "证据不能超过 192 KiB。")
     audio, duration_ms = _import_audio(db, u, body)
+    if duration_ms is not None and any(
+        turn.get("end_ms", 0) > duration_ms for turn in body.evidence.get("turns", [])
+    ):
+        raise HTTPException(422, "对话轮次的结束时间须位于样本时长内。")
     sample = body.model_dump(
         exclude={
             "audio_b64",
@@ -358,8 +406,11 @@ def _prepare_sample(db, u, scope, body):
             "evidence",
             "duration_ms",
             "source_call_id",
+            "collection",
         }
     )
+    if body.collection is not None:
+        sample["collection"] = body.collection.model_dump(exclude_none=True)
     sample.update(
         title=redact(body.title),
         evidence=json.loads(evidence),
@@ -467,11 +518,16 @@ def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
             "items": items,
         }
 
+    request_payload = body.model_dump()
+    for item in request_payload["samples"]:
+        # Omit the new optional field in pre-existing batch operation bindings.
+        if item["collection"] is None:
+            del item["collection"]
     return once(
         db,
         {**u, "delegate_id": "voice-assessments:" + u["id"]},
         body.operation,
-        [project_id, version, body.model_dump()],
+        [project_id, version, request_payload],
         run,
     )
 
@@ -518,6 +574,8 @@ def _check_annotation(body, sample):
         for key, value in body.ratings.items()
     ):
         raise HTTPException(422, "评分项须来自当前量表，每项为 1–5 的整数。")
+    turns = sample["evidence"].get("turns", [])
+    intent_turns = set()
     for tag in body.tags:
         if tag.key not in spec["tags"]:
             raise HTTPException(422, "标签须来自当前量表。")
@@ -531,8 +589,24 @@ def _check_annotation(body, sample):
                 or not start < end <= duration
             ):
                 raise HTTPException(422, "请在已知音频时长内填写有效的起止时间。")
-        if tag.turn is not None and tag.turn > len(sample["evidence"].get("turns", [])):
+        if any(
+            turn is not None and turn > len(turns)
+            for turn in (tag.turn, tag.related_turn)
+        ):
             raise HTTPException(422, "证据轮次不在导入的对话内。")
+        if tag.related_turn is not None and (
+            tag.turn is None or tag.related_turn == tag.turn
+        ):
+            raise HTTPException(422, "关联轮次须与主轮次同时填写，且两个轮次须不同。")
+        if tag.key.startswith(assessment_ops.INTENT_TAG_PREFIX):
+            if (
+                tag.turn is None
+                or turns[tag.turn - 1]["role"] not in assessment_ops.SPEAKER_ROLES
+            ):
+                raise HTTPException(422, "标注打断意图时须绑定发起打断的发言轮次。")
+            if tag.turn in intent_turns:
+                raise HTTPException(422, f"第 {tag.turn} 轮只能标注一个主要打断意图。")
+            intent_turns.add(tag.turn)
 
 
 @router.post(SAMPLE + "/annotations")
@@ -748,4 +822,138 @@ def compare(
             "only_left": sorted(left_keys - right_keys),
             "only_right": sorted(right_keys - left_keys),
         },
+    }
+
+
+class BenchmarkImport(Strict):
+    id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$")
+    name: str = Field(min_length=1, max_length=100)
+    results: list[dict] = Field(default_factory=list, max_length=64)
+    trajectories: list[dict] = Field(default_factory=list, max_length=1000)
+
+
+def _benchmark_scope(db, u, project_id, version):
+    scope = _scope(db, u, project_id, version)
+    if u["mode"] != "full":
+        raise HTTPException(403, "任务回执和全双工轨迹评测需要完整接入权限。")
+    return scope
+
+
+@router.get(TAU_VOICE)
+def list_benchmarks(project_id: str, version: int, u=U, db=DB):
+    scope = _benchmark_scope(db, u, project_id, version)
+    rows = db.execute(
+        """SELECT id,name,created_at FROM voice_assessment_benchmarks
+           WHERE tenant=? AND project_id=? AND contract_version=?
+           ORDER BY created_at DESC,id""",
+        scope,
+    )
+    return {"items": [dict(row) for row in rows]}
+
+
+def _benchmark_row(db, key):
+    return db.execute(
+        """SELECT id,name,created_at,report,fingerprint FROM voice_assessment_benchmarks
+           WHERE tenant=? AND project_id=? AND contract_version=? AND id=?""",
+        key,
+    ).fetchone()
+
+
+def _benchmark_detail(row):
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "created_at": row["created_at"],
+        "report": load(row["report"]),
+    }
+
+
+@router.get(TAU_VOICE + "/{run_id}")
+def read_benchmark(project_id: str, version: int, run_id: str, u=U, db=DB):
+    scope = _benchmark_scope(db, u, project_id, version)
+    row = _benchmark_row(db, (*scope, run_id))
+    if not row:
+        raise HTTPException(404, "找不到本合同版本的评测批次。")
+    return _benchmark_detail(row)
+
+
+def _trajectory_interval(body):
+    ids = [item.get("id") for item in body.trajectories]
+    if any(not isinstance(key, str) or not key.strip() for key in ids) or len(
+        ids
+    ) != len(set(ids)):
+        raise ValueError("每份通话轨迹须有唯一的模拟编号。")
+    if not body.results:
+        return 0.2
+    config = body.results[0]["info"].get("audio_native_config") or {}
+    return config.get("tick_duration_seconds", 0.2)
+
+
+def _score_benchmark(body):
+    from .tau_voice import score_results
+    from .tau_interaction import score_interactions
+
+    if not body.results and not body.trajectories:
+        raise ValueError("请提供任务结果或通话轨迹。")
+    task = (
+        score_results(body.results, trajectories=body.trajectories)
+        if body.results
+        else None
+    )
+    report = {"benchmark": "tau-voice", "version": 1, "task": task, "interaction": None}
+    if body.trajectories:
+        tick_seconds = _trajectory_interval(body)
+        report["interaction"] = score_interactions(
+            body.trajectories, tick_seconds=tick_seconds
+        )
+        report["tick_duration_seconds"] = tick_seconds
+        report["submitted_trajectories"] = len(body.trajectories)
+    return report
+
+
+@router.post(TAU_VOICE)
+def run_benchmark(project_id: str, version: int, body: BenchmarkImport, u=U, db=DB):
+    scope = _benchmark_scope(db, u, project_id, version)
+    key = (*scope, body.id)
+    try:
+        fingerprint = digest(
+            json.dumps(body.model_dump(), sort_keys=True, allow_nan=False)
+        )
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "评测数据含无效数值或嵌套过深。") from None
+    prior = _benchmark_row(db, key)
+    if prior:
+        if prior["fingerprint"] != fingerprint:
+            raise HTTPException(409, "该批次已有结果，请使用新编号。")
+        return _benchmark_detail(prior)
+    try:
+        result = _score_benchmark(body)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    # Persist only the computed aggregates. Trajectories may contain transcripts and tool data.
+    created_at = now()
+    db.execute(
+        """INSERT INTO voice_assessment_benchmarks
+           (tenant,project_id,contract_version,id,name,fingerprint,report,created_at)
+           VALUES(?,?,?,?,?,?,?,?)""",
+        (*key, body.name, fingerprint, dump(result), created_at),
+    )
+    audit(
+        db,
+        u,
+        "voice.assessment.benchmark",
+        body.id,
+        {
+            "project_id": project_id,
+            "contract_version": version,
+            "benchmark": "tau-voice",
+            "cells": len(body.results),
+            "trajectories": len(body.trajectories),
+        },
+    )
+    return {
+        "id": body.id,
+        "name": body.name,
+        "created_at": created_at,
+        "report": result,
     }

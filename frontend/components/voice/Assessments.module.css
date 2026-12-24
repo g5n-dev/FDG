@@ -77,9 +77,6 @@
   border-radius: 8px;
   background: #e9f7ef;
 }
-.player {
-  width: min(100%, 580px);
-}
 .samples,
 .conversation,
 .tags ul {
@@ -180,45 +177,159 @@
     flex-basis: 100%;
   }
 }
-.playerPanel {
+
+.timeline {
   display: grid;
-  gap: 8px;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dce5e1;
+  border-radius: 10px;
 }
-.scrubber {
-  position: relative;
-  height: 82px;
-  background: #f4f8ff;
-  border-radius: 6px;
-  overflow: hidden;
-  color: #467ecc;
-}
-.scrubber input[type='range'] {
-  position: absolute;
-  inset: 0;
+.timeline h3,
+.conversationPanel h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  border: 0;
-  padding: 0;
+  font-size: 14px;
+}
+.timeline h3 > svg {
+  color: #08765f;
+}
+.waveTrack {
+  position: relative;
+  height: 72px;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+  color: #39816e;
+  border: 1px solid #d1e2da;
+  border-radius: 7px;
+  background-color: #f2f9f5;
+  background-image: linear-gradient(to right, #dceae2 1px, transparent 1px);
+  background-size: 25% 100%;
+}
+.waveTrack > svg {
+  z-index: 1;
+  inset: 0;
   width: 100%;
   height: 100%;
-  cursor: pointer;
-  opacity: 0;
-}
-.scrubber:focus-within {
-  outline: 2px solid #83b2f4;
-}
-.played {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: #2b70ee20;
-  border-right: 2px solid #134ec7;
   pointer-events: none;
 }
-.range {
+.timeSpan,
+.timeSelection,
+.timeCursor {
   position: absolute;
-  inset-block: 0;
-  background: #2a75f31c;
-  border-inline: 1px solid #598fe8;
+  top: 0;
+  bottom: 0;
   pointer-events: none;
+}
+.timeSpan {
+  z-index: 2;
+  min-width: 2px;
+  border-inline: 1px solid #347966;
+  background: #3c987753;
+}
+.timeSpan[data-kind='event'] {
+  border-inline-color: #ac611c;
+  background: #e0a95075;
+}
+.timeSpan[data-active='true'] {
+  border-inline-width: 2px;
+}
+.timeSelection {
+  z-index: 3;
+  border-inline: 2px solid #1e5c95;
+  background: #3a8bd044;
+}
+.timeCursor {
+  z-index: 4;
+  width: 2px;
+  background: #233e36;
+  transform: translateX(-50%);
+}
+.timelineTicks {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  line-height: 1;
+}
+.timelineTicks small {
+  font-size: 11px;
+}
+.timelineActions,
+.spanList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.timelineActions input {
+  width: 122px;
+}
+.spanList {
+  list-style: none;
+  padding: 0;
+  margin: 2px 0;
+}
+.spanList button[aria-pressed='true'] {
+  background: #deedf6;
+  border-color: #80a9c7;
+}
+.spanList button[data-kind='event']:not([aria-pressed='true']) {
+  background: #fff5e7;
+  border-color: #edcd9b;
+}
+.conversationPanel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.conversation {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.conversation li[data-active='true'] {
+  border-color: #47987b;
+  background: #ecf8f0;
+}
+.conversation li[data-related='true'] {
+  border-color: #c38b3e;
+  background: #fff7e9;
+}
+.conversation li > button {
+  justify-content: start;
+}
+.conversation li > button + p {
+  margin-top: 6px;
+}
+.turnActions {
+  padding: 8px;
+  border: 1px solid #dce5e1;
+  border-radius: 8px;
+  background: #f7faf8;
+}
+.turnActions[data-related='true'] {
+  border-color: #edcd9b;
+  background: #fff7e9;
+}
+.tag[data-active='true'] {
+  border-color: #80a9c7;
+}
+.conversation {
+  position: relative;
+}
+.turnTiming {
+  display: inline-block;
+  margin-inline-start: 6px;
+}
+.scrubber {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
 }
 .markRow,
 .compareRow {

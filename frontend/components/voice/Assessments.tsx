@@ -1,11 +1,14 @@
 'use client'
 
 import { AudioLines, ClipboardCheck, Download, Plus, Save, Search, Upload, X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
-import { attachment, clock, encodeAudio, Transport, usePlayback, useVoiceAudio, Wave } from './Calls'
+import AssessmentTimeline, { type Bounds, type TimeSpan } from './AssessmentTimeline'
+import TauVoice from './TauVoice'
+import EvaluationRuns from './EvaluationRuns'
+import { attachment, clock, encodeAudio, useVoiceAudio } from './Calls'
 import { display, type Context } from './model'
 import v from './Voice.module.css'
 import s from './Assessments.module.css'
@@ -23,8 +26,9 @@ type Scenario = {
   ratings: Record<string, Definition>
   evidence: Record<string, EvidenceField>
   tags: Record<string, string>
+  interruption_intents?: Record<string, string>
 }
-type Catalog = { scenarios: Record<string, Scenario> }
+type Catalog = { scenarios: Record<string, Scenario>; benchmarks?: Record<string, string> }
 type Sample = {
   id: string
   scenario: string
@@ -38,8 +42,16 @@ type Sample = {
   audio_available: boolean
   review_count: number
   my_revision?: number | null
+  collection?: { dataset: { name: string; version: string; case_namespace?: string }; case_id: string }
 }
-type Tag = { key: string; start_ms?: number; end_ms?: number; turn?: number; note?: string }
+type Tag = Partial<Bounds> & { key: string; turn?: number; related_turn?: number; note?: string }
+type Turn = Partial<Bounds> & { role: string; text: string }
+type Interruption = Bounds & {
+  kind: string
+  turn: number
+  related_turn: number
+  stop_delay_ms?: number | null
+}
 type Annotation = { revision: number; ratings: Record<string, number>; tags: Tag[]; note: string }
 type Metric = Definition & {
   unit: string
@@ -82,7 +94,12 @@ type Compare = {
   paired: Record<string, { left: number; right: number; count: number }>
   overlap: { common: number; common_keys: string[]; only_left: string[]; only_right: string[] }
 }
-type Detail = { sample: Sample; annotation: Annotation | null; metrics: Record<string, SampleMetric> }
+type Detail = {
+  sample: Sample
+  annotation: Annotation | null
+  metrics: Record<string, SampleMetric>
+  interruptions?: Interruption[] | null
+}
 type Samples = { items: Sample[]; total: number }
 type BatchResult = {
   operation: string
@@ -92,6 +109,7 @@ type BatchResult = {
 }
 
 const pageSize = 12
+const caseKeyPattern = String.raw`[A-Za-z0-9][A-Za-z0-9_.:\/\-]{0,119}`
 const samplePath = (path: string, id: string) => path + '/samples/' + encodeURIComponent(id)
 
 function errorMessage(error: unknown) {
@@ -333,6 +351,7 @@ function ImportSample({
             version: String(row.version ?? lastMeta?.version ?? ''),
             locale: String(row.locale ?? lastMeta?.locale ?? ''),
             evidence: (row.evidence ?? {}) as Record<string, unknown>,
+            ...(row.collection != null ? { collection: row.collection } : {}),
             ...(row.duration_ms != null ? { duration_ms: Number(row.duration_ms) } : {}),
           }
         })
@@ -348,6 +367,14 @@ function ImportSample({
         return
       }
       const evidence = readEvidence(form, spec)
+      const duration = form.get('duration')
+      const datasetName = String(form.get('collection-name') ?? '').trim()
+      const datasetVersion = String(form.get('collection-version') ?? '').trim()
+      const caseNamespace = String(form.get('collection-namespace') ?? '').trim()
+      const caseId = String(form.get('collection-case') ?? '').trim()
+      const archived = datasetName || datasetVersion || caseNamespace || caseId
+      if (archived && !(datasetName && datasetVersion && caseId))
+        throw Error('归档时请填写数据集名称、数据集版本和任务标识。')
       if (file && !form.has('authorized')) throw Error('请先确认录音的使用授权。')
       id.current ||= crypto.randomUUID()
       const meta = {
@@ -363,7 +390,19 @@ function ImportSample({
           title: form.get('title'),
           ...meta,
           evidence,
-          ...(!file && form.get('duration') ? { duration_ms: Number(form.get('duration')) } : {}),
+          ...(archived
+            ? {
+                collection: {
+                  dataset: {
+                    name: datasetName,
+                    version: datasetVersion,
+                    ...(caseNamespace ? { case_namespace: caseNamespace } : {}),
+                  },
+                  case_id: caseId,
+                },
+              }
+            : {}),
+          ...(!file && duration ? { duration_ms: Number(duration) } : {}),
           ...(file ? { audio_b64: await encodeAudio(file), audio_authorized: true } : {}),
         },
       })
@@ -428,7 +467,8 @@ function ImportSample({
             <label className={s.field}>
               <strong>批量样本（JSON 数组）</strong>
               <small>
-                每项含 id、title、model、version、locale、evidence，可选 duration_ms。model/version/locale
+                每项含 id、title、model、version、locale、evidence，可选 duration_ms 和 collection。
+                model/version/locale
                 缺省沿用上一条单条导入的取值。同批编号不可重复；任一条无效则整批不导入并逐条报错。
               </small>
               <textarea
@@ -469,6 +509,28 @@ function ImportSample({
                   />
                 </label>
               </div>
+              <details className={s.details}>
+                <summary>归档到评测数据集</summary>
+                <small>选填。自动编排按数据集取数，可用相同任务标识对齐不同模型的结果。</small>
+                <div className={s.fields}>
+                  <label className={s.field}>
+                    <strong>数据集名称</strong>
+                    <input name="collection-name" maxLength={100} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>数据集版本</strong>
+                    <input name="collection-version" maxLength={100} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>任务命名空间</strong>
+                    <input name="collection-namespace" maxLength={120} pattern={caseKeyPattern} />
+                  </label>
+                  <label className={s.field}>
+                    <strong>任务标识</strong>
+                    <input name="collection-case" maxLength={120} pattern={caseKeyPattern} />
+                  </label>
+                </div>
+              </details>
               <div className={v.two}>
                 <label className={s.field}>
                   <strong>附加 WAV 音频</strong>
@@ -533,148 +595,160 @@ function ImportSample({
   )
 }
 
-function SampleEvidence({ sample, spec }: { sample: Sample; spec: Scenario }) {
-  const { turns, ...evidence } = sample.evidence
-  const conversation = Array.isArray(turns) ? (turns as { role: string; text: string }[]) : []
-  const fields = Object.entries(evidence)
-  return (
-    <>
-      {conversation.length > 0 && (
-        <ol className={s.conversation} aria-label="对话轮次">
-          {conversation.map((turn, n) => (
-            <li key={n}>
-              <strong>
-                第 {n + 1} 轮 ·{' '}
-                {(
-                  {
-                    user: '用户',
-                    assistant: 'Agent',
-                    agent: 'Agent',
-                    customer: '客户',
-                    tool: '工具',
-                    system: '系统',
-                  } as Record<string, string>
-                )[turn.role] ?? turn.role}
-              </strong>
-              <p>{turn.text}</p>
-            </li>
-          ))}
-        </ol>
-      )}
-      {fields.length > 0 ? (
-        <dl className={s.evidence}>
-          {fields.map(([key, value]) => (
-            <div key={key}>
-              <dt>{spec.evidence[key]?.label ?? key}</dt>
-              <dd>
-                <pre>{evidenceValue(value)}</pre>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        !conversation.length && <p>暂无结构化证据。</p>
-      )}
-    </>
-  )
+const turnRoles: Record<string, string> = {
+  user: '用户',
+  assistant: 'Agent',
+  agent: 'Agent',
+  customer: '客户',
+  tool: '工具',
+  system: '系统',
 }
 
-type DraftTag = Tag & { localId: number }
-
-function SamplePlayer({
-  path,
-  session,
-  sample,
-  tags,
-  onMark,
+function ConversationEvidence({
+  turns,
+  primary,
+  related,
+  busy,
+  onFocus,
+  onAdd,
 }: {
-  path: string
-  session: Session
-  sample: Sample
-  tags: DraftTag[]
-  onMark: (localId: number, field: 'start_ms' | 'end_ms', ms: number) => void
+  turns: Turn[]
+  primary?: number
+  related?: number
+  busy: boolean
+  onFocus: (turn: number) => void
+  onAdd: (turn: number) => void
 }) {
-  const clip = useVoiceAudio(path + '/audio', session, sample.audio_available)
-  const duration = clip.duration || sample.duration_ms || 0
-  const p = usePlayback(duration)
-  const [activeTag, setActiveTag] = useState<number>()
-  if (!sample.audio_available) return null
-  const percentage = duration ? Math.min(100, (p.position * 100) / duration) : 0
-  const active = tags.find((tag) => tag.localId === activeTag)
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const container = list.current
+    const row = primary && container?.querySelector<HTMLElement>('[data-turn="' + primary + '"]')
+    if (!row || !container) return
+    if (
+      row.offsetTop < container.scrollTop ||
+      row.offsetTop + row.offsetHeight > container.scrollTop + container.clientHeight
+    )
+      container.scrollTop = Math.max(0, row.offsetTop - container.clientHeight / 3)
+  }, [primary])
+
   return (
-    <section className={s.playerPanel} aria-label="样本音频回放">
-      {clip.url && (
-        <div className={s.scrubber}>
-          <Wave envelope={clip.envelope} />
-          <div className={s.played} style={{ width: percentage + '%' }} />
-          {active?.start_ms != null && active.end_ms != null && duration > 0 && (
-            <span
-              className={s.range}
-              style={{
-                left: (active.start_ms * 100) / duration + '%',
-                width: ((active.end_ms - active.start_ms) * 100) / duration + '%',
-              }}
-            />
-          )}
-          <input
-            type="range"
-            min={0}
-            max={duration}
-            step={1}
-            aria-label="回放位置"
-            aria-valuetext={clock(p.position, true)}
-            value={p.position}
-            onChange={(e) => {
-              p.clear()
-              p.seek(Number(e.target.value))
-            }}
-          />
-        </div>
-      )}
-      <Transport clip={clip} playback={p}>
-        {active?.start_ms != null && active.end_ms != null && (
-          <button
-            type="button"
-            aria-pressed={!!p.loop}
-            onClick={() => (p.loop ? p.clear() : p.playRange(active.start_ms!, active.end_ms!, true))}
-          >
-            片段循环
-          </button>
-        )}
-      </Transport>
-      {tags.length > 0 && (
-        <div className={s.markRow}>
-          <label className={s.inline}>
-            当前标签
-            <select
-              value={activeTag ?? ''}
-              onChange={(e) => setActiveTag(e.target.value === '' ? undefined : Number(e.target.value))}
+    <section className={s.conversationPanel} aria-label="对话证据">
+      <div className={v.spread}>
+        <h3>对话轮次</h3>
+        <small>{turns.length} 轮</small>
+      </div>
+      <ol className={s.conversation} ref={list} aria-label="按轮次查看证据">
+        {turns.map((turn, index) => {
+          const number = index + 1
+          const label = '第 ' + number + ' 轮 · ' + (turnRoles[turn.role] ?? turn.role)
+          return (
+            <li
+              key={number}
+              data-turn={number}
+              data-active={primary === number}
+              data-related={related === number}
             >
-              <option value="">未选择</option>
-              {tags.map((tag, index) => (
-                <option key={tag.localId} value={tag.localId}>
-                  标签 {index + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            disabled={activeTag == null || !clip.url}
-            onClick={() => activeTag != null && onMark(activeTag, 'start_ms', p.position)}
-          >
-            起点 = 播放头 {clock(p.position, true)}
-          </button>
-          <button
-            type="button"
-            disabled={activeTag == null || !clip.url}
-            onClick={() => activeTag != null && onMark(activeTag, 'end_ms', p.position)}
-          >
-            终点 = 播放头
+              <button
+                type="button"
+                aria-pressed={primary === number}
+                aria-label={'选择' + label}
+                onClick={() => onFocus(number)}
+              >
+                {label}
+                {related === number && <small>关联轮次</small>}
+              </button>
+              {turn.start_ms != null && turn.end_ms != null && (
+                <small className={s.turnTiming}>
+                  {clock(turn.start_ms, true)}–{clock(turn.end_ms, true)}
+                </small>
+              )}
+              <p>{turn.text}</p>
+            </li>
+          )
+        })}
+      </ol>
+      {primary != null && (
+        <div className={v.spread + ' ' + s.turnActions} data-related={related != null}>
+          <small>
+            已选择第 {primary} 轮{related != null && ' · 关联第 ' + related + ' 轮'}
+          </small>
+          <button type="button" disabled={busy} onClick={() => onAdd(primary)}>
+            <Plus size={15} />
+            为第 {primary} 轮添加标签
           </button>
         </div>
       )}
     </section>
+  )
+}
+
+function SampleEvidence({ sample, spec }: { sample: Sample; spec: Scenario }) {
+  const fields = Object.entries(sample.evidence).filter(([key]) => key !== 'turns')
+  if (!fields.length) return !Array.isArray(sample.evidence.turns) && <p>暂无结构化证据。</p>
+  return (
+    <dl className={s.evidence}>
+      {fields.map(([key, value]) => (
+        <div key={key}>
+          <dt>{spec.evidence[key]?.label ?? key}</dt>
+          <dd>
+            <pre>{key === 'transcript' && value === '' ? '已确认没有转写内容' : evidenceValue(value)}</pre>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function timeSpan(id: string, label: string, kind: TimeSpan['kind'], bounds: Partial<Bounds>): TimeSpan[] {
+  const { start_ms, end_ms } = bounds
+  return start_ms != null && end_ms != null && start_ms < end_ms
+    ? [{ id, label, kind, start_ms, end_ms }]
+    : []
+}
+
+type DraftTag = Tag & { localId: number }
+
+const intentPrefix = 'interruption_intent_'
+
+function InterruptionIntent({
+  options,
+  existing,
+  disabled,
+  onApply,
+}: {
+  options: Record<string, string>
+  existing?: string
+  disabled: boolean
+  onApply: (key: string) => void
+}) {
+  const [intent, setIntent] = useState(existing?.slice(intentPrefix.length) ?? '')
+  return (
+    <div className={v.spread}>
+      <label className={s.inline}>
+        打断意图
+        <select
+          aria-label="打断意图"
+          value={intent}
+          disabled={disabled}
+          onChange={(e) => setIntent(e.target.value)}
+        >
+          <option value="">选择意图</option>
+          {Object.entries(options).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={disabled || !intent || existing === intentPrefix + intent}
+        onClick={() => onApply(intentPrefix + intent)}
+      >
+        <Plus size={15} />
+        {existing ? '更新打断意图' : '为打断添加意图标注'}
+      </button>
+    </div>
   )
 }
 
@@ -698,7 +772,7 @@ function ReviewSample({
   onSaved: (next: Detail) => void
   onRebase: (latest: Annotation | null) => void
 }) {
-  const { sample, annotation, metrics } = detail
+  const { sample, annotation, metrics, interruptions } = detail
   const [ratings, setRatings] = useState(annotation?.ratings ?? {})
   const [tags, setTags] = useState<DraftTag[]>(() =>
     (annotation?.tags ?? []).map((tag, localId) => ({ ...tag, localId })),
@@ -713,8 +787,59 @@ function ReviewSample({
   )
   const pending = useRef(false)
   const nextTag = useRef(tags.length)
-  const turnCount = Array.isArray(sample.evidence.turns) ? sample.evidence.turns.length : 0
+  const [focus, setFocus] = useState('')
+  const evidencePanel = useRef<HTMLDivElement>(null)
+  const audio = useVoiceAudio(path + '/audio', session, sample.audio_available)
+  const turns = Array.isArray(sample.evidence.turns) ? (sample.evidence.turns as Turn[]) : []
+  const turnCount = turns.length
   const hasDuration = sample.duration_ms != null && sample.duration_ms > 0
+  const events = interruptions ?? []
+  const activeTag = tags.find((tag) => focus === 'tag:' + tag.localId)
+  const activeEvent = events.find(
+    (event, index) =>
+      focus === 'event:' + index ||
+      (activeTag?.turn === event.turn && activeTag.related_turn === event.related_turn),
+  )
+  const activeTurn = turns.findIndex((_, index) => focus === 'turn:' + (index + 1))
+  const primary = activeTag?.turn ?? activeEvent?.turn ?? (activeTurn >= 0 ? activeTurn + 1 : undefined)
+  const related = activeTag?.related_turn ?? activeEvent?.related_turn
+  const spans = [
+    ...turns.flatMap((turn, index) =>
+      timeSpan('turn:' + (index + 1), '第 ' + (index + 1) + ' 轮', 'turn', turn),
+    ),
+    ...events.flatMap((event, index) =>
+      timeSpan('event:' + index, spec.tags[event.kind] ?? event.kind, 'event', event),
+    ),
+    ...tags.flatMap((tag) => timeSpan('tag:' + tag.localId, spec.tags[tag.key] ?? tag.key, 'tag', tag)),
+  ]
+  const duration = audio.duration || sample.duration_ms || Math.max(0, ...spans.map((span) => span.end_ms))
+  const activeSpan =
+    spans.find((span) => span.id === focus) ?? spans.find((span) => span.id === 'turn:' + primary)
+  const canAdd = !busy && tags.length < 80 && Object.keys(spec.tags).length > 0
+  const existingIntent =
+    activeEvent && tags.find((tag) => tag.turn === activeEvent.turn && tag.key.startsWith(intentPrefix))
+
+  function addTag(fields: Partial<Tag> = {}) {
+    if (!canAdd) return
+    const localId = nextTag.current++
+    setTags((prev) => [...prev, { localId, key: Object.keys(spec.tags)[0], ...fields }])
+    if (fields.turn != null || fields.start_ms != null) setFocus('tag:' + localId)
+  }
+
+  function addEvent(event: Interruption, key: string) {
+    if (key.startsWith(intentPrefix) && existingIntent) {
+      editTag(existingIntent.localId, { key })
+      setFocus('tag:' + existingIntent.localId)
+      return
+    }
+    const includeTiming = sample.duration_ms != null && event.end_ms <= sample.duration_ms
+    addTag({
+      key,
+      turn: event.turn,
+      related_turn: event.related_turn,
+      ...(includeTiming ? { start_ms: event.start_ms, end_ms: event.end_ms } : {}),
+    })
+  }
 
   function editTag(localId: number, values: Partial<Tag>) {
     setTags((previous) => previous.map((tag) => (tag.localId === localId ? { ...tag, ...values } : tag)))
@@ -743,11 +868,12 @@ function ReviewSample({
         body: {
           previous: baselineRevision,
           ratings: values,
-          tags: tags.map(({ key, start_ms, end_ms, turn, note }) => ({
+          tags: tags.map(({ key, start_ms, end_ms, turn, related_turn, note }) => ({
             key,
             start_ms,
             end_ms,
             turn,
+            related_turn,
             note,
           })),
           note,
@@ -773,13 +899,61 @@ function ReviewSample({
           {sample.model} · {sample.version} · {sample.locale} · 准则 v{sample.rubric_version}
         </small>
       </div>
-      <SamplePlayer
-        path={path}
-        session={session}
-        sample={sample}
-        tags={tags}
-        onMark={(localId, field, ms) => editTag(localId, { [field]: ms })}
-      />
+      <div className={v.stack} ref={evidencePanel}>
+        {duration > 0 && (
+          <AssessmentTimeline
+            audio={audio}
+            duration={duration}
+            spans={spans}
+            active={activeSpan}
+            busy={!canAdd || !hasDuration}
+            tags={tags}
+            activeTag={activeTag}
+            onSelectTag={(id) => setFocus(id == null ? '' : 'tag:' + id)}
+            onMark={busy ? undefined : (id, field, ms) => editTag(id, { [field]: ms })}
+            onInspect={(span) => setFocus(span.id)}
+            onAdd={addTag}
+          />
+        )}
+        {turns.length > 0 && (
+          <ConversationEvidence
+            turns={turns}
+            primary={primary}
+            related={related}
+            busy={!canAdd}
+            onFocus={(turn) => setFocus('turn:' + turn)}
+            onAdd={(turn) => addTag({ turn, related_turn: related })}
+          />
+        )}
+        {activeEvent && (
+          <div className={v.stack + ' ' + s.turnActions} data-related="true">
+            <div className={v.spread}>
+              <p>
+                <strong>{spec.tags[activeEvent.kind]}</strong> · 第 {activeEvent.turn} 轮与第{' '}
+                {activeEvent.related_turn} 轮
+                {activeEvent.stop_delay_ms != null && ' · 让话延迟 ' + activeEvent.stop_delay_ms + ' ms'}
+              </p>
+              <button
+                type="button"
+                disabled={!canAdd}
+                onClick={() => addEvent(activeEvent, activeEvent.kind)}
+              >
+                <Plus size={15} />
+                {activeEvent.kind === 'speech_overlap' ? '为重叠添加标签' : '为打断添加标签'}
+              </button>
+            </div>
+            {spec.interruption_intents && activeEvent.kind !== 'speech_overlap' && (
+              <InterruptionIntent
+                key={activeEvent.turn + '/' + (existingIntent?.key ?? '')}
+                options={spec.interruption_intents}
+                existing={existingIntent?.key}
+                disabled={busy || (!canAdd && !existingIntent)}
+                onApply={(key) => addEvent(activeEvent, key)}
+              />
+            )}
+          </div>
+        )}
+      </div>
       <SampleEvidence sample={sample} spec={spec} />
       <details className={s.details}>
         <summary>样本指标</summary>
@@ -830,20 +1004,13 @@ function ReviewSample({
             <div className={s.tagList}>
               <div className={v.spread}>
                 <h3>问题与证据标签</h3>
-                <button
-                  type="button"
-                  disabled={tags.length >= 80}
-                  onClick={() => {
-                    const localId = nextTag.current++
-                    setTags((prev) => [...prev, { localId, key: Object.keys(spec.tags)[0] }])
-                  }}
-                >
+                <button type="button" disabled={!canAdd} onClick={() => addTag()}>
                   <Plus size={15} />
                   添加标签
                 </button>
               </div>
               {tags.map((tag, index) => (
-                <fieldset className={s.tag} key={tag.localId}>
+                <fieldset className={s.tag} key={tag.localId} data-active={focus === 'tag:' + tag.localId}>
                   <legend>标签 {index + 1}</legend>
                   <div className={s.fields}>
                     <label className={s.field}>
@@ -863,8 +1030,16 @@ function ReviewSample({
                       <label className={s.field}>
                         <strong>对话轮次</strong>
                         <select
+                          aria-label="对话轮次"
                           value={tag.turn ?? ''}
-                          onChange={(e) => editTag(tag.localId, { turn: optionalNumber(e.target.value) })}
+                          onChange={(e) => {
+                            const turn = optionalNumber(e.target.value)
+                            editTag(tag.localId, {
+                              turn,
+                              related_turn:
+                                turn && turn !== tag.related_turn ? tag.related_turn : undefined,
+                            })
+                          }}
                         >
                           <option value="">未定位轮次</option>
                           {Array.from({ length: turnCount }, (_, i) => {
@@ -876,6 +1051,28 @@ function ReviewSample({
                               </option>
                             )
                           })}
+                        </select>
+                      </label>
+                    )}
+                    {tag.turn != null && turnCount > 1 && (
+                      <label className={s.field}>
+                        <strong>关联轮次</strong>
+                        <select
+                          aria-label="关联轮次"
+                          value={tag.related_turn ?? ''}
+                          onChange={(e) =>
+                            editTag(tag.localId, { related_turn: optionalNumber(e.target.value) })
+                          }
+                        >
+                          <option value="">未关联轮次</option>
+                          {turns
+                            .map((_, index) => index + 1)
+                            .filter((turn) => turn !== tag.turn)
+                            .map((turn) => (
+                              <option value={turn} key={turn}>
+                                第 {turn} 轮
+                              </option>
+                            ))}
                         </select>
                       </label>
                     )}
@@ -919,7 +1116,19 @@ function ReviewSample({
                     />
                   </label>
                   <div className={v.spread}>
-                    <span />
+                    {tag.start_ms != null || tag.turn != null ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFocus('tag:' + tag.localId)
+                          evidencePanel.current?.scrollIntoView({ block: 'nearest' })
+                        }}
+                      >
+                        查看证据
+                      </button>
+                    ) : (
+                      <span />
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1299,13 +1508,17 @@ function AssessmentScene({
     requestAnimationFrame(() => workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
-  function download() {
+  function download(summaryOnly: boolean) {
     if (!report.data) return
-    const blob = new Blob([JSON.stringify(report.data, null, 2)], { type: 'application/json' })
+    const { total, annotated, metrics, tags } = report.data
+    const output = summaryOnly
+      ? { scenario, rubric_version: spec.version, total, annotated, metrics, tags }
+      : report.data
+    const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = 'fdg-assessment-' + scenario + '.json'
+    anchor.download = 'fdg-assessment-' + scenario + (summaryOnly ? '-summary' : '') + '.json'
     anchor.click()
     setTimeout(() => URL.revokeObjectURL(url), 500)
   }
@@ -1327,7 +1540,15 @@ function AssessmentScene({
           <small>标注准则 v{spec.version}</small>
         </div>
         <div className="row">
-          <button onClick={download} disabled={!report.data}>
+          <button
+            onClick={() => download(true)}
+            disabled={!report.data}
+            title="仅导出场景汇总，省略项目、模型标识及分组"
+          >
+            <Download size={16} />
+            导出外发摘要
+          </button>
+          <button onClick={() => download(false)} disabled={!report.data}>
             <Download size={16} />
             导出报告
           </button>
@@ -1479,7 +1700,7 @@ function AssessmentScene({
               baselineRevision={detail.annotation?.revision ?? 0}
               onRebase={(latest) =>
                 // Re-base on the server's latest revision; the local draft stays untouched.
-                setSavedDetail({ sample: detail.sample, annotation: latest, metrics: detail.metrics })
+                setSavedDetail({ ...detail, annotation: latest })
               }
               onSaved={(next) => {
                 setSavedDetail(next)
@@ -1509,7 +1730,6 @@ export default function Assessments({ api, path: contractPath, session, board, l
   // so refresh and shared links restore the exact view. Switching scenario goes
   // through go() to reset list state; picking a sample only pins the address bar
   // with replaceState so the list, filters and scroll position survive.
-  // #voice/<project>/<version>/assessments/<scenario>/<sample>
   const segments = hash.split('/')
   const routeScenario = segments[4] ?? ''
   const routeSample = segments[5] ?? ''
@@ -1520,29 +1740,48 @@ export default function Assessments({ api, path: contractPath, session, board, l
   }
   if (!catalog.data) return <Pending {...catalog} />
   const scenarios = catalog.data.scenarios
+  const tauVoice = catalog.data.benchmarks?.['tau-voice']
+  const canCompare = session.user.role === 'fde' && session.user.mode === 'full' && !session.user.is_agent
   const scenario = Object.hasOwn(scenarios, routeScenario) ? routeScenario : Object.keys(scenarios)[0]
+  const selected =
+    (tauVoice && routeScenario === 'tau-voice') || (canCompare && routeScenario === 'evaluation-runs')
+      ? routeScenario
+      : scenario
+  const select = (next: string) => go(link.slice(1) + '/assessments/' + next)
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
     <div className={v.stack}>
       <div className={s.scenarios} role="group" aria-label="评测场景">
         {Object.entries(scenarios).map(([key, spec]) => (
-          <button
-            key={key}
-            aria-pressed={key === scenario}
-            onClick={() => go(link.slice(1) + '/assessments/' + key)}
-          >
+          <button key={key} aria-pressed={key === selected} onClick={() => select(key)}>
             {spec.label}
           </button>
         ))}
+        {tauVoice && (
+          <button aria-pressed={selected === 'tau-voice'} onClick={() => select('tau-voice')}>
+            {tauVoice}
+          </button>
+        )}
+        {canCompare && (
+          <button aria-pressed={selected === 'evaluation-runs'} onClick={() => select('evaluation-runs')}>
+            评测配置与对比
+          </button>
+        )}
       </div>
-      <AssessmentScene
-        key={path + '/' + scenario}
-        {...{ api, scenario, path, session }}
-        spec={scenarios[scenario]}
-        demo={board.contract.demo}
-        initialSample={routeSample}
-        onRoute={pin}
-      />
+      {tauVoice && selected === 'tau-voice' ? (
+        <TauVoice key={path} api={api} path={path + '/benchmarks/tau-voice'} />
+      ) : canCompare && selected === 'evaluation-runs' ? (
+        <EvaluationRuns key={path} api={api} path={path} />
+      ) : (
+        <AssessmentScene
+          key={path + '/' + scenario}
+          {...{ api, scenario, path, session }}
+          spec={scenarios[scenario]}
+          demo={board.contract.demo}
+          initialSample={routeScenario === scenario ? routeSample : ''}
+          onRoute={pin}
+        />
+      )}
     </div>
   )
 }

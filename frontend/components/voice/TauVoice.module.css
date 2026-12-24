@@ -1,0 +1,42 @@
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.inputs label,
+.history {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  align-content: start;
+  font-size: 13px;
+  font-weight: 600;
+}
+.inputs small {
+  font-weight: 400;
+}
+.inputs input,
+.history select {
+  width: 100%;
+  min-height: 38px;
+  font-size: 13px;
+}
+.inputs input[type='file'] {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #dce5e1;
+}
+.history {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  max-width: 600px;
+}
+@container voice (max-width: 900px) {
+  .inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

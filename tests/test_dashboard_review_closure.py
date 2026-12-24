@@ -628,6 +628,55 @@ def test_imported_reply_evidence_keeps_dashboard_group_and_detail_in_sync(
     )
 
 
+def test_dashboard_summary_rechecks_links_for_rows_with_local_metadata(desk):
+    from tests.test_capabilities import commit, request_body, sample
+
+    app, fde, _ = desk
+
+    def known(tenant, client):
+        headline = next(
+            item
+            for item in ok(client.get("/api/dashboard"))["portfolio"]
+            if item["id"] == tenant
+        )
+        ids = {row["id"] for row in ok(client.get("/api/samples?filter=known"))}
+        assert headline["known"] == len(ids)
+        return ids
+
+    before = known("jc", fde)
+    imported = commit(fde, request_body(sample("live-source")))["first_sample"]
+    assert known("jc", fde) == before | {imported}
+    with app.state.connect(write=True) as db:
+        # The persisted import link must still block the local path.
+        db.execute(
+            """UPDATE samples SET meta=json_object('status','PENDING')
+               WHERE tenant='jc' AND id=?""",
+            (imported,),
+        )
+        db.execute("UPDATE tenants SET mode='full' WHERE id='hl'")
+        db.execute(
+            """INSERT INTO samples
+               SELECT 'hl',id,title,turns,score,uncertainty,tags,chat,outputs,trace,meta,revision,created_at
+               FROM samples WHERE tenant='jc' AND id=?""",
+            (imported,),
+        )
+        db.execute(
+            """INSERT INTO samples
+               SELECT tenant,'null-marker',title,turns,score,uncertainty,tags,chat,outputs,trace,
+                      json_set(meta,'$.claim_source',NULL),revision,created_at
+               FROM samples WHERE tenant='jc' AND id='MC-01'"""
+        )
+    assert known("jc", fde) == before
+    with client_for(app, tenant="hl") as other:
+        assert imported in known("hl", other)
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE tenants SET mode='io' WHERE id='jc'")
+    assert known("jc", fde) == set()
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE tenants SET mode='full' WHERE id='jc'")
+    assert known("jc", fde) == before
+
+
 def target_groups(fde):
     groups = ok(fde.get("/api/dashboard/sample-groups?dimension=target"))
     headline = next(

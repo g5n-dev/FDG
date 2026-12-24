@@ -29,6 +29,12 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     expert = logged_page(campaign["packets"][0]["expert"], width=width)
     expert.goto(fdg_url + "/#tasks")
     expect(expert.get_by_role("button", name="领取问卷", exact=True)).to_be_visible()
+    # The send confirmation belongs to this view. A reload would discard it
+    # before the copy notice has a chance to exercise the pinned route.
+    progress = fdg_url + "/#reviews/progress/" + campaign["id"]
+    confirmation = page.get_by_text("站内邀请已生成。", exact=True)
+    expect(page).to_have_url(progress)
+    expect(confirmation).to_be_visible()
     expect(page.locator("[data-link]")).to_have_count(2)
     # Drive the mock with the same logged-in page and the same campaign.
     probe = importlib.import_module("manual.intent-audit.probe_feishu_depth")
@@ -73,7 +79,8 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     expect(
         page.get_by_text("已复制专属链接。仅本人可领取。", exact=True)
     ).to_be_visible()
-    expect(page.get_by_text("站内邀请已生成。", exact=True)).to_be_visible()
+    expect(page).to_have_url(progress)
+    expect(confirmation).to_be_visible()
     with connect(tmp_path / "browser.sqlite3", write=True) as db:
         assert (
             db.execute(
