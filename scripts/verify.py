@@ -370,6 +370,7 @@ def commands():
             previous,
             "tests/browser/test_debug_workspace.py",
             "tests/browser/test_modeling_layout.py",
+            "tests/browser/test_native_site_scan.py",
             "tests/browser/test_trajectory_extra.py",
             "tests/browser/test_experiment_recovery_handoff.py",
             f"--junitxml={OUT}/compatibility.xml",
@@ -378,7 +379,7 @@ def commands():
     shared = sorted(
         str(p.relative_to(ROOT))
         for p in (ROOT / "tests/browser").rglob("test_*.py")
-        if str(p.relative_to(ROOT)) != previous
+        if str(p.relative_to(ROOT)) not in (previous, "tests/browser/test_native_site_scan.py")
     )
     yield (
         "next-browser",

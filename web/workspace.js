@@ -3,6 +3,7 @@ import {groupPortfolio,total,fraction,usagePath} from './portfolio.js';
 import {changeMember,memberNotice,readMembers} from './member-change.js';
 import {announceChange,confirmModelReader,readAuditPage,needsRecheck} from './session-sync.js';
 import { formatUncertainty } from './review-score.js';
+import { mountSiteScan } from './site-scan-ui.js';
 const paths=[
  ['connections','绑定目标系统','选系统、导入数据，并核对取证权限。','connections'],
  ['ontology','校验本体与证据','对齐请求、对话和回复时点的状态。','tools'],
@@ -112,7 +113,7 @@ function discoveryControls(ctx,catalog){
  const {root,user,api,esc,signal}=ctx;
  const panel=root.querySelector('.wb-enterprise');
  const list=panel.querySelector('[data-bound]');
- const scope=panel.querySelector('select');
+ const scope=panel.querySelector('.wb-simulation select');
  const gap=items=>items.map(text=>`<p class="wb-model-gap">${esc(text)}</p>`).join('');
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const source=panel.querySelector('[data-local]');
@@ -653,6 +654,7 @@ function discoveryControls(ctx,catalog){
  }
  bind(panel.querySelector('[data-simulate]'),simulation,true);
  bind(panel.querySelector('[data-generate]'),source,false);
+ mountSiteScan(ctx,panel.querySelector('[data-site-scan]'),checkReader);
 }
 async function modeling(ctx){
  const {root,user,api,esc,icon,signal}=ctx;
@@ -687,7 +689,7 @@ async function modeling(ctx){
     <h2>${icon('workspace')}企业租户 · ${esc(tenant.name)}</h2>
     <a class="btn" href="#workspace">查看系统配置</a>
    </div>
-   ${enabledForModel(user)?discoveryToolbar():''}
+   ${enabledForModel(user)?'<div role="region" aria-label="原站只读扫描" data-site-scan></div>'+discoveryToolbar():''}
    <div class="wb-model-actions">
     <h2>${icon('connections')}目标系统</h2><b>${catalog.targets.length} 套业务系统</b>
     ${enabledForModel(user)&&catalog.targets.length?'<button data-generate>生成模型草稿</button>':''}

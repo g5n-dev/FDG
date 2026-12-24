@@ -237,6 +237,26 @@ FDE 通过 `GET /api/capabilities/catalog` 的 `import_target` 精确筛选目�
 
 `imports[].stats_basis` 为 `at_import` 时，普通批次原始计数须和本租户唯一的 `snapshot.import` 记录一致。异常时保留可定位的批次并返回 `stats=null`。`current_result` 则按当前授权重算独立结果。原始总数、对应关系或判定损坏时不提供该批汇总。仅回执登记内容发生冲突时，相应请求仍计入总数，归入待复核。覆盖率用 `eligible / requests`，误报率用 `false_claims / eligible`，分母为零时不计算。不同口径不可合并。
 
+### 原站浏览器适配器
+
+[本机演练与配置](../manual/site-scan.md)使用现有的目标、角色、租户、审计和个人草稿机制。用户可直接打开授权业务网址，由原站完成登录跳转。浏览器识别到已登录的企业标记后，按需恢复原业务页。业务数据导入和评测证据仍然走原有入口。原站接入不会创建目标、改变权限或发布规则。
+
+`fdg/site_contract.py` 校验目标范围和允许的页面，`fdg/site_browser.py` 实现本机临时浏览器采集，`fdg/site_openapi.py` 离线解析授权的 OpenAPI 3.0/3.1 JSON，`fdg/site_model.py` 生成可重现的结构指纹、候选关系和增量差异，`fdg/site_scan.py` 在现有 capabilities 路由下管理任务、复核授权并保存草稿。浏览器运行期间不持有请求的 SQLite 写事务。Next.js 和原生界面共用 `web/site-scan.js` 检查接收的租户、目标、任务和草稿版本。
+
+接口前缀是 `/api/capabilities/site-scan`。使用当前工作台的完整接入 FDE 身份，沿用租户头、会话和 CSRF 校验。
+
+| 方法及相对路径 | 行为 |
+| --- | --- |
+| GET 根路径 | 列出当前账号获准的原站、当前会话任务和本人已存草稿。未配置时返回空列表。 |
+| POST `/start` | `url` 可为默认地址、`entries` 中的业务页或符合 `entry_patterns` 的详情网址。相同入口和 `operation_id` 可幂等重试。具体详情地址仅在内存传给浏览器，任务保存入口摘要。 |
+| GET `/jobs/{id}` | 查询启动、等待登录、扫描、完成、失败或停止状态。仅完成态附带结构报告。 |
+| POST `/jobs/{id}/stop` | 发送空对象，停止任务并拒绝稍后返回的采集结果。 |
+| POST `/jobs/{id}/save` | 提交 `base_revision` 和 `model_version`。只保存服务端生成且完整的最新报告，写入前重新核对接口声明。写入后重新读取目录核对。 |
+
+登记 `openapi_file` 后，报告增加 `contracts`，包含已识别与已建模接口数、操作列表、对象列表和待核对项。`x-fdg-pages` 只允许关联已读取的页面模板。清单独立于页面请求许可，解析阶段不调用业务接口。
+
+产品指纹按产品、版本和规范化后的页面、字段、接口及对象结构计算，排除企业域名、业务记录和菜单顺序。实际授权绑定另含租户、目标安装和站点规则。每次读取、保存及扫描期间都要校验绑定。模板组是显式授权的结构共享范围，模板表只含摘要键及结构类别。模板差异只在当前读取到的字段上给出建议，不会还原其他租户的字段名。
+
 ### 企业目录模拟与已接入数据建模
 
 完整接入的 FDE 可向 `POST /api/capabilities/discovery/preview` 传入当前 `tenant` 和 `platform`（完整模拟目录 `suite`、跨域多实例 `branches`、同域多实例 `shared` 或缺页 `partial`）。返回应用标识、域名、菜单路径、候选字段和未确认的关联。检查 `complete` 与 `gaps`，缺页不能视为完整。预览不访问外网，不写入系统或样本。
