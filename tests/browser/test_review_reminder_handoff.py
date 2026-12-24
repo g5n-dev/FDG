@@ -29,10 +29,12 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     expert = logged_page(campaign["packets"][0]["expert"], width=width)
     expert.goto(fdg_url + "/#tasks")
     expect(expert.get_by_role("button", name="领取问卷", exact=True)).to_be_visible()
-    # Start from the pinned activity so the copy toast cannot remount a
-    # different route while the test changes the sample revision.
-    expect(page).to_have_url(fdg_url + "/#reviews/progress/" + campaign["id"])
-    page.reload()
+    # The send confirmation belongs to this view. A reload would discard it
+    # before the copy notice has a chance to exercise the pinned route.
+    progress = fdg_url + "/#reviews/progress/" + campaign["id"]
+    confirmation = page.get_by_text("站内邀请已生成。", exact=True)
+    expect(page).to_have_url(progress)
+    expect(confirmation).to_be_visible()
     expect(page.locator("[data-link]")).to_have_count(2)
     # Drive the mock with the same logged-in page and the same campaign.
     probe = importlib.import_module("manual.intent-audit.probe_feishu_depth")
@@ -72,6 +74,13 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
         "expected => window.copied.length===1 && window.copied[0]===expected",
         arg=expected,
     )
+    # Showing the copy notice must not turn the pinned progress URL into a
+    # route change. The FDE still has the same invitation open when it expires.
+    expect(
+        page.get_by_text("已复制专属链接。仅本人可领取。", exact=True)
+    ).to_be_visible()
+    expect(page).to_have_url(progress)
+    expect(confirmation).to_be_visible()
     with connect(tmp_path / "browser.sqlite3", write=True) as db:
         assert (
             db.execute(
@@ -82,6 +91,8 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     # The FDE still has a now-obsolete invitation open. Do not copy it first.
     page.locator("[data-link]").first.click()
     expect(page.locator("[data-link]")).to_have_count(0, timeout=2000)
+    expired = page.get_by_text("邀请已失效，请核对最新指派。", exact=True)
+    expect(expired).to_be_visible()
     assert page.evaluate("window.copied") == [expected]
     assert attempt() == "inactive" and requests == [cards[0]["uuid"]]
     assert probe.prepare(fde, probe.CHANNEL, probe.MEMBERS) == ([], "ready")
@@ -97,9 +108,7 @@ def test_obsolete_form_cannot_be_copied_or_reminded_but_can_be_withdrawn(
     expect(expert.get_by_text("目前没有待处理任务", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     mode = os.getenv("FDG_TEST_FRONTEND", "native")
-    expect(page.get_by_text("邀请已失效，请核对最新指派。", exact=True)).to_have_count(
-        0, timeout=7500
-    )
+    expect(expired).to_have_count(0, timeout=7500)
     page.screenshot(
         path=Path("artifacts/intent-depth")
         / f"round12-feishu-{mode}-stale-{width}.png",

@@ -171,7 +171,12 @@ def test_same_revision_relaunches_stay_distinguishable_without_false_parent(
     page = logged_page(width=width)
     ids = []
     for n in range(3):
+        if ids:
+            expect(page).to_have_url(fdg_url + "/#reviews/progress/" + ids[-1])
+        # A fresh visit to the original sample must reopen the composer,
+        # even when the progress page pinned its own URL with replaceState.
         page.goto(fdg_url + "/#reviews/MC-02")
+        expect(page.locator("#rev-title")).to_be_visible()
         page.locator("#rev-title").fill("同一原题独立发起")
         current = launch(page)
         ids.append(current["id"])
