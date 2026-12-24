@@ -1,6 +1,20 @@
 'use client'
 
-import { AudioLines, ClipboardCheck, Download, Plus, Save, Search, Upload, X } from 'lucide-react'
+import {
+  AudioLines,
+  ChartNoAxesCombined,
+  ClipboardCheck,
+  Download,
+  FlaskConical,
+  Headset,
+  MessagesSquare,
+  Plus,
+  Save,
+  Search,
+  ShieldCheck,
+  Upload,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
@@ -686,16 +700,23 @@ function SampleEvidence({ sample, spec }: { sample: Sample; spec: Scenario }) {
   const fields = Object.entries(sample.evidence).filter(([key]) => key !== 'turns')
   if (!fields.length) return !Array.isArray(sample.evidence.turns) && <p>暂无结构化证据。</p>
   return (
-    <dl className={s.evidence}>
-      {fields.map(([key, value]) => (
-        <div key={key}>
-          <dt>{spec.evidence[key]?.label ?? key}</dt>
-          <dd>
-            <pre>{key === 'transcript' && value === '' ? '已确认没有转写内容' : evidenceValue(value)}</pre>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <details className={s.details}>
+      <summary>
+        结构化证据 <small>{fields.length} 项</small>
+      </summary>
+      <dl className={s.evidence}>
+        {fields.map(([key, value]) => (
+          <div key={key}>
+            <dt>{spec.evidence[key]?.label ?? key}</dt>
+            <dd>
+              <pre>
+                {key === 'transcript' && value === '' ? '已确认没有转写内容' : evidenceValue(value)}
+              </pre>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   )
 }
 
@@ -893,13 +914,13 @@ function ReviewSample({
   const optionalNumber = (raw: string) => (raw === '' ? undefined : Number(raw))
   return (
     <>
-      <div>
+      <header className={s.reviewHead}>
         <h2>{sample.title}</h2>
         <small>
           {sample.model} · {sample.version} · {sample.locale} · 准则 v{sample.rubric_version}
         </small>
-      </div>
-      <div className={v.stack} ref={evidencePanel}>
+      </header>
+      <div className={s.reviewEvidence} ref={evidencePanel}>
         {duration > 0 && (
           <AssessmentTimeline
             audio={audio}
@@ -953,33 +974,35 @@ function ReviewSample({
             )}
           </div>
         )}
+        <SampleEvidence sample={sample} spec={spec} />
+        <details className={s.details}>
+          <summary>样本指标</summary>
+          <dl className={s.sampleMetrics}>
+            {Object.entries(metrics).map(([key, metric]) => (
+              <div key={key}>
+                <dt>{metric.label}</dt>
+                <dd>
+                  <strong>{metricValue(metric)}</strong>
+                  {metric.reason && <small>{metric.reason}</small>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </div>
-      <SampleEvidence sample={sample} spec={spec} />
-      <details className={s.details}>
-        <summary>样本指标</summary>
-        <dl className={s.sampleMetrics}>
-          {Object.entries(metrics).map(([key, metric]) => (
-            <div key={key}>
-              <dt>{metric.label}</dt>
-              <dd>
-                <strong>{metricValue(metric)}</strong>
-                {metric.reason && <small>{metric.reason}</small>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-      <form className={v.stack} onSubmit={save} aria-label="样本标注">
+      <form className={s.reviewForm} onSubmit={save} aria-label="样本标注">
         <fieldset className={s.form} disabled={busy}>
           <div className={v.spread}>
             <h2>
               <ClipboardCheck />
               我的标注
             </h2>
-            <small>{annotation ? '修订 v' + annotation.revision : '待标注'}</small>
+            <small className={s.reviewStatus} data-saved={!!annotation}>
+              {annotation ? '修订 v' + annotation.revision : '待标注'}
+            </small>
           </div>
           <p>按准则填写 1–5 分。证据不足的维度可留空。</p>
-          <div className={v.two}>
+          <div className={s.ratings}>
             {Object.entries(spec.ratings).map(([key, field]) => (
               <label className={s.field} key={key}>
                 <strong>{field.label}</strong>
@@ -1171,7 +1194,7 @@ function ReviewSample({
               )}
             </div>
           )}
-          <div className={v.end}>
+          <div className={s.saveBar}>
             <button className="primary" type="submit">
               <Save size={16} />
               {busy ? '正在保存…' : '保存标注'}
@@ -1505,7 +1528,15 @@ function AssessmentScene({
     setSelected(id)
     setNotice('')
     onRoute(scenario, id)
-    requestAnimationFrame(() => workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    requestAnimationFrame(() => {
+      const panel = workspace.current
+      if (!panel) return
+      panel.focus({ preventScroll: true })
+      panel.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'start',
+      })
+    })
   }
 
   function download(summaryOnly: boolean) {
@@ -1531,27 +1562,28 @@ function AssessmentScene({
   const models = [...new Set((report.data?.groups ?? []).map((item) => item.model))]
   return (
     <div className={v.stack}>
-      <div className={v.spread}>
-        <div>
-          <h2>
-            <AudioLines />
-            {spec.label}评测
-          </h2>
-          <small>标注准则 v{spec.version}</small>
+      <header className={s.sceneHead}>
+        <div className={s.sceneIdentity}>
+          <span className={s.sceneSymbol} aria-hidden="true">
+            <AudioLines size={25} />
+          </span>
+          <div>
+            <small>标注准则 v{spec.version}</small>
+            <h2>{spec.label}评测</h2>
+          </div>
         </div>
-        <div className="row">
-          <button
-            onClick={() => download(true)}
-            disabled={!report.data}
-            title="仅导出场景汇总，省略项目、模型标识及分组"
-          >
-            <Download size={16} />
-            导出外发摘要
-          </button>
-          <button onClick={() => download(false)} disabled={!report.data}>
-            <Download size={16} />
-            导出报告
-          </button>
+        {report.data && report.data.total > 0 && (
+          <div className={s.sceneProgress}>
+            <div>
+              <span>标注进度</span>
+              <strong>
+                {report.data.annotated} <span>/ {report.data.total}</span>
+              </strong>
+            </div>
+            <progress aria-label="标注进度" value={report.data.annotated} max={report.data.total} />
+          </div>
+        )}
+        <div className={s.sceneActions}>
           <button
             className="primary"
             onClick={() => {
@@ -1563,8 +1595,20 @@ function AssessmentScene({
             <Plus size={16} />
             导入样本
           </button>
+          <button
+            onClick={() => download(true)}
+            disabled={!report.data}
+            title="仅导出场景汇总，省略项目、模型标识及分组"
+          >
+            <Download size={16} aria-hidden="true" />
+            导出外发摘要
+          </button>
+          <button onClick={() => download(false)} disabled={!report.data}>
+            <Download size={16} aria-hidden="true" />
+            导出报告
+          </button>
         </div>
-      </div>
+      </header>
       {notice && (
         <p className={s.notice} role="status">
           {notice}
@@ -1587,10 +1631,10 @@ function AssessmentScene({
           }}
         />
       )}
-      <section className={'panel ' + v.stack} aria-label="评测样本">
-        <div className={v.spread}>
-          <h2>评测样本 {samples.data && <small>共 {samples.data.total} 个</small>}</h2>
-          <div className="row">
+      <section className={'panel ' + v.stack + ' ' + s.library} aria-label="评测样本">
+        <div className={s.libraryToolbar}>
+          <h2>评测样本 {samples.data && <small className={s.count}>共 {samples.data.total} 个</small>}</h2>
+          <div className={s.libraryFilters}>
             <label className={s.search}>
               <Search size={15} />
               <input
@@ -1643,14 +1687,14 @@ function AssessmentScene({
             <ul className={s.samples}>
               {samples.data.items.map((item) => (
                 <li key={item.id} data-selected={selected === item.id}>
-                  <div>
+                  <div className={s.sampleIdentity}>
                     <strong>{item.title}</strong>
                     <small>
                       {item.model} · {item.version} · {item.locale}
                       {item.audio_available && ' · 有音频'}
                     </small>
                   </div>
-                  <small>
+                  <small className={s.sampleReview}>
                     {item.review_count ?? 0} 人标注
                     {item.my_revision != null && (
                       <span className="badge good">我已标注 v{item.my_revision}</span>
@@ -1688,7 +1732,13 @@ function AssessmentScene({
         )}
       </section>
       {selected && (
-        <section className={'panel ' + v.stack} aria-label="标注工作区" ref={workspace}>
+        <section
+          className={'panel ' + v.stack + ' ' + s.reviewPanel}
+          aria-label="标注工作区"
+          data-ready={!!detail}
+          ref={workspace}
+          tabIndex={-1}
+        >
           {!detail ? (
             <Pending error={detailResource.error} reload={detailResource.reload} />
           ) : (
@@ -1711,8 +1761,10 @@ function AssessmentScene({
           )}
         </section>
       )}
-      <section className={'panel ' + v.stack} aria-label="统计分析">
-        <h2>统计分析</h2>
+      <section className={'panel ' + v.stack + ' ' + s.analytics} aria-label="统计分析">
+        <h2>
+          <ChartNoAxesCombined aria-hidden="true" /> 统计分析
+        </h2>
         {report.data ? (
           <ReportView data={report.data} spec={spec} api={api} path={path} scenario={scenario} />
         ) : (
@@ -1721,6 +1773,13 @@ function AssessmentScene({
       </section>
     </div>
   )
+}
+
+const sceneIcons = {
+  tts: AudioLines,
+  service: Headset,
+  qa: ShieldCheck,
+  coaching: MessagesSquare,
 }
 
 export default function Assessments({ api, path: contractPath, session, board, link, hash, go }: Context) {
@@ -1750,23 +1809,33 @@ export default function Assessments({ api, path: contractPath, session, board, l
   const select = (next: string) => go(link.slice(1) + '/assessments/' + next)
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
-    <div className={v.stack}>
-      <div className={s.scenarios} role="group" aria-label="评测场景">
-        {Object.entries(scenarios).map(([key, spec]) => (
-          <button key={key} aria-pressed={key === selected} onClick={() => select(key)}>
-            {spec.label}
-          </button>
-        ))}
-        {tauVoice && (
-          <button aria-pressed={selected === 'tau-voice'} onClick={() => select('tau-voice')}>
-            {tauVoice}
-          </button>
-        )}
-        {canCompare && (
-          <button aria-pressed={selected === 'evaluation-runs'} onClick={() => select('evaluation-runs')}>
-            评测配置与对比
-          </button>
-        )}
+    <div className={v.stack + ' ' + s.workbench}>
+      <div className={s.sceneNav} role="group" aria-label="评测场景">
+        <div className={s.sceneTabs}>
+          {Object.entries(scenarios).map(([key, spec]) => {
+            const Icon = sceneIcons[key as keyof typeof sceneIcons] ?? AudioLines
+            return (
+              <button key={key} aria-pressed={key === selected} onClick={() => select(key)}>
+                <Icon size={16} aria-hidden="true" />
+                {spec.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className={s.evalTabs}>
+          {tauVoice && (
+            <button aria-pressed={selected === 'tau-voice'} onClick={() => select('tau-voice')}>
+              <FlaskConical size={16} aria-hidden="true" />
+              {tauVoice}
+            </button>
+          )}
+          {canCompare && (
+            <button aria-pressed={selected === 'evaluation-runs'} onClick={() => select('evaluation-runs')}>
+              <ChartNoAxesCombined size={16} aria-hidden="true" />
+              评测配置与对比
+            </button>
+          )}
+        </div>
       </div>
       {tauVoice && selected === 'tau-voice' ? (
         <TauVoice key={path} api={api} path={path + '/benchmarks/tau-voice'} />

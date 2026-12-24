@@ -1,6 +1,6 @@
 'use client'
 
-import { ClipboardList, Columns2, Download, Play } from 'lucide-react'
+import { ClipboardList, Columns2, Download, Play, Workflow } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api } from '../../lib/types'
@@ -221,7 +221,7 @@ function PlanEditor({
   }
 
   return (
-    <form className={'panel ' + v.stack} aria-label="创建评测配置" onSubmit={submit}>
+    <form className={`panel ${v.stack} ${s.surface}`} aria-label="创建评测配置" onSubmit={submit}>
       <h2>
         <ClipboardList aria-hidden="true" />
         评测配置
@@ -296,7 +296,7 @@ function PlanEditor({
                 {metrics.map((metric) => {
                   const choice = selected[metric.id]
                   return (
-                    <div className={s.metricRow} key={metric.id}>
+                    <div className={s.metricRow} data-selected={!!choice} key={metric.id}>
                       <label className={s.metricOption}>
                         <input
                           type="checkbox"
@@ -565,10 +565,12 @@ function RunEditor({
   }
 
   if (!plans.length)
-    return <div className={'panel ' + v.empty}>保存评测配置后，可对指定数据集运行并保存结果。</div>
+    return (
+      <div className={`panel ${v.empty} ${s.surface}`}>保存评测配置后，可对指定数据集运行并保存结果。</div>
+    )
 
   return (
-    <form className={'panel ' + v.stack} aria-label="创建评测批次" onSubmit={submit}>
+    <form className={`panel ${v.stack} ${s.surface}`} aria-label="创建评测批次" onSubmit={submit}>
       <h2>
         <Play aria-hidden="true" />
         评测批次
@@ -680,12 +682,14 @@ function RunEditor({
 const gateText = { passed: '达标', failed: '未达标', unknown: '缺证', none: '无阈值' }
 
 function MetricValue({ metric }: { metric: Outcome | null }) {
-  if (!metric) return <span>未配置</span>
+  if (!metric) return <small>未配置</small>
   return (
     <span className={s.value}>
-      <strong>{value(metric.value, metric.unit)}</strong>
-      <small>分母 {metric.denominator == null ? '—' : metric.denominator}</small>
-      <small>覆盖 {metric.total == null ? '—' : (metric.known ?? '—') + '/' + metric.total}</small>
+      <strong className={s.metricValue}>{value(metric.value, metric.unit)}</strong>
+      <span className={s.coverage}>
+        <small>分母 {metric.denominator == null ? '—' : metric.denominator}</small>
+        <small>覆盖 {metric.total == null ? '—' : (metric.known ?? '—') + '/' + metric.total}</small>
+      </span>
       {metric.partial && <small>来源为部分结果</small>}
       {!!metric.missing && <small>缺证 {metric.missing}</small>}
       {!!metric.undefined && <small>无有效分母 {metric.undefined}</small>}
@@ -696,17 +700,29 @@ function MetricValue({ metric }: { metric: Outcome | null }) {
   )
 }
 
-function BatchContext({ batch, label }: { batch: Batch; label?: string }) {
+function BatchContext({ batch, side }: { batch: Batch; side?: 'baseline' | 'candidate' }) {
   return (
-    <div className={s.batch}>
-      <strong>
-        {label ? label + ' · ' : ''}
-        {batch.name}
-      </strong>
-      <small>数据集 · {scopeLabel(batch.dataset)}</small>
-      <small>模型 · {scopeLabel(batch.model)}</small>
-      {batch.method_profile && <small>方法口径版本 · {batch.method_profile}</small>}
-      {batch.dataset.case_namespace && <small>共同任务命名空间 · {batch.dataset.case_namespace}</small>}
+    <div className={s.batch} data-side={side}>
+      {side && <span className={s.batchRole}>{side === 'baseline' ? '基线' : '候选'}</span>}
+      <strong className={s.batchName}>{batch.name}</strong>
+      <dl className={s.batchMeta}>
+        <dt>数据集</dt>
+        <dd>{scopeLabel(batch.dataset)}</dd>
+        <dt>模型</dt>
+        <dd>{scopeLabel(batch.model)}</dd>
+        {batch.method_profile && (
+          <>
+            <dt>方法口径版本</dt>
+            <dd>{batch.method_profile}</dd>
+          </>
+        )}
+        {batch.dataset.case_namespace && (
+          <>
+            <dt>共同任务命名空间</dt>
+            <dd>{batch.dataset.case_namespace}</dd>
+          </>
+        )}
+      </dl>
     </div>
   )
 }
@@ -789,10 +805,10 @@ function RunReport({ run, plan }: { run: Run; plan?: Plan }) {
         const rows = metrics.filter((metric) => metric.layer === layer)
         if (!rows.length) return null
         return (
-          <div className={v.line} key={layer}>
+          <div className={s.metricLayer} key={layer}>
             <h3>{layers[layer]}</h3>
-            <div className="table-wrap">
-              <table className={v.table} aria-label={layers[layer] + '指标'}>
+            <div className={`table-wrap ${s.tableFrame}`}>
+              <table className={`${v.table} ${s.resultTable}`} aria-label={layers[layer] + '指标'}>
                 <thead>
                   <tr>
                     <th scope="col">指标</th>
@@ -814,7 +830,9 @@ function RunReport({ run, plan }: { run: Run; plan?: Plan }) {
                       </td>
                       <td data-title="阈值">
                         <span className={s.value}>
-                          <strong>{gateText[metric.gate]}</strong>
+                          <strong className={s.gate} data-gate={metric.gate}>
+                            {gateText[metric.gate]}
+                          </strong>
                           {metric.threshold && (
                             <small>
                               {metric.threshold.op === 'gte' ? '≥ ' : '≤ '}
@@ -917,9 +935,12 @@ function PairedCases({
 
 function CompareResult({ api, url, data }: { api: Api; url: string; data: Comparison }) {
   return (
-    <section className={'panel ' + v.stack} aria-label="批次对比结果">
+    <section className={`panel ${v.stack} ${s.surface}`} aria-label="批次对比结果">
       <div className={v.spread}>
-        <h2>批次对比结果</h2>
+        <h2>
+          <Columns2 aria-hidden="true" />
+          批次对比结果
+        </h2>
         <button
           onClick={() =>
             download('fdg-evaluation-comparison.json', {
@@ -959,19 +980,24 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
           <Download size={16} aria-hidden="true" /> 导出对比摘要
         </button>
       </div>
-      <div className={v.two}>
-        <BatchContext batch={data.left} label="基线" />
-        <BatchContext batch={data.right} label="候选" />
+      <div className={s.batchPair}>
+        <BatchContext batch={data.left} side="baseline" />
+        <BatchContext batch={data.right} side="candidate" />
       </div>
-      <small>差值以候选减基线计算。配对结果仅使用两边都有有效观测的共同任务。</small>
+      <small className={s.comparisonNote}>
+        差值以候选减基线计算。配对结果仅使用两边都有有效观测的共同任务。
+      </small>
       {layerKeys.map((layer) => {
         const rows = data.rows.filter((metric) => metric.layer === layer)
         if (!rows.length) return null
         return (
-          <div key={layer} className={v.line}>
+          <div key={layer} className={s.metricLayer}>
             <h3>{layers[layer]}</h3>
-            <div className="table-wrap">
-              <table className={v.table} aria-label={layers[layer] + '对比'}>
+            <div className={`table-wrap ${s.tableFrame}`}>
+              <table
+                className={`${v.table} ${s.resultTable} ${s.compareTable}`}
+                aria-label={layers[layer] + '对比'}
+              >
                 <thead>
                   <tr>
                     <th scope="col">指标</th>
@@ -983,21 +1009,26 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
                 <tbody>
                   {rows.map((row) => (
                     <tr key={row.id}>
-                      <td>
+                      <td className={s.metricName}>
                         <strong>{row.label}</strong>
                         <small>{row.id}</small>
                       </td>
-                      <td data-title="基线">
+                      <td data-title="基线" className={s.comparisonSide}>
                         <MetricValue metric={row.left} />
                       </td>
-                      <td data-title="候选">
+                      <td data-title="候选" className={s.comparisonSide}>
                         <MetricValue metric={row.right} />
                       </td>
-                      <td data-title="差异">
+                      <td data-title="差异" className={s.comparisonDelta}>
                         <div className={s.value}>
                           {row.status === 'paired' ? (
                             <>
-                              <strong>配对差值 {difference(row.paired_delta, row.unit)}</strong>
+                              <strong>
+                                配对差值{' '}
+                                <span className={s.deltaNumber}>
+                                  {difference(row.paired_delta, row.unit)}
+                                </span>
+                              </strong>
                               <small>
                                 {row.matched} 个共同任务 · {value(row.paired_left, row.unit)} →{' '}
                                 {value(row.paired_right, row.unit)}
@@ -1014,7 +1045,10 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
                             </>
                           ) : row.status === 'same_metric' ? (
                             <>
-                              <strong>汇总差值 {difference(row.delta, row.unit)}</strong>
+                              <strong>
+                                汇总差值{' '}
+                                <span className={s.deltaNumber}>{difference(row.delta, row.unit)}</span>
+                              </strong>
                               <small>同口径，未配对</small>
                             </>
                           ) : (
@@ -1052,7 +1086,7 @@ function Compare({ api, url, batches }: { api: Api; url: string; batches: Batch[
   return (
     <>
       <form
-        className={'panel ' + v.stack}
+        className={`panel ${v.stack} ${s.surface}`}
         aria-label="比较评测批次"
         onSubmit={(event) => {
           event.preventDefault()
@@ -1063,7 +1097,7 @@ function Compare({ api, url, batches }: { api: Api; url: string; batches: Batch[
           <Columns2 aria-hidden="true" />
           批次对比
         </h2>
-        <div className={f.fields}>
+        <div className={s.batchPair}>
           <label className={f.field}>
             <strong>基线批次</strong>
             <select value={left} required onChange={(event) => setLeft(event.target.value)}>
@@ -1154,8 +1188,9 @@ export default function EvaluationRuns({ api, path }: { api: Api; path: string }
   if (!catalog.data) return <Pending {...catalog} />
   if (!catalog.data.adapters.length) return <div className={v.empty}>当前合同没有可用的评测适配器。</div>
   const navigation = (
-    <div role="group" aria-label="评测方式" className={f.scenarios}>
+    <div role="group" aria-label="评测方式" className={s.modeNav}>
       <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>
+        <ClipboardList size={16} aria-hidden="true" />
         手动评测
       </button>
       <button
@@ -1166,6 +1201,7 @@ export default function EvaluationRuns({ api, path }: { api: Api; path: string }
           setMode('workflow')
         }}
       >
+        <Workflow size={16} aria-hidden="true" />
         自动评测编排
       </button>
     </div>
@@ -1199,37 +1235,43 @@ export default function EvaluationRuns({ api, path }: { api: Api; path: string }
   return (
     <div className={v.stack}>
       {navigation}
-      {notice && <p role="status">{notice}</p>}
-      <PlanEditor
-        api={api}
-        url={url + '/plans'}
-        adapters={catalog.data.adapters}
-        onSaved={(plan) => {
-          plans.reload()
-          setPlanId(plan.id)
-          setNotice('已保存评测配置。')
-        }}
-      />
-      {plans.items ? (
-        <RunEditor
+      {notice && (
+        <p className={f.notice} role="status">
+          {notice}
+        </p>
+      )}
+      <div className={s.setupGrid}>
+        <PlanEditor
           api={api}
-          path={path}
-          plans={plans.items}
+          url={url + '/plans'}
           adapters={catalog.data.adapters}
-          selected={planId}
-          onPlan={setPlanId}
-          morePlans={morePlans}
-          onSaved={(run) => {
-            runs.reload()
-            setRunId(run.id)
-            setNotice('已保存并核对评测批次。')
+          onSaved={(plan) => {
+            plans.reload()
+            setPlanId(plan.id)
+            setNotice('已保存评测配置。')
           }}
         />
-      ) : (
-        <Pending {...plans.first} />
-      )}
+        {plans.items ? (
+          <RunEditor
+            api={api}
+            path={path}
+            plans={plans.items}
+            adapters={catalog.data.adapters}
+            selected={planId}
+            onPlan={setPlanId}
+            morePlans={morePlans}
+            onSaved={(run) => {
+              runs.reload()
+              setRunId(run.id)
+              setNotice('已保存并核对评测批次。')
+            }}
+          />
+        ) : (
+          <Pending {...plans.first} />
+        )}
+      </div>
       {active && savedRuns && (
-        <section className={'panel ' + v.stack} aria-label="评测批次报告">
+        <section className={`panel ${v.stack} ${s.surface}`} aria-label="评测批次报告">
           <label className={f.field}>
             <strong>已保存批次</strong>
             <select value={active.id} onChange={(event) => setRunId(event.target.value)}>

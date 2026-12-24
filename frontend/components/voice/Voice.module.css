@@ -302,6 +302,26 @@
   color: #fff;
 }
 
+@container voice (max-width: 680px) {
+  .tabs.assessmentTabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    padding: 6px;
+    scrollbar-width: thin;
+  }
+  .tabs.assessmentTabs a {
+    min-height: 44px;
+    padding-inline: 11px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .tabs.assessmentTabs a:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

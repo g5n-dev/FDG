@@ -1,6 +1,6 @@
 'use client'
 import dynamic from 'next/dynamic'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -614,6 +614,15 @@ function Project(
   const { api, go, session, projects, projectId, version, tab, id } = props
   const path = base + '/' + encodeURIComponent(projectId) + '/contracts/' + version
   const response = useResource<Board>(api, path)
+  const projectTabs = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const strip = projectTabs.current
+    const active = strip?.querySelector('a[aria-current]')
+    if (tab !== 'assessments' || !strip || !active || strip.scrollWidth <= strip.clientWidth) return
+    const frame = strip.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    strip.scrollLeft += item.left + item.width / 2 - (frame.left + frame.width / 2)
+  }, [tab, response.data])
   if (!response.data)
     return (
       <>
@@ -746,7 +755,11 @@ function Project(
       {!['flows', 'progress', 'work', 'replay', 'assistant', 'tree', 'assessments'].includes(tab) && (
         <North {...context} />
       )}
-      <nav className={s.tabs} aria-label="语音项目视图">
+      <nav
+        className={tab === 'assessments' ? s.tabs + ' ' + s.assessmentTabs : s.tabs}
+        aria-label="语音项目视图"
+        ref={projectTabs}
+      >
         {tabs.map(([key, name]) => (
           <a
             key={key}
