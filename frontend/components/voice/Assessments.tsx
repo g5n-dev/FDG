@@ -1,7 +1,9 @@
 'use client'
 
 import {
+  ArrowRight,
   AudioLines,
+  LoaderCircle,
   ChartNoAxesCombined,
   ClipboardCheck,
   Download,
@@ -15,11 +17,14 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
 import AssessmentTimeline, { type Bounds, type TimeSpan } from './AssessmentTimeline'
+import { useRefreshWarning } from '../Shell'
+import { ReviewProgress } from './ReviewProgress'
+import { ReviewRatings } from './ReviewRatings'
 import TauVoice from './TauVoice'
 import EvaluationRuns from './EvaluationRuns'
 import { attachment, clock, encodeAudio, useVoiceAudio } from './Calls'
@@ -773,6 +778,10 @@ function InterruptionIntent({
   )
 }
 
+type ReviewState = 'clean' | 'dirty' | 'saving' | 'savingNext' | 'advancing'
+const writing = (state: ReviewState) => state === 'saving' || state === 'savingNext'
+const leaveReview = '标注修改尚未保存，仍要离开当前样本吗？'
+
 function ReviewSample({
   api,
   path,
@@ -780,6 +789,9 @@ function ReviewSample({
   spec,
   session,
   baselineRevision,
+  state,
+  onState,
+  queueStatus,
   onSaved,
   onRebase,
 }: {
@@ -790,7 +802,10 @@ function ReviewSample({
   session: Session
   // Revision the draft is based on; advances after a save or an explicit re-base.
   baselineRevision: number
-  onSaved: (next: Detail) => void
+  state: ReviewState
+  onState: (state: ReviewState) => void
+  queueStatus: string
+  onSaved: (next: Detail, advance: boolean) => void
   onRebase: (latest: Annotation | null) => void
 }) {
   const { sample, annotation, metrics, interruptions } = detail
@@ -799,13 +814,20 @@ function ReviewSample({
     (annotation?.tags ?? []).map((tag, localId) => ({ ...tag, localId })),
   )
   const [note, setNote] = useState(annotation?.note ?? '')
-  const [busy, setBusy] = useState(false)
+  const busy = writing(state) || state === 'advancing'
+  const goingNext = state === 'savingNext' || state === 'advancing'
+  const nextButton = useRef<HTMLButtonElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const [error, setError] = useState('')
   // On 409 the server returns the reviewer's latest revision and content.
   // Keep the local draft; the user compares and either re-bases onto it or re-submits.
   const [conflict, setConflict] = useState<{ latest_revision: number; latest: Annotation | null } | null>(
     null,
   )
+  function markDirty() {
+    onState('dirty')
+    if (!conflict) setError('')
+  }
   const pending = useRef(false)
   const nextTag = useRef(tags.length)
   const [focus, setFocus] = useState('')
@@ -842,6 +864,7 @@ function ReviewSample({
 
   function addTag(fields: Partial<Tag> = {}) {
     if (!canAdd) return
+    markDirty()
     const localId = nextTag.current++
     setTags((prev) => [...prev, { localId, key: Object.keys(spec.tags)[0], ...fields }])
     if (fields.turn != null || fields.start_ms != null) setFocus('tag:' + localId)
@@ -863,14 +886,21 @@ function ReviewSample({
   }
 
   function editTag(localId: number, values: Partial<Tag>) {
+    markDirty()
     setTags((previous) => previous.map((tag) => (tag.localId === localId ? { ...tag, ...values } : tag)))
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || busy || conflict) return
+    const advance = (event.nativeEvent as SubmitEvent).submitter === nextButton.current
+    // Re-entering the queue after a successful save never creates an extra revision.
+    if (annotation && state === 'clean' && advance) {
+      onSaved(detail, true)
+      return
+    }
     pending.current = true
-    setBusy(true)
+    onState(advance ? 'savingNext' : 'saving')
     setError('')
     setConflict(null)
     try {
@@ -901,40 +931,66 @@ function ReviewSample({
         },
       })
       // Keep the draft and playback position: update in place instead of remounting.
-      onSaved(next)
+      if (!form.current) return
+      if (next.sample.id !== sample.id || !next.annotation)
+        throw Error('保存回执与当前样本不一致，请重新核对。')
+      onSaved(next, advance)
     } catch (error) {
+      if (!form.current) return
+      onState(state)
       setError(errorMessage(error))
       setConflict(latestFrom(error))
+      requestAnimationFrame(() =>
+        form.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' }),
+      )
     } finally {
-      setBusy(false)
       pending.current = false
     }
   }
 
   const optionalNumber = (raw: string) => (raw === '' ? undefined : Number(raw))
+  const timeline = duration > 0 && (
+    <AssessmentTimeline
+      audio={audio}
+      duration={duration}
+      spans={spans}
+      active={activeSpan}
+      busy={!canAdd || !hasDuration}
+      tags={tags}
+      activeTag={activeTag}
+      onSelectTag={(id) => setFocus(id == null ? '' : 'tag:' + id)}
+      onMark={busy ? undefined : (id, field, ms) => editTag(id, { [field]: ms })}
+      onInspect={(span) => setFocus(span.id)}
+      onAdd={addTag}
+    />
+  )
   return (
     <>
-      <header className={s.reviewHead}>
-        <h2>{sample.title}</h2>
-        <small>
-          {sample.model} · {sample.version} · {sample.locale} · 准则 v{sample.rubric_version}
-        </small>
-      </header>
       <div className={s.reviewEvidence} ref={evidencePanel}>
-        {duration > 0 && (
-          <AssessmentTimeline
-            audio={audio}
-            duration={duration}
-            spans={spans}
-            active={activeSpan}
-            busy={!canAdd || !hasDuration}
-            tags={tags}
-            activeTag={activeTag}
-            onSelectTag={(id) => setFocus(id == null ? '' : 'tag:' + id)}
-            onMark={busy ? undefined : (id, field, ms) => editTag(id, { [field]: ms })}
-            onInspect={(span) => setFocus(span.id)}
-            onAdd={addTag}
-          />
+        {sample.scenario === 'tts' && (
+          <div className={s.prompt}>
+            {['reference_text', 'transcript', 'target_style'].map((key) => {
+              const value = sample.evidence[key]
+              return (
+                typeof value === 'string' &&
+                value && (
+                  <div key={key}>
+                    <small>{spec.evidence[key]?.label ?? key}</small>
+                    <p>{value}</p>
+                  </div>
+                )
+              )
+            })}
+            {!sample.audio_available && <small>没有可播放的音频，听评维度可留空。</small>}
+          </div>
+        )}
+        {timeline && !sample.audio_available && sample.scenario === 'tts' && !spans.length ? (
+          <details className={s.details}>
+            <summary>手动标记时间片段</summary>
+            {timeline}
+          </details>
+        ) : (
+          timeline
         )}
         {turns.length > 0 && (
           <ConversationEvidence
@@ -990,7 +1046,7 @@ function ReviewSample({
           </dl>
         </details>
       </div>
-      <form className={s.reviewForm} onSubmit={save} aria-label="样本标注">
+      <form ref={form} className={s.reviewForm} onSubmit={save} aria-label="样本标注">
         <fieldset className={s.form} disabled={busy}>
           <div className={v.spread}>
             <h2>
@@ -998,31 +1054,21 @@ function ReviewSample({
               我的标注
             </h2>
             <small className={s.reviewStatus} data-saved={!!annotation}>
-              {annotation ? '修订 v' + annotation.revision : '待标注'}
+              {state === 'dirty' ? '未保存' : annotation ? '修订 v' + annotation.revision : '待标注'}
             </small>
           </div>
-          <p>按准则填写 1–5 分。证据不足的维度可留空。</p>
-          <div className={s.ratings}>
-            {Object.entries(spec.ratings).map(([key, field]) => (
-              <label className={s.field} key={key}>
-                <strong>{field.label}</strong>
-                <small>{field.description}</small>
-                <select
-                  value={ratings[key] ?? 0}
-                  onChange={(event) =>
-                    setRatings((prev) => ({ ...prev, [key]: Number(event.target.value) }))
-                  }
-                >
-                  <option value={0}>未评分</option>
-                  {[1, 2, 3, 4, 5].map((score) => (
-                    <option key={score} value={score}>
-                      {score} 分
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
+          <ReviewRatings
+            fields={spec.ratings}
+            ratings={ratings}
+            disabled={busy}
+            onRate={(key, score) => {
+              markDirty()
+              setRatings((previous) => ({ ...previous, [key]: score }))
+            }}
+            onSubmit={() => {
+              if (!conflict && nextButton.current) form.current?.requestSubmit(nextButton.current)
+            }}
+          />
           {!!Object.keys(spec.tags).length && (
             <div className={s.tagList}>
               <div className={v.spread}>
@@ -1154,9 +1200,10 @@ function ReviewSample({
                     )}
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        markDirty()
                         setTags((prev) => prev.filter(({ localId }) => localId !== tag.localId))
-                      }
+                      }}
                     >
                       移除标签
                     </button>
@@ -1168,7 +1215,15 @@ function ReviewSample({
           <label className={s.field}>
             <strong>本次标注说明</strong>
             <small>请勿填写个人联系方式，手机号与邮箱会自动掩码。</small>
-            <textarea rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => {
+                markDirty()
+                setNote(e.target.value)
+              }}
+            />
           </label>
           {error && (
             <div className={v.stack}>
@@ -1195,10 +1250,43 @@ function ReviewSample({
             </div>
           )}
           <div className={s.saveBar}>
-            <button className="primary" type="submit">
-              <Save size={16} />
-              {busy ? '正在保存…' : '保存标注'}
-            </button>
+            <div className={s.saveActions}>
+              <button
+                className="fdg-action"
+                type="submit"
+                disabled={!!conflict}
+                aria-busy={state === 'saving'}
+              >
+                {state === 'saving' ? (
+                  <LoaderCircle className="spin" size={15} aria-hidden />
+                ) : (
+                  <Save size={15} aria-hidden />
+                )}
+                {state === 'saving' ? '保存中…' : '保存标注'}
+              </button>
+              <button
+                className="primary fdg-action"
+                type="submit"
+                ref={nextButton}
+                disabled={!!conflict}
+                aria-busy={goingNext}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+              >
+                {state === 'savingNext'
+                  ? '正在保存…'
+                  : state === 'advancing'
+                    ? '读取待标…'
+                    : annotation && state === 'clean'
+                      ? '下一条待标'
+                      : '保存并下一条'}
+                {goingNext ? (
+                  <LoaderCircle className="spin" size={15} aria-hidden />
+                ) : (
+                  <ArrowRight size={15} aria-hidden />
+                )}
+              </button>
+            </div>
+            <small role="status">{queueStatus || 'Ctrl / ⌘ + Enter · 继续当前筛选下我未标注的样本'}</small>
           </div>
         </fieldset>
       </form>
@@ -1500,12 +1588,20 @@ function AssessmentScene({
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [modelFilter, setModelFilter] = useState('')
-  const [mineOnly, setMineOnly] = useState(false)
+  const [scope, setScope] = useState<'all' | 'mine' | 'pending'>('all')
+  const [review, setReview] = useState<ReviewState>('clean')
+  const [target, setTarget] = useState(5)
+  const [round, setRound] = useState<{ count: number; goal: number } | null>(null)
+  const [queueStatus, setQueueStatus] = useState('')
+  const locked = review === 'advancing' || writing(review)
+  const dirty = review === 'dirty' || writing(review)
+  useRefreshWarning(dirty ? leaveReview : '')
   const [savedDetail, setSavedDetail] = useState<Detail>()
   const detailResource = useResource<Detail>(api, selected ? samplePath(path, selected) : null)
   const fetched = detailResource.data?.sample.id === selected ? detailResource.data : undefined
   const detail = savedDetail?.sample.id === selected ? savedDetail : fetched
   const workspace = useRef<HTMLElement>(null)
+  const focusRequest = useRef<{ id: string; continuous: boolean } | null>(null)
   const samples = useResource<Samples>(
     api,
     path +
@@ -1516,7 +1612,7 @@ function AssessmentScene({
         offset: String(offset),
         ...(query ? { q: query } : {}),
         ...(modelFilter ? { model: modelFilter } : {}),
-        ...(mineOnly ? { mine: 'true' } : {}),
+        ...(scope === 'mine' ? { mine: 'true' } : scope === 'pending' ? { pending: 'true' } : {}),
       }),
   )
   const report = useResource<Report>(
@@ -1524,20 +1620,114 @@ function AssessmentScene({
     path + '/report?' + new URLSearchParams({ scenario, include_manifest: 'true' }),
   )
 
-  function openSample(id: string) {
+  useEffect(() => {
+    if (!dirty) return
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    function guardLink(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+      const target =
+        event.target instanceof Element &&
+        event.target.closest('a[href^="#"], [data-assessment-tabs] button')
+      if (
+        !target ||
+        (target instanceof HTMLAnchorElement &&
+          (target.target === '_blank' || target.hash === location.hash))
+      )
+        return
+      if (locked || !window.confirm(leaveReview)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', guard)
+    document.addEventListener('click', guardLink, true)
+    return () => {
+      window.removeEventListener('beforeunload', guard)
+      document.removeEventListener('click', guardLink, true)
+    }
+  }, [dirty, locked])
+
+  // Wait for the actual review controls to mount before handing the keyboard
+  // over. A frame scheduled at request time can run before React commits.
+  function focusWorkspace(continuous: boolean) {
+    const panel = workspace.current
+    if (!panel) return
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({
+      behavior: continuous || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    })
+  }
+  useLayoutEffect(() => {
+    const request = focusRequest.current
+    if (!request || request.id !== detail?.sample.id) return
+    focusRequest.current = null
+    focusWorkspace(request.continuous)
+  }, [detail])
+
+  function openSample(id: string, continuous = false) {
+    if (id !== selected) {
+      setReview('clean')
+      setSavedDetail(undefined)
+      setQueueStatus('')
+    }
     setSelected(id)
     setNotice('')
     onRoute(scenario, id)
-    requestAnimationFrame(() => {
-      const panel = workspace.current
-      if (!panel) return
-      panel.focus({ preventScroll: true })
-      panel.scrollIntoView({
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        block: 'start',
-      })
-    })
+    if (id === selected && detail) focusWorkspace(continuous)
+    else focusRequest.current = { id, continuous }
   }
+
+  function resetRound() {
+    setRound(null)
+    setOffset(0)
+    setQueueStatus('')
+    setNotice('')
+  }
+
+  function startQueue() {
+    setReview('advancing')
+    setScope('pending')
+    setOffset(0)
+    setQueueStatus('')
+    samples.reload()
+  }
+
+  // Consume only the fresh, reviewer-scoped list. Reloading page zero also
+  // fills the gap left by the saved item when the queue spans several pages.
+  const advanceQueue = useEffectEvent((page: Samples | undefined) => {
+    const next = page?.items[0]
+    if (page && next && next.my_revision == null) {
+      setRound((current) =>
+        current?.count === 0 ? { count: 0, goal: Math.min(target, page.total) } : current,
+      )
+      openSample(next.id, true)
+      setReview('clean')
+      return
+    }
+    const message = page && !next ? '当前筛选下已无待标样本。' : '待标队列读取失败，请重试。'
+    setReview('clean')
+    setQueueStatus(message)
+    if (!selected || !detail) setNotice(message)
+    else if (page && !next && round && round.count === round.goal) focusWorkspace(true)
+    setRound((current) => (current?.count ? current : null))
+  })
+  useEffect(() => {
+    if (review !== 'advancing' || (!samples.data && !samples.error)) return
+    const frame = requestAnimationFrame(() => advanceQueue(samples.data))
+    return () => cancelAnimationFrame(frame)
+  }, [review, samples.data, samples.error])
 
   function download(summaryOnly: boolean) {
     if (!report.data) return
@@ -1588,9 +1778,10 @@ function AssessmentScene({
             className="primary"
             onClick={() => {
               setNotice('')
+              setRound(null)
               setImporting(true)
             }}
-            disabled={importing}
+            disabled={importing || locked || dirty}
           >
             <Plus size={16} />
             导入样本
@@ -1627,33 +1818,76 @@ function AssessmentScene({
             setOffset(0)
             setNotice('样本已导入，可以开始标注。')
             refresh()
-            openSample(item.id)
+            if (!dirty && !locked) openSample(item.id)
           }}
         />
       )}
       <section className={'panel ' + v.stack + ' ' + s.library} aria-label="评测样本">
         <div className={s.libraryToolbar}>
           <h2>评测样本 {samples.data && <small className={s.count}>共 {samples.data.total} 个</small>}</h2>
+          <div className={s.roundControls}>
+            {round ? (
+              <button
+                type="button"
+                className="fdg-action"
+                disabled={locked}
+                onClick={() => {
+                  resetRound()
+                  setScope('all')
+                }}
+              >
+                结束本轮
+              </button>
+            ) : (
+              <>
+                <select
+                  aria-label="每轮标注目标"
+                  value={target}
+                  disabled={locked}
+                  onChange={(event) => setTarget(Number(event.target.value))}
+                >
+                  {[5, 10, 20].map((goal) => (
+                    <option key={goal} value={goal}>
+                      {goal} 条 / 轮
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="primary fdg-action"
+                  disabled={locked || importing || dirty}
+                  onClick={() => {
+                    setRound({ count: 0, goal: target })
+                    startQueue()
+                  }}
+                >
+                  开始连续标注 <ArrowRight size={15} aria-hidden />
+                </button>
+              </>
+            )}
+          </div>
           <div className={s.libraryFilters}>
             <label className={s.search}>
               <Search size={15} />
               <input
                 type="search"
                 aria-label="搜索样本"
+                disabled={locked}
                 placeholder="搜索编号或名称"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value)
-                  setOffset(0)
+                  resetRound()
                 }}
               />
             </label>
             <select
               aria-label="按模型过滤"
+              disabled={locked}
               value={modelFilter}
               onChange={(e) => {
                 setModelFilter(e.target.value)
-                setOffset(0)
+                resetRound()
               }}
             >
               <option value="">全部模型</option>
@@ -1666,13 +1900,26 @@ function AssessmentScene({
             <label className={s.check}>
               <input
                 type="checkbox"
-                checked={mineOnly}
+                disabled={locked}
+                checked={scope === 'mine'}
                 onChange={(e) => {
-                  setMineOnly(e.target.checked)
-                  setOffset(0)
+                  setScope(e.target.checked ? 'mine' : 'all')
+                  resetRound()
                 }}
               />
               只看我已标注
+            </label>
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={scope === 'pending'}
+                onChange={(e) => {
+                  setScope(e.target.checked ? 'pending' : 'all')
+                  resetRound()
+                }}
+              />
+              只看我待标
             </label>
           </div>
         </div>
@@ -1680,7 +1927,9 @@ function AssessmentScene({
           <Pending {...samples} />
         ) : samples.data.items.length === 0 ? (
           <div className={v.empty}>
-            {query || modelFilter || mineOnly ? '没有匹配的样本，请调整过滤条件。' : '当前场景还没有样本。'}
+            {query || modelFilter || scope !== 'all'
+              ? '没有匹配的样本，请调整过滤条件。'
+              : '当前场景还没有样本。'}
           </div>
         ) : (
           <>
@@ -1704,7 +1953,10 @@ function AssessmentScene({
                     type="button"
                     aria-pressed={selected === item.id}
                     aria-label={'打开标注：' + item.title}
-                    onClick={() => openSample(item.id)}
+                    disabled={locked}
+                    onClick={() => {
+                      if (item.id === selected || !dirty || window.confirm(leaveReview)) openSample(item.id)
+                    }}
                   >
                     打开标注
                   </button>
@@ -1713,7 +1965,10 @@ function AssessmentScene({
             </ul>
             {samples.data.total > pageSize && (
               <div className={v.end}>
-                <button disabled={offset === 0} onClick={() => setOffset((value) => value - pageSize)}>
+                <button
+                  disabled={locked || offset === 0}
+                  onClick={() => setOffset((value) => value - pageSize)}
+                >
                   上一页
                 </button>
                 <small>
@@ -1721,7 +1976,7 @@ function AssessmentScene({
                   页
                 </small>
                 <button
-                  disabled={offset + pageSize >= samples.data.total}
+                  disabled={locked || offset + pageSize >= samples.data.total}
                   onClick={() => setOffset((value) => value + pageSize)}
                 >
                   下一页
@@ -1735,10 +1990,23 @@ function AssessmentScene({
         <section
           className={'panel ' + v.stack + ' ' + s.reviewPanel}
           aria-label="标注工作区"
+          data-review-workspace=""
           data-ready={!!detail}
           ref={workspace}
-          tabIndex={-1}
+          tabIndex={0}
         >
+          <header className={s.reviewHead}>
+            {detail && (
+              <div>
+                <h2>{detail.sample.title}</h2>
+                <small>
+                  {detail.sample.model} · {detail.sample.version} · {detail.sample.locale} · 准则 v
+                  {detail.sample.rubric_version}
+                </small>
+              </div>
+            )}
+            {round && <ReviewProgress {...round} />}
+          </header>
           {!detail ? (
             <Pending error={detailResource.error} reload={detailResource.reload} />
           ) : (
@@ -1752,10 +2020,33 @@ function AssessmentScene({
                 // Re-base on the server's latest revision; the local draft stays untouched.
                 setSavedDetail({ ...detail, annotation: latest })
               }
-              onSaved={(next) => {
+              state={review}
+              onState={(state) => {
+                setReview(state)
+                setNotice('')
+                setQueueStatus('')
+              }}
+              queueStatus={queueStatus}
+              onSaved={(next, advance) => {
+                // Only the first server-confirmed annotation counts. Edits,
+                // conflicts and continuing without a write earn no progress.
+                if (!detail.annotation && next.annotation?.revision === 1) {
+                  const remaining = samples.data?.total ?? target
+                  setRound((current) => {
+                    if (!current) return null
+                    if (current.count === current.goal)
+                      return { count: 1, goal: Math.min(target, Math.max(1, remaining)) }
+                    return { ...current, count: current.count + 1 }
+                  })
+                }
                 setSavedDetail(next)
-                setNotice('已保存标注并更新统计。')
-                refresh()
+                if (advance) startQueue()
+                else {
+                  setReview('clean')
+                  setNotice('已保存标注并更新统计。')
+                  samples.reload()
+                }
+                report.reload()
               }}
             />
           )}
@@ -1810,7 +2101,7 @@ export default function Assessments({ api, path: contractPath, session, board, l
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
     <div className={v.stack + ' ' + s.workbench}>
-      <div className={s.sceneNav} role="group" aria-label="评测场景">
+      <div className={s.sceneNav} data-assessment-tabs="" role="group" aria-label="评测场景">
         <div className={s.sceneTabs}>
           {Object.entries(scenarios).map(([key, spec]) => {
             const Icon = sceneIcons[key as keyof typeof sceneIcons] ?? AudioLines

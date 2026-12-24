@@ -1,0 +1,80 @@
+.round {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  width: min(100%, 264px);
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--forest);
+}
+.round svg {
+  grid-row: span 2;
+  color: #b2dfd0;
+}
+.round svg path:last-child {
+  fill: #15785f;
+}
+.round[data-complete] {
+  background: var(--surface-accent);
+  border-color: #b1ddcc;
+}
+.round[data-complete] svg {
+  color: #f7cd76;
+}
+.round[data-complete] svg path:last-child {
+  fill: #965019;
+}
+.caption {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+.gain {
+  opacity: 0;
+  color: var(--brand);
+  font-weight: 700;
+}
+.count {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-weight: 500;
+}
+.count strong {
+  font-size: 18px;
+  color: var(--brand);
+}
+.track {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: #d9e8e2;
+  accent-color: var(--brand);
+}
+.track::-webkit-progress-bar {
+  background: transparent;
+}
+.track::-webkit-progress-value {
+  background: var(--brand);
+  transition: width 240ms var(--action-ease);
+}
+.track::-moz-progress-bar {
+  background: var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track::-webkit-progress-value {
+    transition: none;
+  }
+}

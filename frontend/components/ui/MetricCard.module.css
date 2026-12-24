@@ -21,13 +21,29 @@
   --tint: #fff2e3;
 }
 a.card {
-  transition:
-    border-color 0.16s,
-    box-shadow 0.16s;
-}
-a.card:is(:hover, :focus-visible) {
-  border-color: color-mix(in srgb, var(--tone) 46%, var(--line));
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
   text-decoration: none;
+}
+a.card:focus-visible {
+  border-color: color-mix(in srgb, var(--tone) 46%, var(--line));
+  outline-color: var(--tone);
+  --arrow-color: var(--tone);
+  --arrow-move: translate(2px, -2px);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.card:hover {
+    border-color: color-mix(in srgb, var(--tone) 46%, var(--line));
+    box-shadow: var(--action-shadow);
+    --arrow-color: var(--tone);
+    --arrow-move: translate(2px, -2px);
+  }
+}
+a.card:active {
+  box-shadow: var(--action-pressed);
+  transition-duration: var(--action-press-duration);
+  --arrow-move: none;
 }
 .label {
   display: flex;
@@ -51,14 +67,15 @@ a.card:is(:hover, :focus-visible) {
 }
 .arrow {
   margin-left: auto;
-  color: #798a85;
-  transition:
-    color 0.16s,
-    transform 0.16s;
+  color: var(--arrow-color, #798a85);
+  transition-property: color, transform;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
 }
-.card:is(:hover, :focus-visible) .arrow {
-  color: var(--tone);
-  transform: translate(1px, -1px);
+@media (prefers-reduced-motion: no-preference) {
+  .arrow {
+    transform: var(--arrow-move, none);
+  }
 }
 .card strong {
   font-size: clamp(26px, 15cqw, 34px);

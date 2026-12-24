@@ -284,10 +284,13 @@ def samples(
     q: str = Query("", max_length=120),
     model: str = Query("", max_length=100),
     mine: bool = False,
+    pending: bool = False,
     u=U,
     db=DB,
 ):
     args = (*_scope(db, u, project_id, version), scenario)
+    if mine and pending:
+        raise HTTPException(422, "本人已标注和本人待标注不能同时筛选。")
     where = (
         "WHERE s.tenant=? AND s.project_id=? AND s.contract_version=? AND s.scenario=?"
     )
@@ -300,8 +303,9 @@ def samples(
     if model:
         where += " AND json_extract(s.payload,'$.model')=?"
         args += (model,)
-    if mine:
-        where += """ AND EXISTS (SELECT 1 FROM voice_assessment_annotations m
+    if mine or pending:
+        predicate = "NOT EXISTS" if pending else "EXISTS"
+        where += f""" AND {predicate} (SELECT 1 FROM voice_assessment_annotations m
             WHERE m.tenant=s.tenant AND m.project_id=s.project_id
               AND m.contract_version=s.contract_version AND m.sample_id=s.id
               AND m.reviewer=?)"""
@@ -890,8 +894,8 @@ def _trajectory_interval(body):
 
 
 def _score_benchmark(body):
-    from .tau_voice import score_results
     from .tau_interaction import score_interactions
+    from .tau_voice import score_results
 
     if not body.results and not body.trajectories:
         raise ValueError("请提供任务结果或通话轨迹。")

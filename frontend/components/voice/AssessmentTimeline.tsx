@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { AudioLines, Play, Plus } from 'lucide-react'
 import { clock, Transport, type useVoiceAudio, usePlayback, Wave } from './Calls'
+import { useReviewKeys } from './ReviewRatings'
 import v from './Voice.module.css'
 import s from './Assessments.module.css'
 
@@ -36,6 +37,7 @@ export default function AssessmentTimeline({
 }) {
   const [draft, setDraft] = useState<{ anchor?: string; range: RangeDraft } | null>(null)
   const [drag, setDrag] = useState<Bounds | null>(null)
+  const timeline = useRef<HTMLElement>(null)
   const pointer = useRef<{ id: number; x: number; start: number }>(null)
   const playback = usePlayback(duration)
   const { clear, seek: seekTo, position: playhead, playRange } = playback
@@ -96,8 +98,30 @@ export default function AssessmentTimeline({
     valid && range.start_ms != null && range.end_ms != null
       ? { start_ms: range.start_ms, end_ms: range.end_ms }
       : null
+  function replay() {
+    if (selectedBounds) playRange(selectedBounds.start_ms, selectedBounds.end_ms)
+  }
+
+  useReviewKeys(timeline, (event) => {
+    if (!audio.url || pointer.current) return
+    if (event.key === ' ') {
+      if (!event.repeat) playback.toggle()
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      seek(playhead + (event.key === 'ArrowLeft' ? -2000 : 2000))
+    } else if (event.key.toLowerCase() === 'r' && selectedBounds) {
+      if (!event.repeat) replay()
+    } else return
+    event.preventDefault()
+  })
   return (
-    <section className={s.timeline} aria-label="音频时间轴">
+    <section
+      ref={timeline}
+      data-review-keys=""
+      className={s.timeline}
+      aria-label="音频时间轴"
+      tabIndex={audio.url ? 0 : undefined}
+      aria-keyshortcuts={audio.url ? 'Space ArrowLeft ArrowRight R' : undefined}
+    >
       <div className={v.spread}>
         <h3>
           <AudioLines size={16} />
@@ -175,6 +199,12 @@ export default function AssessmentTimeline({
               </button>
             )}
           </Transport>
+          {audio.url && (
+            <small>
+              聚焦工作区或时间轴后，按 <kbd>空格</kbd> 播放或暂停，<kbd>←</kbd> / <kbd>→</kbd> 前后跳转 2
+              秒，<kbd>R</kbd> 复听选区。
+            </small>
+          )}
           {tags.length > 0 && (
             <div className={s.markRow}>
               <label className={s.inline}>
@@ -266,13 +296,7 @@ export default function AssessmentTimeline({
             }
           />
         </label>
-        <button
-          type="button"
-          disabled={!selectedBounds || !audio.url}
-          onClick={() => {
-            if (selectedBounds) playRange(selectedBounds.start_ms, selectedBounds.end_ms)
-          }}
-        >
+        <button type="button" disabled={!selectedBounds || !audio.url} onClick={replay}>
           <Play size={15} />
           播放选区
         </button>

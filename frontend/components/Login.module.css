@@ -196,7 +196,7 @@
   border-radius: 8px;
 }
 
-.inner form button {
+.inner form button[type='submit'] {
   width: 100%;
   min-height: 52px;
   margin-top: 8px;
@@ -209,11 +209,26 @@
   font-weight: 570;
   box-shadow: 0 3px 8px #102c2912;
 }
-.inner form button:hover {
-  background: #18443c;
-}
 .inner form button svg {
   color: var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrow {
+    transition: transform 160ms ease-out;
+  }
+  .inner button:focus-visible .arrow {
+    transform: translateX(3px);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .inner form button:enabled:hover {
+    background: #18443c;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .inner button:hover .arrow {
+      transform: translateX(3px);
+    }
+  }
 }
 .inner form p[role='alert'] {
   margin: 0;
@@ -310,7 +325,7 @@
   .inner :global(.wb-form) {
     gap: 12px;
   }
-  .inner form button {
+  .inner form button[type='submit'] {
     margin-top: 4px;
   }
   .help {

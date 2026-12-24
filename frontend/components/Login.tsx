@@ -179,16 +179,16 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
                 {error}
               </p>
             )}
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="primary fdg-action" disabled={busy} aria-busy={busy}>
               {busy ? (
                 <>
-                  <LoaderCircle className="spin" size={18} />
+                  <LoaderCircle className="spin" size={18} aria-hidden />
                   正在核验
                 </>
               ) : (
                 <>
                   {invite ? '进入我的答卷' : '登录'}
-                  <ArrowRight size={18} />
+                  <ArrowRight className={styles.arrow} size={18} aria-hidden />
                 </>
               )}
             </button>

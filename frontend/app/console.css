@@ -22,6 +22,54 @@
 .fdg-shell :is(.btn, button).primary {
   box-shadow: 0 2px 3px #0d633e15;
 }
+
+/* Give actions depth without moving their hit areas. Only the icons travel. */
+:root {
+  --action-duration: 160ms;
+  --action-press-duration: 70ms;
+  --action-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --action-shadow: 0 1px 2px #0a37291a, 0 4px 10px #0a372915;
+  --action-pressed: inset 0 2px 4px #062c2326, inset 0 0 0 1px #062c2314;
+}
+:is(
+  .fdg-action,
+  .fdg-shell
+    :is(.btn, button.primary, .page-head button, .wb-top button, .rev-tabs button, button[aria-pressed])
+):not(:where(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-group], audio + div button)) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--action-duration);
+  transition-timing-function: var(--action-ease);
+
+  &:focus-visible {
+    box-shadow: 0 0 0 4px #37b28b29;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:active, :focus-visible, [aria-pressed='true'], .is-current) {
+      box-shadow: var(--action-shadow);
+    }
+  }
+  &:active {
+    box-shadow: var(--action-pressed);
+    transition-duration: var(--action-press-duration);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #refresh:enabled svg {
+    transition: transform 220ms var(--action-ease);
+  }
+  #refresh:enabled:focus-visible svg {
+    transform: rotate(24deg);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #refresh:enabled:hover svg {
+      transform: rotate(24deg);
+    }
+  }
+  #refresh:enabled:active svg {
+    transform: rotate(48deg);
+    transition-duration: var(--action-press-duration);
+  }
+}
 .fdg-shell :where(.field) {
   color: #3c554e;
   font-weight: 520;
@@ -95,17 +143,19 @@
   font-weight: 550;
   padding-inline: 15px;
 }
-.fdg-shell .page-head :is(.btn, button):hover {
-  background: #ffffff24;
-}
 .fdg-shell .page-head :is(.btn, button).primary {
   background: var(--mint);
   color: #103d33;
   border-color: transparent;
   font-weight: 620;
 }
-.fdg-shell .page-head :is(.btn, button).primary:hover {
-  background: #c5fae2;
+@media (hover: hover) and (pointer: fine) {
+  .fdg-shell .page-head :is(.btn, button):not(:disabled, [aria-disabled='true']):hover {
+    background: #ffffff24;
+  }
+  .fdg-shell .page-head :is(.btn, button).primary:not(:disabled, [aria-disabled='true']):hover {
+    background: #c5fae2;
+  }
 }
 .fdg-shell .page-head :focus-visible {
   outline-color: white;
@@ -201,8 +251,10 @@
   background: var(--surface);
   box-shadow: 0 1px 4px #0c302a14;
 }
-.fdg-shell .rev-tabs button:hover {
-  color: var(--forest);
+@media (hover: hover) and (pointer: fine) {
+  .fdg-shell .rev-tabs button:enabled:hover {
+    color: var(--forest);
+  }
 }
 .fdg-shell .rev-tabs button span {
   background: #d1e7dc;
@@ -231,6 +283,7 @@
 }
 .fdg-shell .rev-choice[aria-pressed='true'] {
   background: var(--surface-accent);
+  box-shadow: inset 0 0 0 1px #439579;
 }
 @media (max-width: 650px) {
   .fdg-shell .rev-tabs {

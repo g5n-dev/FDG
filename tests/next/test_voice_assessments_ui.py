@@ -65,7 +65,27 @@ def test_tts_import_playback_review_and_missing_evidence_report(logged_page, fdg
 
     import_sample("有录音的预约样本", attach_audio=True)
     expect(page.locator("audio")).to_have_attribute("src", re.compile("^blob:"))
+    workspace = page.get_by_role("region", name="标注工作区")
     timeline = page.get_by_role("region", name="音频时间轴")
+    position = timeline.get_by_label("回放位置")
+    expect(timeline).to_contain_text("复听选区")
+    timeline.get_by_label("播放倍速").select_option("0.5")
+    workspace.press("Space")
+    expect(button(timeline, "暂停")).to_be_visible()
+    timeline.press("Space")
+    expect(button(timeline, "播放")).to_be_visible()
+    timeline.get_by_label("播放倍速").select_option("1")
+    # The two-second jump clamps to the one-second clip in both directions.
+    timeline.press("ArrowRight")
+    expect(position).to_have_value("1000")
+    workspace.press("ArrowLeft")
+    expect(position).to_have_value("0")
+    timeline.dispatch_event("keydown", {"key": "ArrowRight", "isComposing": True})
+    timeline.press("Shift+ArrowRight")
+    expect(position).to_have_value("0")
+    # The scrubber keeps its own native one-millisecond step.
+    position.press("ArrowRight")
+    expect(position).to_have_value("1")
     track = timeline.locator("[data-assessment-wave]")
     track.scroll_into_view_if_needed()
     rect = track.bounding_box()
@@ -83,6 +103,13 @@ def test_tts_import_playback_review_and_missing_evidence_report(logged_page, fdg
     end.fill("250")
     button(timeline, "播放选区").click()
     expect(timeline.get_by_text("00:00.250 / 00:01.000")).to_be_visible()
+    loop = button(timeline, "片段循环")
+    loop.click()
+    expect(loop).to_have_attribute("aria-pressed", "true")
+    timeline.press("r")
+    expect(loop).to_have_attribute("aria-pressed", "false")
+    expect(position).to_have_value("250")
+    expect(page.locator("audio")).to_have_js_property("paused", True)
     button(timeline, "为选区添加标签").click()
     expect(timeline.get_by_label("当前标签")).to_have_value("0")
     expect(timeline.get_by_label("回放位置")).to_have_value("250")
@@ -341,6 +368,104 @@ def test_list_filters_and_my_annotation_badge(logged_page, fdg_url):
     fits_screen(page)
 
 
+def test_continuous_review_scores_skips_preserves_drafts_and_advances_once(
+    logged_page, fdg_url
+):
+    page = logged_page(width=390, height=844)
+    open_assessments(page, fdg_url)
+    samples = page.get_by_role("button", name=re.compile("^打开标注："))
+    expect(samples).to_have_count(2)
+    first, second = [
+        item.get_attribute("aria-label").removeprefix("打开标注：")
+        for item in samples.all()
+    ]
+    writes = []
+
+    def record(request):
+        if request.method == "POST" and request.url.endswith("/annotations"):
+            writes.append((request.url, request.post_data_json))
+
+    page.on("request", record)
+    button(page, "开始连续标注").click()
+    expect(page.get_by_role("checkbox", name="只看我待标")).to_be_checked()
+    workspace = page.get_by_role("region", name="标注工作区")
+    review = workspace.get_by_role("form", name="样本标注")
+    expect(workspace.get_by_role("heading", name=first, exact=True)).to_be_visible()
+    expect(workspace).to_be_focused()
+    progress = workspace.get_by_role("progressbar", name="本轮标注进度")
+    expect(progress).to_have_attribute("aria-valuemax", "2")
+    expect(progress).to_have_attribute("aria-valuenow", "0")
+    workspace.press("Control+Enter")
+    expect(review.get_by_role("alert")).to_contain_text("请填写至少一个")
+    expect(workspace.get_by_role("heading", name=first, exact=True)).to_be_visible()
+    assert not writes
+    expect(progress).to_have_attribute("aria-valuenow", "0")
+
+    def rating(label):
+        return review.get_by_role("combobox", name=re.compile("^" + label))
+
+    workspace.dispatch_event("keydown", {"key": "2", "isComposing": True})
+    expect(rating("自然度")).to_have_value("0")
+    workspace.press("4")
+    workspace.press("5")
+    expect(rating("自然度")).to_have_value("4")
+    expect(rating("拟人度")).to_have_value("5")
+    workspace.press("0")
+    workspace.press("1")
+    expect(rating("可懂度")).to_have_value("0")
+    expect(rating("发音准确性")).to_have_value("1")
+    workspace.press("ArrowUp")
+    workspace.press("2")
+    expect(rating("发音准确性")).to_have_value("2")
+    review.get_by_role("button", name=re.compile("^自然度.*3 分$")).click()
+    expect(rating("自然度")).to_have_value("3")
+    note = review.get_by_label("本次标注说明")
+    note.press_sequentially("12345")
+    expect(note).to_have_value("12345")
+    expect(rating("拟人度")).to_have_value("5")
+    fits_screen(page)
+
+    # Declining a manual sample switch must leave the local edits in place.
+    prompts = []
+
+    def cancel(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.once("dialog", cancel)
+    button(page, "打开标注：" + second).click()
+    assert prompts == ["confirm"]
+    expect(workspace.get_by_role("heading", name=first, exact=True)).to_be_visible()
+    expect(note).to_have_value("12345")
+    expect(rating("自然度")).to_have_value("3")
+    assert not writes
+
+    workspace.press("Control+Enter")
+    expect(workspace.get_by_role("heading", name=second, exact=True)).to_be_visible()
+    expect(workspace).to_be_focused()
+    expect(note).to_have_value("")
+    expect(rating("自然度")).to_have_value("0")
+    expect(progress).to_have_attribute("aria-valuenow", "1")
+    assert len(writes) == 1
+    assert writes[0][1]["note"] == "12345"
+    assert writes[0][1]["ratings"] == {
+        "naturalness": 3,
+        "human_likeness": 5,
+        "pronunciation": 2,
+    }
+    rating("自然度").select_option("4")
+    button(page, "保存并下一条").click()
+    expect(
+        page.get_by_text("当前筛选下已无待标样本", exact=False).first
+    ).to_be_visible()
+    expect(progress).to_have_attribute("aria-valuenow", "2")
+    expect(workspace.get_by_text("本轮达成")).to_be_visible()
+    assert len(writes) == 2 and writes[0][0] != writes[1][0]
+    assert writes[1][1]["ratings"] == {"naturalness": 4}
+    assert [data["previous"] for _, data in writes] == [0, 0]
+    fits_screen(page)
+
+
 def test_batch_import_reports_each_invalid_item_and_keeps_nothing(logged_page, fdg_url):
     page = logged_page(width=1440, height=900)
     open_assessments(page, fdg_url, scenario="coaching")
@@ -431,12 +556,13 @@ def test_revision_conflict_shows_latest_and_rebases_without_losing_draft(
     first.get_by_role("combobox", name=re.compile("^自然度")).select_option("2")
     button(first, "保存标注").click()
     expect(first.get_by_text("修订 v1")).to_be_visible()
-    # The stale page now submits against revision 0 and must get a conflict.
+    # A stale save-and-next must show the conflict without advancing.
     review.get_by_role("combobox", name=re.compile("^自然度")).select_option("5")
-    button(review, "保存标注").click()
+    button(page, "保存并下一条").click()
     conflict = review.get_by_role("group", name="修订冲突")
     expect(conflict).to_contain_text("服务器上已有 v1")
     expect(conflict).to_contain_text("自然度")
+    expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
     # The draft survives the conflict and is kept when re-basing.
     expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value(
         "5"
@@ -478,3 +604,90 @@ def test_report_compare_shows_overlap_and_delta(logged_page, fdg_url):
     row = page.get_by_role("row").filter(has_text="首段音频延迟")
     expect(row.get_by_role("cell").last).to_have_text("—")
     fits_screen(page)
+
+
+def test_filtered_round_counts_only_first_confirmed_save(logged_page, fdg_url):
+    page = logged_page(width=390, height=844)
+    open_assessments(page, fdg_url)
+    page.get_by_role("searchbox", name="搜索样本").fill("改期确认")
+    expect(page.get_by_role("button", name=re.compile("^打开标注："))).to_have_count(1)
+    page.get_by_label("每轮标注目标").select_option("10")
+    button(page, "开始连续标注").click()
+    workspace = page.get_by_role("region", name="标注工作区")
+    title = workspace.get_by_role("heading", name="模拟 · 改期确认播报")
+    progress = workspace.get_by_role("progressbar", name="本轮标注进度")
+    review = workspace.get_by_role("form", name="样本标注")
+    score = review.get_by_role("combobox", name=re.compile("^自然度"))
+    expect(title).to_be_visible()
+    expect(progress).to_have_attribute("aria-valuemax", "1")
+    expect(progress).to_have_attribute("aria-valuenow", "0")
+
+    page.route(
+        "**/samples/demo-tts-02/annotations",
+        lambda route: route.fulfill(status=500, json={"detail": "本次标注未保存"}),
+        times=1,
+    )
+    score.select_option("4")
+    button(review, "保存并下一条").click()
+    expect(review.get_by_role("alert")).to_contain_text("本次标注未保存")
+    expect(title).to_be_visible()
+    expect(score).to_have_value("4")
+    expect(progress).to_have_attribute("aria-valuenow", "0")
+
+    button(review, "保存标注").click()
+    expect(review.get_by_text("修订 v1")).to_be_visible()
+    expect(progress).to_have_attribute("aria-valuenow", "1")
+    score.select_option("5")
+    button(review, "保存标注").click()
+    expect(review.get_by_text("修订 v2")).to_be_visible()
+    expect(progress).to_have_attribute("aria-valuenow", "1")
+    button(review, "下一条待标").click()
+    expect(review).to_contain_text("当前筛选下已无待标样本")
+    button(page, "结束本轮").click()
+    expect(progress).to_have_count(0)
+    expect(title).to_be_visible()
+    expect(score).to_have_value("5")
+    expect(review.get_by_text("修订 v2")).to_be_visible()
+
+
+def test_continuous_review_spans_pages_and_shortens_last_round(logged_page, fdg_url):
+    from tests.test_voice_assessments import sample
+
+    page = logged_page(width=1440, height=960)
+    project = open_assessments(page, fdg_url)
+    session = page.request.get(fdg_url + "/api/session").json()
+    headers = {"X-Tenant": session["user"]["tenant"], "X-CSRF-Token": session["csrf"]}
+    url = f"{fdg_url}{PROJECTS}/{project}/contracts/1/assessments/samples"
+    # One more than the list's page size, alongside two out-of-scope demo items.
+    for i in range(13):
+        payload = sample(id=f"round-{i}", title=f"跨页测试第{i}条")
+        assert page.request.post(url, headers=headers, data=payload).ok
+    page.get_by_role("searchbox", name="搜索样本").fill("跨页测试")
+    expect(page.get_by_text("第 1 页，共 2 页")).to_be_visible()
+    button(page, "开始连续标注").click()
+    workspace = page.get_by_role("region", name="标注工作区")
+    form = workspace.get_by_role("form", name="样本标注")
+    progress = workspace.get_by_role("progressbar", name="本轮标注进度")
+    seen = set()
+    for i in range(13):
+        expect(form).to_be_visible()
+        expect(workspace).to_be_focused()
+        title = workspace.get_by_role(
+            "heading", name=re.compile("^跨页测试")
+        ).inner_text()
+        assert title not in seen
+        seen.add(title)
+        workspace.press("0")
+        workspace.press("0")
+        workspace.press("3")
+        workspace.press("Control+Enter")
+        if i < 12:
+            expect(
+                workspace.get_by_role("heading", name=title, exact=True)
+            ).to_have_count(0)
+        expect(progress).to_have_attribute("aria-valuenow", str(i % 5 + 1))
+        expect(progress).to_have_attribute("aria-valuemax", "5" if i < 10 else "3")
+    expect(form).to_contain_text("当前筛选下已无待标样本")
+    for scope, total in (("pending", 2), ("mine", 13)):
+        res = page.request.get(f"{url}?scenario=tts&{scope}=true", headers=headers)
+        assert res.ok and res.json()["total"] == total

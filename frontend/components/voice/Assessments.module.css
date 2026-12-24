@@ -602,11 +602,27 @@
   flex-wrap: wrap;
 }
 .reviewPanel {
-  scroll-margin-top: 80px;
+  scroll-margin-top: 16px;
+}
+.roundControls,
+.reviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.roundControls :is(select, button) {
+  min-height: 44px;
+}
+.reviewHead > div:first-child:not(:only-child) {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.reviewHead h2 {
+  margin-bottom: 4px;
 }
 .reviewHead {
-  display: grid;
-  gap: 5px;
   padding-block-end: 14px;
   border-bottom: 1px solid var(--assessment-line);
 }
@@ -628,30 +644,148 @@
   background: #dcefe6;
   color: #125741;
 }
+.scoreSheet {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  container: scores / inline-size;
+}
+.scoreHelp,
+.ratingTitle,
+.saveActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.scoreHelp strong {
+  font-size: 13px;
+  color: var(--brand);
+}
 .ratings {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(172px, 100%), 1fr));
-  gap: 9px;
+  gap: 6px;
+  border-radius: 10px;
 }
-.ratings label {
-  padding: 11px;
-  background: #fff;
+.ratingRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 9px 10px;
+  background: white;
+  border-radius: 10px;
   border: 1px solid var(--assessment-line);
-  border-radius: 9px;
-  grid-template-rows: auto 1fr auto;
+  scroll-margin-block: 100px 130px;
+  transition:
+    border-color var(--action-duration),
+    box-shadow var(--action-duration);
+}
+.ratingRow[aria-current='step'] {
+  border-color: #85beac;
+  box-shadow: inset 3px 0 var(--brand);
+}
+.ratingRow > small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ratingTitle strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+}
+.ratingTitle select {
+  width: auto;
+  flex: none;
+  padding: 3px 4px;
+  min-height: 32px;
+  border-color: transparent;
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--muted);
+}
+.scoreButtons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
-.ratings select,
-.saveBar button {
+.scoreButtons button {
+  min-width: 0;
   min-height: 44px;
+  padding: 0;
+  color: #345c50;
+  font-weight: 620;
+}
+.scoreButtons button[aria-pressed='true'] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
+}
+@container scores (min-width: 430px) {
+  .ratingRow {
+    grid-template-columns: minmax(0, 1fr) minmax(196px, 46%);
+    row-gap: 2px;
+  }
+  .scoreButtons {
+    grid-area: 1/2/3/3;
+  }
+}
+@container scores (max-width: 429px) {
+  .ratingTitle select {
+    min-height: 40px;
+  }
+}
+@media (pointer: coarse) {
+  .ratingTitle select {
+    min-height: 44px;
+  }
+}
+.keyGuide kbd {
+  font: inherit;
+  color: var(--ink);
+  font-weight: 650;
 }
 .saveBar {
-  display: flex;
-  justify-content: flex-end;
-  padding-block-start: 13px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #f7faf9;
+  display: grid;
+  gap: 5px;
+  padding-block: 12px max(9px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--assessment-line);
 }
-@container voice (min-width: 940px) {
+.saveBar small {
+  text-align: center;
+  font-size: 12px;
+}
+.saveActions button {
+  min-height: 44px;
+  flex: auto;
+  padding-inline: 6px;
+}
+.saveActions button:last-child {
+  flex-grow: 2;
+}
+@container scores (max-width: 290px) {
+  .ratingRow {
+    padding-inline: 7px;
+  }
+}
+@container voice (max-width: 400px) {
+  .saveActions button svg:not(:global(.spin)) {
+    display: none;
+  }
+  .saveActions button {
+    gap: 4px;
+    padding-inline: 2px;
+  }
+}
+@container voice (min-width:940px) {
+  .reviewEvidence {
+    position: sticky;
+    top: 16px;
+  }
   .reviewPanel[data-ready='true'] {
     align-items: start;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
@@ -716,7 +850,8 @@
     padding-inline: 8px;
   }
   .sceneHead .sceneActions button:global(.primary),
-  .libraryFilters .search {
+  .libraryFilters .search,
+  .libraryFilters select {
     grid-column: 1 / -1;
   }
   .libraryFilters {
@@ -724,11 +859,54 @@
     width: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .libraryFilters .search input,
-  .saveBar button {
+  .libraryFilters .search input {
     width: 100%;
   }
   .conversation {
     max-height: min(300px, 40vh);
   }
+}
+
+.prompt {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--assessment-line);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+.prompt > div {
+  min-width: 0;
+}
+.prompt > div p {
+  color: var(--ink);
+  white-space: pre-wrap;
+  max-height: 10rem;
+  overflow: auto;
+}
+.prompt > div:first-child p {
+  font-size: 16px;
+  font-weight: 600;
+}
+@container voice (max-width: 560px) {
+  .reviewHead > div:last-child:not(:only-child) {
+    width: 100%;
+  }
+  .libraryToolbar .roundControls {
+    width: 100%;
+  }
+  .roundControls button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+  .roundControls select {
+    padding-inline: 4px;
+  }
+}
+
+.reviewForm :is(input, textarea, select, button) {
+  scroll-margin-bottom: 112px;
+}
+.reviewForm .saveActions button {
+  scroll-margin-bottom: 0;
 }

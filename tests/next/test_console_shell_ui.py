@@ -139,3 +139,29 @@ def test_mobile_drawer_reveals_current_page_and_unlocks_on_resize(logged_page, f
     expect(page.get_by_role("searchbox", name="页面或分组名称")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page).to_have_url(fdg_url + "/#audit")
+
+
+def test_button_motion_respects_reduced_motion_and_fixed_hit_area(logged_page):
+    page = logged_page(width=1440)
+    page.emulate_media(reduced_motion="no-preference")
+    refresh = page.get_by_role("button", name="刷新页面", exact=True)
+    icon = refresh.locator("svg")
+    bounds = refresh.bounding_box()
+    refresh.hover()
+    expect(icon).not_to_have_css("transform", "none")
+    assert refresh.bounding_box() == bounds
+    page.emulate_media(reduced_motion="reduce")
+    expect(icon).to_have_css("transform", "none")
+    assert refresh.bounding_box() == bounds
+
+    # Pressing a primary action still gives a static inset cue in reduced motion.
+    action = page.locator("main .page-head .primary").first
+    action.hover()
+    target = action.bounding_box()
+    page.mouse.down()
+    try:
+        assert action.evaluate("el => getComputedStyle(el).boxShadow.includes('inset')")
+        assert action.bounding_box() == target
+    finally:
+        page.mouse.move(2, 2)
+        page.mouse.up()
