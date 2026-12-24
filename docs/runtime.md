@@ -52,6 +52,19 @@ flowchart TB
 
 本地启动后可以从 [OpenAPI 描述](http://127.0.0.1:8417/api/openapi.json)查看当前路由与请求模型。浏览器使用的 `/#voice`、`/#samples` 等路径是客户端路由，脚本集成应调用相应 API。
 
+### 控制台导航与共用组件
+
+在 Next.js 工作台顶部点「查找页面」，或在编辑框外按 `Ctrl+K`（macOS 用 `⌘K`）。输入页面名或分组名，例如「质量治理」，用上下键选择，回车打开，`Esc` 关闭。查找只在本地筛选[当前角色的主菜单](../frontend/lib/navigation.ts)，不会搜索客户数据。桌面端可以收起侧栏，保留当前页面和编辑内容。手机上打开菜单时，背景表单暂停交互。
+
+| 新页面需要什么 | 复用位置 |
+|---|---|
+| 页面标题、说明和操作区 | [PageHeader](../frontend/components/ui/PageHeader.tsx) 接收 `title`、`description` 和 `actions`。父级网格已设置间距时使用 `inGrid`。 |
+| 指标及明细入口 | [MetricCard](../frontend/components/ui/MetricCard.tsx) 接收展示值、口径说明和可选的 `href`。页面负责计算口径和生成授权范围内的明细链接。 |
+| 状态、空结果、加载和重试 | [Badge、Empty 和 Pending](../frontend/components/ui/Feedback.tsx) 负责展示，调用方保留请求和重试逻辑。 |
+| 颜色、边框、圆角和页面布局 | [全局变量](../frontend/app/globals.css)、[导航布局](../frontend/app/shell.css) 和[控制台样式](../frontend/app/console.css)。业务专用布局放在对应 CSS Module。 |
+
+`ModulePage` 挂载的问卷等模块沿用原有 DOM 和事件处理，复用控制台内的 `.page-head`、`.panel` 等样式。独立邀请和客户反馈页不显示控制台导航。新增组件文件时同步更新[分发文件清单](../scripts/check_distribution.py)，导航行为见[浏览器回归用例](../tests/next/test_console_shell_ui.py)。
+
 ## 2　三个容易合并错的对象
 
 | 对象 | 起点 | 能证明结束的东西 |

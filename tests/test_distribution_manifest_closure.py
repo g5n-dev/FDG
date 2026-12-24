@@ -122,6 +122,7 @@ REVIEW_PATHS = [
     "tests/test_dashboard_review_closure.py",
     "tests/test_sample_access_closure.py",
     "tests/next/test_service_dashboard.py",
+    "tests/next/test_console_shell_ui.py",
     "tests/browser/test_experiment_recovery_handoff.py",
     "tests/browser/test_opt_browser.py",
     "tests/next/test_optimization_evidence.py",
@@ -366,6 +367,31 @@ def test_onboarding_includes_the_documented_commands_and_local_helpers():
     }
     assert {"manual/01-data.md", "scripts/replay_demo.py"} <= paths
     assert {suite, *paths} <= REQUIRED
+
+
+def test_matching_candidate_and_manifest_cannot_omit_console_components(tmp_path):
+    from scripts.check_distribution import inspect_candidate
+
+    omitted = {
+        "frontend/app/console.css",
+        "frontend/app/shell.css",
+        "tests/next/test_console_shell_ui.py",
+    }
+    omitted.update(
+        path
+        for path in NEXT_SOURCES
+        if path.startswith(
+            ("frontend/components/ui/", "frontend/components/dashboard/")
+        )
+    )
+    assert "frontend/components/ui/PageHeader.tsx" in omitted
+    files = [name for name in CORE if name not in omitted]
+    report = inspect_candidate(
+        candidate(tmp_path, files), {"files": files, "media": MEDIA}
+    )
+    assert report["status"] == "blocked"
+    assert report["missing_required"] == sorted(omitted)
+    assert not report["missing"] and not report["unexpected"]
 
 
 def test_matching_candidate_and_manifest_cannot_omit_model_studio(tmp_path):

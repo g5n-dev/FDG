@@ -6,10 +6,8 @@
   color: #183732;
   overflow-wrap: anywhere;
 }
-.hero,
 .card h2,
 .card li,
-.hero a,
 .item,
 .jump,
 .demos a,
@@ -17,40 +15,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.hero {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 26px 30px;
-  color: white;
-  background:
-    radial-gradient(ellipse at 58% 126%, #146f63, transparent 66%),
-    linear-gradient(110deg, #10352f 19%, #173c59 88%, #374573);
-  border-radius: 18px;
-}
-.hero h1 {
-  color: white;
-  font-size: 29px;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-.hero p {
-  color: #ceebe2;
-  margin: 6px 0 0;
-  font-size: 14px;
-}
-.hero a {
-  color: #fff;
-  min-height: 44px;
-  border: 1px solid #b5dff760;
-  background: #fcffff12;
-  padding: 8px 14px;
-  border-radius: 10px;
-}
-.hero a:hover {
-  background: #ffffff24;
-  text-decoration: none;
 }
 .chain,
 .tools {
@@ -60,30 +24,26 @@
 }
 .card {
   --accent: #09664f;
-  --wash: #e8f8f0;
   --chip: #cdf1e2;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: linear-gradient(var(--wash), #fff 128px);
-  border: 1px solid #dce6e4;
-  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
   padding: 20px 22px 12px;
-  box-shadow: 0 2px 4px #112d2204;
+  box-shadow: var(--shadow-panel);
 }
 .card[data-tone='blue'] {
   --accent: #24589c;
-  --wash: #ebf4ff;
   --chip: #d4e7ff;
 }
 .card[data-tone='violet'] {
   --accent: #64469b;
-  --wash: #f3efff;
   --chip: #e5dcff;
 }
 .card[data-tone='amber'] {
   --accent: #96451b;
-  --wash: #fff5e9;
   --chip: #ffe4c6;
 }
 .icon {
@@ -144,7 +104,7 @@
   font-size: 12px;
   flex: none;
   padding: 3px 8px;
-  background: var(--wash);
+  background: color-mix(in srgb, var(--chip) 52%, white);
   color: var(--accent);
   border-radius: 6px;
 }
@@ -218,9 +178,6 @@
   outline: 3px solid #187e6a;
   outline-offset: 2px;
 }
-.page .hero a:focus-visible {
-  outline-color: white;
-}
 @media (max-width: 1100px) {
   .chain,
   .tools {
@@ -242,20 +199,6 @@
   .page,
   .content {
     gap: 12px;
-  }
-  .hero {
-    padding: 18px 16px;
-    gap: 10px;
-  }
-  .hero h1 {
-    font-size: 24px;
-  }
-  .hero p {
-    font-size: 13px;
-  }
-  .hero a {
-    font-size: 13px;
-    padding: 8px 10px;
   }
   .card .details {
     padding: 9px 0 10px;

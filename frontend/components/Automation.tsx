@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -623,23 +624,23 @@ export default function Automation(props: PageProps) {
   const id = props.hash.split('/')[1]
   return (
     <div className={id ? s.page + ' ' + s.monitor : s.page}>
-      <header className={id ? s.hero : 'page-head'}>
-        <div>
-          <h1>自动迭代</h1>
-          <p>{id ? '核对当前版本、回放结果和运行记录。' : '选择调优目标，核对原始证据和可执行范围。'}</p>
-        </div>
-        {id ? (
-          <a href="#automation" className="btn primary">
-            <Plus size={16} />
-            新建迭代
-          </a>
-        ) : (
-          <a className="btn" href="#optimization">
-            手动调优
-            <ArrowRight size={15} />
-          </a>
-        )}
-      </header>
+      <PageHeader
+        title="自动迭代"
+        description={id ? '核对当前版本、回放结果和运行记录。' : '选择调优目标，核对原始证据和可执行范围。'}
+        actions={
+          id ? (
+            <a href="#automation" className="btn primary">
+              <Plus size={16} />
+              新建迭代
+            </a>
+          ) : (
+            <a className="btn" href="#optimization">
+              手动调优
+              <ArrowRight size={15} />
+            </a>
+          )
+        }
+      />
       {id ? <Monitor key={id} id={id} {...props} /> : <Setup {...props} />}
     </div>
   )

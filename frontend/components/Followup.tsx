@@ -1,5 +1,7 @@
 'use client'
 
+import { Badge } from './ui/Feedback'
+import { PageHeader } from './ui/PageHeader'
 import {
   ArrowLeft,
   ArrowRight,
@@ -304,7 +306,7 @@ function NewIssue({ api, go, toast, sampleId, user }: Props & { sampleId: string
 
 function StatusBadge({ state }: { state: Status }) {
   const color = state === 'closed' ? 'good' : ['new', 'evidence'].includes(state) ? 'warn' : ''
-  return <span className={'badge ' + color}>{labels[state]}</span>
+  return <Badge tone={color}>{labels[state]}</Badge>
 }
 
 function moveLabel(from: Status, to: Move) {
@@ -666,18 +668,16 @@ function Cases(props: Props & { id: string; params: URLSearchParams }) {
   }, [selected?.id])
   return (
     <>
-      <header className={`page-head sample-heading ${styles.heading}`}>
-        <div>
-          <h1>问题跟进</h1>
-          <p>核对原始证据，记录处理进展，复验通过后再关闭。</p>
-        </div>
-        <div>
+      <PageHeader
+        title="问题跟进"
+        description="核对原始证据，记录处理进展，复验通过后再关闭。"
+        actions={
           <a className="btn primary" href="#samples">
             <Plus size={16} />
             从样本建单
           </a>
-        </div>
-      </header>
+        }
+      />
       <div className={styles.workspace}>
         <aside className={'panel ' + styles.list} aria-label="问题单列表">
           <div className="stack">
@@ -715,7 +715,7 @@ function Cases(props: Props & { id: string; params: URLSearchParams }) {
                 </option>
               ))}
             </select>
-            <label className={styles.follow + " customer-choice"}>
+            <label className={styles.follow + ' customer-choice'}>
               <input
                 type="checkbox"
                 defaultChecked={handoff}
@@ -867,8 +867,9 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
 
   const progress = live
     ? live.progress
-    : checked?.progress ?? result.data?.progress ??
-      (done?.followup ? '暂时无法核实，请向原服务渠道查询，勿重复提交。' : '')
+    : (checked?.progress ??
+      result.data?.progress ??
+      (done?.followup ? '暂时无法核实，请向原服务渠道查询，勿重复提交。' : ''))
   const previousOnly = !checked && !!result.data?.notice
 
   function stop(attempt?: PendingFeedback) {
@@ -984,15 +985,27 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
         <header>
           {previousOnly ? <CircleDashed size={26} /> : <CheckCircle2 size={26} />}
           <span>{previousOnly ? '反馈记录' : '已登记'}</span>
-          <h1>{previousOnly ? '此链接已有反馈' : done.followup ? '已登记继续跟进的请求' : '感谢你的反馈'}</h1>
+          <h1>
+            {previousOnly ? '此链接已有反馈' : done.followup ? '已登记继续跟进的请求' : '感谢你的反馈'}
+          </h1>
         </header>
-        {previousOnly && <p className="err" role="alert">{result.data.notice}</p>}
+        {previousOnly && (
+          <p className="err" role="alert">
+            {result.data.notice}
+          </p>
+        )}
         {done.followup && (
           <div className="customer-progress" aria-busy={!!live?.loading}>
-            {live?.loading ? <span>正在核对最新进度…</span> : live?.error ? (
-              <span className="err" role="alert">{live.error}</span>
+            {live?.loading ? (
+              <span>正在核对最新进度…</span>
+            ) : live?.error ? (
+              <span className="err" role="alert">
+                {live.error}
+              </span>
             ) : (
-              <strong>{previousOnly ? '此前反馈进度' : '跟进进度'} · {progress}</strong>
+              <strong>
+                {previousOnly ? '此前反馈进度' : '跟进进度'} · {progress}
+              </strong>
             )}
             <button type="button" onClick={() => check.current?.()} disabled={live?.loading}>
               刷新进度
@@ -1000,9 +1013,15 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
           </div>
         )}
         {!previousOnly && (
-          <p>{done.followup ? '链接有效期内可随时查询进度，无须重复提交。' : '本次反馈不会改变已记录的业务结果。'}</p>
+          <p>
+            {done.followup
+              ? '链接有效期内可随时查询进度，无须重复提交。'
+              : '本次反馈不会改变已记录的业务结果。'}
+          </p>
         )}
-        <small>{previousOnly ? '此前反馈回执' : '回执'}　{done.receipt}</small>
+        <small>
+          {previousOnly ? '此前反馈回执' : '回执'}　{done.receipt}
+        </small>
       </section>
     )
   return (
@@ -1032,7 +1051,7 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
       )}
       <fieldset disabled={locked}>
         <legend>这次办理费劲吗？</legend>
-        <div className={styles.options + " customer-efforts"}>
+        <div className={styles.options + ' customer-efforts'}>
           {efforts.map(([name, Icon]) => (
             <label key={name}>
               <input name="effort" type="radio" value={name} defaultChecked={name === '跳过'} />
@@ -1053,7 +1072,7 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
         />
       </label>
       <div>
-        <label className={styles.follow + " customer-choice"}>
+        <label className={styles.follow + ' customer-choice'}>
           <input
             type="checkbox"
             name="followup"
@@ -1064,7 +1083,7 @@ function Service({ api, token }: Pick<Props, 'api'> & { token: string }) {
           还需要帮助，请继续跟进这件事
         </label>
         {followup && (
-          <label className={styles.follow + " customer-choice"}>
+          <label className={styles.follow + ' customer-choice'}>
             <input type="checkbox" name="separate" disabled={locked} />
             这是另一件事，请单独跟进
           </label>

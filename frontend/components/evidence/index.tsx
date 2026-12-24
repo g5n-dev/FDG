@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from '../ui/PageHeader'
 import {
   ClipboardList,
   ArrowLeft,
@@ -127,22 +128,23 @@ function Catalog({ api, user, drill }: PageProps & { drill?: Drill }) {
   }
   return (
     <>
-      <header className={`${s.spread} sample-heading`}>
-        <div>
-          <h1>数据与变异点</h1>
-          <p>按优先分降序排列，核对对话、回执与冻结金标。</p>
-        </div>
-        <div className={s.row}>
-          <a className="btn" href="#connections">
-            <Database size={16} />
-            数据接入
-          </a>
-          <a className="btn primary" href="#reviews">
-            <ClipboardList size={16} />
-            发起问卷评测
-          </a>
-        </div>
-      </header>
+      <PageHeader
+        inGrid
+        title="数据与变异点"
+        description="按优先分降序排列，核对对话、回执与冻结金标。"
+        actions={
+          <div className="row console-actions">
+            <a className="btn" href="#connections">
+              <Database size={16} />
+              数据接入
+            </a>
+            <a className="btn primary" href="#reviews">
+              <ClipboardList size={16} />
+              发起问卷评测
+            </a>
+          </div>
+        }
+      />
       <section className={s.panel}>
         <div className={s.spread}>
           {drill ? (
@@ -366,44 +368,47 @@ function SamplePage(props: PageProps & { id: string; tab: string }) {
   return (
     <>
       {back}
-      <div className={`${s.spread} sample-heading`}>
-        <div>
-          <h1>{sample.title || sample.id}</h1>
-          <p>
+      <PageHeader
+        inGrid
+        title={sample.title || sample.id}
+        description={
+          <>
             {sample.id}　·　样本 v{alignmentRevision ?? sample.revision}　·　{sample.turns} 轮　·　优先分{' '}
             {sample.score ?? '—'}
-          </p>
-        </div>
-        <div className={s.row}>
-          <a className="btn" href={'#cases/new/' + encodeURIComponent(id)}>
-            新建问题单
-          </a>
-          {validVoice && voice_call_id && (
-            <a
-              className="btn"
-              href={[
-                '#voice',
-                voice_project_id,
-                voice_contract_version,
-                'call',
-                encodeURIComponent(voice_call_id),
-              ].join('/')}
-            >
-              通话与合同目标
+          </>
+        }
+        actions={
+          <div className="row console-actions">
+            <a className="btn" href={'#cases/new/' + encodeURIComponent(id)}>
+              新建问题单
             </a>
-          )}
-          {voice && !validVoice && <span role="status">语音合同关联待核对，无法定位原通话。</span>}
-          {props.user.mode === 'full' && !voice && (
-            <a className="btn" href={'#optimization/new/' + encodeURIComponent(id)}>
-              沙盒回放
+            {validVoice && voice_call_id && (
+              <a
+                className="btn"
+                href={[
+                  '#voice',
+                  voice_project_id,
+                  voice_contract_version,
+                  'call',
+                  encodeURIComponent(voice_call_id),
+                ].join('/')}
+              >
+                通话与合同目标
+              </a>
+            )}
+            {voice && !validVoice && <span role="status">语音合同关联待核对，无法定位原通话。</span>}
+            {props.user.mode === 'full' && !voice && (
+              <a className="btn" href={'#optimization/new/' + encodeURIComponent(id)}>
+                沙盒回放
+              </a>
+            )}
+            <a className="btn primary" href={'#reviews/' + encodeURIComponent(id)}>
+              <ClipboardList size={16} />
+              发起问卷评测
             </a>
-          )}
-          <a className="btn primary" href={'#reviews/' + encodeURIComponent(id)}>
-            <ClipboardList size={16} />
-            发起问卷评测
-          </a>
-        </div>
-      </div>
+          </div>
+        }
+      />
       <nav className={s.tabs} aria-label="样本详情">
         {tabs.map(([key, name]) => (
           <a

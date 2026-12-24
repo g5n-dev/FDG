@@ -258,6 +258,26 @@ def open_assessments(page, fdg_url, scenario="tts"):
     return re.search(r"#voice/([^/]+)/1/assessments", page.url).group(1)
 
 
+def test_narrow_assessment_keeps_project_actions_and_import_in_view(
+    logged_page, fdg_url
+):
+    page = logged_page(width=320, height=844)
+    open_assessments(page, fdg_url)
+    primary = button(page, "导入样本")
+    expect(primary).to_be_visible()
+    page.evaluate("window.scrollTo(0, 0)")
+    expect(primary).to_be_in_viewport(ratio=1)
+    actions = [
+        page.get_by_role("link", name="新建语音项目", exact=True),
+        button(page, "导出指标"),
+        page.get_by_role("link", name="导入通话", exact=True),
+    ]
+    boxes = [action.bounding_box() for action in actions]
+    assert all(box and box["height"] >= 44 for box in boxes)
+    assert len({round(box["y"]) for box in boxes}) == 1
+    fits_screen(page)
+
+
 def test_demo_samples_are_seeded_and_scenario_is_deep_linkable(logged_page, fdg_url):
     page = logged_page(width=1440, height=900)
     open_assessments(page, fdg_url)

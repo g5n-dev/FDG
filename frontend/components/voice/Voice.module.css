@@ -90,6 +90,9 @@
 .spread {
   justify-content: space-between;
 }
+.dateRange {
+  display: inline-block;
+}
 .end {
   justify-content: flex-end;
 }
@@ -529,6 +532,16 @@
   }
 }
 @container voice (max-width:510px) {
+  .projectActions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 6px;
+    width: 100%;
+  }
+  .projectActions :is(a, button) {
+    min-height: 44px;
+    padding-inline: 3px;
+  }
   .north,
   .guards,
   .stack > section:global(.panel) {
@@ -673,6 +686,9 @@
   }
 }
 @container voice (max-width: 345px) {
+  .projectActions svg {
+    display: none;
+  }
   .chips button {
     flex-basis: 29%;
   }

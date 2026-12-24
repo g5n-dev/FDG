@@ -137,10 +137,12 @@ REQUIRED = {
     "fdg/capabilities.py",
     # Keep this reviewed set explicit for checks outside a checkout. Next
     # resolves lazy imports and CSS modules even on routes CI never opens.
+    "frontend/app/console.css",
     "frontend/app/error.tsx",
     "frontend/app/globals.css",
     "frontend/app/layout.tsx",
     "frontend/app/page.tsx",
+    "frontend/app/shell.css",
     "frontend/components/Administration.module.css",
     "frontend/components/Administration.tsx",
     "frontend/components/Automation.tsx",
@@ -166,6 +168,9 @@ REQUIRED = {
     "frontend/components/automation/model.ts",
     "frontend/components/automation/planner.ts",
     "frontend/components/automation/useCreation.ts",
+    "frontend/components/dashboard/ContourLandscape.tsx",
+    "frontend/components/dashboard/Guide.module.css",
+    "frontend/components/dashboard/Guide.tsx",
     "frontend/components/evidence/comparison.tsx",
     "frontend/components/evidence/evaluation.tsx",
     "frontend/components/evidence/evidence.module.css",
@@ -173,6 +178,12 @@ REQUIRED = {
     "frontend/components/evidence/overview.tsx",
     "frontend/components/evidence/rubrics.tsx",
     "frontend/components/evidence/shared.tsx",
+    "frontend/components/ui/Feedback.tsx",
+    "frontend/components/ui/MetricCard.module.css",
+    "frontend/components/ui/MetricCard.tsx",
+    "frontend/components/ui/PageFinder.module.css",
+    "frontend/components/ui/PageFinder.tsx",
+    "frontend/components/ui/PageHeader.tsx",
     "frontend/components/voice/Annotate.module.css",
     "frontend/components/voice/Annotate.tsx",
     "frontend/components/voice/AssessmentTimeline.tsx",
@@ -271,6 +282,7 @@ REQUIRED = {
     "manual/voice-asr.md",
     "manual/02-reviews.md",
     # Discovery by directory can silently drop these browser scenarios.
+    "tests/next/test_console_shell_ui.py",
     "tests/browser/test_review_browser.py",
     # Both recovery renderers import opened() during pytest collection.
     "tests/browser/test_review_surface.py",

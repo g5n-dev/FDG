@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader'
 import { ArrowRight, ChevronDown, Eye, GitCompareArrows, Play, ScrollText } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { matchesReportQuery, reportLocation, reportView } from '../../../web/case-progress.js'
@@ -626,9 +627,7 @@ export function Evaluation({ detail, api, user, hash }: PageProps & { detail: De
             </div>
             {/* Siblings in one children array: distinct keys, or React keeps the
                 previous run's selector mounted beside the new one. */}
-            {history.length > 1 && (
-              <PairSelector key={'pair:' + history[0].id} rows={history} api={api} />
-            )}
+            {history.length > 1 && <PairSelector key={'pair:' + history[0].id} rows={history} api={api} />}
             <RunList key={'runs:' + history[0].id} rows={history} />
           </section>
         </>
@@ -678,20 +677,23 @@ export function Insights({ api, user, hash, go }: PageProps) {
   )
   return (
     <div className="analysis-workspace">
-      <header className="analysis-head">
-        <div>
-          <h1>评测与分析</h1>
-          <p>仅汇总本批检查点，同一样本的多次复验分别计入。</p>
-        </div>
-        <a className="btn primary" href="#samples">
-          选择样本运行评测 <ArrowRight size={15} />
-        </a>
-      </header>
+      <PageHeader
+        inGrid
+        title="评测与分析"
+        description="仅汇总本批检查点，同一样本的多次复验分别计入。"
+        actions={
+          <a className="btn primary" href="#samples">
+            选择样本运行评测 <ArrowRight size={15} />
+          </a>
+        }
+      />
       <section className={s.panel}>
         <div className={s.spread}>
           <h2>评测报告</h2>
           {(dirty || path !== '/api/insights') && (
-            <a href="#insights" onClick={() => setQuery('')}>查看最新报告</a>
+            <a href="#insights" onClick={() => setQuery('')}>
+              查看最新报告
+            </a>
           )}
         </div>
         <form
@@ -717,12 +719,23 @@ export function Insights({ api, user, hash, go }: PageProps) {
           </label>
           <label>
             报告编号
-            <input name="report" value={query} onChange={(event) => setQuery(event.target.value)}
-              maxLength={100} placeholder="输入完整编号" />
+            <input
+              name="report"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              maxLength={100}
+              placeholder="输入完整编号"
+            />
           </label>
-          <button className="primary" type="submit">查找报告</button>
+          <button className="primary" type="submit">
+            查找报告
+          </button>
         </form>
-        {dirty && <p className="report-note" role="status">报告编号已更改，请查找报告或切换评测范围。</p>}
+        {dirty && (
+          <p className="report-note" role="status">
+            报告编号已更改，请查找报告或切换评测范围。
+          </p>
+        )}
         <div className="report-results" hidden={dirty}>
           <div className="report-range">
             <small data-report-range="">

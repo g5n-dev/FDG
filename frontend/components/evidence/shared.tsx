@@ -1,5 +1,4 @@
-import { AlertCircle, Inbox, LoaderCircle, RefreshCw } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import type { PageProps } from '../../lib/types'
 import s from './evidence.module.css'
 
@@ -200,35 +199,7 @@ export function useResource<T>(api: PageProps['api'], path: string | null) {
   return { data: current?.data, error: current?.error, reload: () => retry((n) => n + 1) }
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className={s.empty}>
-      <Inbox size={26} aria-hidden="true" />
-      <strong>{title}</strong>
-      {children}
-    </div>
-  )
-}
-
-export function Pending({ error, reload }: { error?: string; reload: () => void }) {
-  if (!error)
-    return (
-      <div className={s.empty} role="status">
-        <LoaderCircle className={s.spin} size={22} aria-hidden="true" />
-        正在读取数据…
-      </div>
-    )
-  return (
-    <div className={s.empty} role="alert">
-      <AlertCircle size={24} aria-hidden="true" />
-      <strong>{error}</strong>
-      <button onClick={reload}>
-        <RefreshCw size={14} />
-        重试
-      </button>
-    </div>
-  )
-}
+export { Empty, Pending } from '../ui/Feedback'
 
 export function EvidenceStatus({ item }: { item: Sample }) {
   const known =

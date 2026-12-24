@@ -8,95 +8,111 @@ import {
   ShieldCheck,
   LoaderCircle,
   CircleHelp,
+  ChevronDown,
 } from 'lucide-react'
 import { Brand } from './Brand'
 import { client, describe } from '../lib/api'
 import type { Session } from '../lib/types'
 import styles from './Login.module.css'
 
-/* Project each rounded sheet through the same plane. The drawing scales without bitmaps. */
-function Layers() {
+// A decorative signal, deliberately independent of tenant or assessment data.
+function Signal() {
   return (
-    <svg className={styles.layers} viewBox="0 0 760 410" aria-hidden="true" fill="none">
+    <svg
+      className={styles.signal}
+      viewBox="0 -40 760 420"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      fill="none"
+    >
       <defs>
-        <pattern id="fdg-isometric" width="144" height="72" patternUnits="userSpaceOnUse">
-          <path d="M0 0 144 72M0 72 144 0" stroke="#a3f0cd" strokeOpacity=".14" strokeWidth=".8" />
-          <path d="M68 36h8m-4-4v8" stroke="#a3f0cd" strokeOpacity=".46" />
-        </pattern>
-        <radialGradient id="fdg-fade">
-          <stop offset=".32" stopColor="white" />
-          <stop offset="1" stopColor="white" stopOpacity="0" />
-        </radialGradient>
-        <mask id="fdg-grid-mask">
-          <ellipse cx="380" cy="215" rx="470" ry="224" fill="url(#fdg-fade)" />
-        </mask>
-        <linearGradient id="fdg-glass" x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#b3f8d5" />
-          <stop offset=".55" stopColor="#47b697" />
-          <stop offset="1" stopColor="#12725f" />
+        <linearGradient id="fdg-thread">
+          <stop stopColor="#56bba6" />
+          <stop offset=".3" stopColor="#b8ffe1" />
+          <stop offset=".54" stopColor="#72f0b8" />
+          <stop offset=".78" stopColor="#d2ffe9" />
+          <stop offset="1" stopColor="#65c5ce" />
         </linearGradient>
-        <linearGradient id="fdg-edge">
-          <stop stopColor="#42ac93" />
-          <stop offset=".48" stopColor="#d9ffe4" />
-          <stop offset="1" stopColor="#50ab93" />
+        <linearGradient id="fdg-guide" x2="0" y2="1">
+          <stop stopColor="#a6efd8" stopOpacity="0" />
+          <stop offset=".46" stopColor="#a6efd8" stopOpacity=".48" />
+          <stop offset="1" stopColor="#a6efd8" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <rect width="760" height="410" fill="url(#fdg-isometric)" mask="url(#fdg-grid-mask)" />
-      <g stroke="#95d6ba" strokeWidth="1" strokeDasharray="3 6" opacity=".6">
-        <path d="M39 352 684 30M88 34l595 298M380 10v386" />
+      <g stroke="url(#fdg-thread)" strokeWidth="1">
+        {Array.from({ length: 48 }, (_, i) => (
+          <path
+            key={i}
+            d={`M-5 ${137 + i * 3}
+              C100 ${300 - i * 3} 128 ${33 + i * 1.3} 258 ${133 + i * 3}
+              S427 ${362 - i * 7} 536 ${126 - i * 1.6}
+              S677 ${103 + i * 5} 765 ${175 + i * 2}`}
+            opacity={0.92 - i * 0.016}
+          />
+        ))}
       </g>
-      {Array.from({ length: 33 }, (_, index) => {
-        const top = index === 32
-        return (
-          <g
-            key={index}
-            transform={`translate(380 ${270 - index * 4.25}) scale(1 .5) rotate(${index * 1.125 + 9})`}
-          >
-            <rect
-              x="-166"
-              y="-166"
-              width="332"
-              height="332"
-              rx="38"
-              fill={top ? 'url(#fdg-glass)' : '#103e36'}
-              stroke="url(#fdg-edge)"
-              strokeOpacity={0.27 + index * 0.022}
-              strokeWidth={top ? 2 : 1.2}
-            />
-            {top &&
-              Array.from({ length: 13 }, (_, i) => (
-                <rect
-                  key={i}
-                  x={-154 + i * 10}
-                  y={-154 + i * 10}
-                  width={308 - i * 20}
-                  height={308 - i * 20}
-                  rx={35 - i * 1.5}
-                  stroke="#defdeb"
-                  strokeOpacity=".62"
-                  strokeWidth="1.2"
-                />
-              ))}
-          </g>
-        )
-      })}
-      <path d="M365 134h30m-15-7v14" stroke="#ecfff5" strokeWidth="2" />
       {[
-        [92, 326],
-        [638, 53],
-        [616, 299],
+        [201, 110],
+        [424, 259],
+        [625, 18],
       ].map(([x, y]) => (
-        <g key={x} transform={`translate(${x} ${y})`}>
-          <circle r="9" stroke="#a3f0cd" strokeOpacity=".42" />
-          <circle r="3.5" fill="#a3f0cd" />
+        <g key={x} transform={`translate(${x} 0)`}>
+          <rect y="-40" width="1" height="420" fill="url(#fdg-guide)" />
+          <g transform={`translate(0 ${y})`} strokeLinecap="round">
+            <path
+              d="M0 0h0"
+              vectorEffect="non-scaling-stroke"
+              stroke="#9bfcd4"
+              strokeWidth="18"
+              strokeOpacity=".23"
+            />
+            <path d="M0 0h0" vectorEffect="non-scaling-stroke" stroke="#072e27" strokeWidth="10" />
+            <path d="M0 0h0" vectorEffect="non-scaling-stroke" stroke="#baffde" strokeWidth="6" />
+          </g>
         </g>
       ))}
     </svg>
   )
 }
 
-export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (s: Session) => void }) {
+function CredentialField({ name }: { name: 'username' | 'password' }) {
   const [visible, setVisible] = useState(false)
+  const password = name === 'password'
+  const label = password ? '密码' : '账号'
+  const Icon = password ? LockKeyhole : UserRound
+  return (
+    <div className={styles.field}>
+      <label htmlFor={name}>{label}</label>
+      <div className={styles.entry}>
+        <Icon size={18} aria-hidden />
+        <input
+          id={name}
+          name={name}
+          type={password && !visible ? 'password' : 'text'}
+          autoComplete={password ? 'current-password' : 'username'}
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          maxLength={password ? 200 : 64}
+          placeholder={'请输入' + label}
+        />
+        {password && (
+          <label className={styles.peek} title={visible ? '隐藏密码' : '显示密码'}>
+            <input
+              type="checkbox"
+              checked={visible}
+              onChange={(e) => setVisible(e.target.checked)}
+              aria-label="显示密码"
+            />
+            {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+          </label>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (s: Session) => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +134,7 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
       <section className={styles.art}>
         <Brand />
         <div className={styles.story}>
-          <h1>
+          <p className={styles.headline}>
             {invite ? (
               <>
                 回到原场景，
@@ -132,7 +148,7 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
                 <span>逐次验证变更。</span>
               </>
             )}
-          </h1>
+          </p>
           <p>
             {invite
               ? '核验受邀身份后，进入你的专属答卷。'
@@ -140,7 +156,7 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
           </p>
         </div>
         <div className={styles.graphic}>
-          <Layers />
+          <Signal />
         </div>
         <div className={styles.foot}>
           <ShieldCheck size={17} />
@@ -153,43 +169,11 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
       </section>
       <section className={styles.access}>
         <div className={styles.inner}>
-          <h2>{invite ? '核验受邀身份' : '登录 FDG'}</h2>
+          <h1>{invite ? '核验受邀身份' : '登录 FDG'}</h1>
           <p>{invite ? '请使用收到指派的专家账号。' : '使用组织分配的账号进入授权工作区。'}</p>
-          <form className="wb-form" onSubmit={login}>
-            <label htmlFor="username">账号</label>
-            <div className={styles.entry}>
-              <UserRound size={18} />
-              <input
-                id="username"
-                name="username"
-                autoComplete="username"
-                required
-                maxLength={64}
-                placeholder="请输入账号"
-              />
-            </div>
-            <label htmlFor="password">密码</label>
-            <div className={styles.entry}>
-              <LockKeyhole size={18} />
-              <input
-                id="password"
-                type={visible ? 'text' : 'password'}
-                name="password"
-                autoComplete="current-password"
-                required
-                maxLength={200}
-                placeholder="请输入密码"
-              />
-              <label className={styles.peek} title={visible ? '隐藏密码' : '显示密码'}>
-                <input
-                  type="checkbox"
-                  checked={visible}
-                  onChange={(e) => setVisible(e.target.checked)}
-                  aria-label="显示密码"
-                />
-                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-              </label>
-            </div>
+          <form className="wb-form" onSubmit={login} aria-busy={busy}>
+            <CredentialField name="username" />
+            <CredentialField name="password" />
             {error && (
               <p className="err" role="alert">
                 {error}
@@ -213,6 +197,7 @@ export default function Login({ invite, onLogin }: { invite: boolean; onLogin: (
             <summary>
               <CircleHelp size={15} />
               登录遇到问题
+              <ChevronDown size={15} aria-hidden />
             </summary>
             <p>
               本地首次启动时，管理员可在数据目录的 initial-accounts.txt

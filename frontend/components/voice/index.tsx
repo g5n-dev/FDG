@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import type { WorkspaceProps } from '../../lib/types'
 import { describe } from '../../lib/api'
+import { PageHeader } from '../ui/PageHeader'
 import { Pending, useResource } from '../evidence/shared'
 import { ContractForm, ContractView } from './Contract'
 import {
@@ -150,16 +151,17 @@ function Intro({
   }
   return (
     <div className={s.stack}>
-      <div className={s.spread}>
-        <div>
-          <h1>语音客服与智能质检</h1>
-          <p>选择合成通话练习，或为自己的项目配置合同目标。</p>
-        </div>
-        <a className="btn" href="#voice/new">
-          <Plus size={16} />
-          新建语音项目
-        </a>
-      </div>
+      <PageHeader
+        title="语音客服与智能质检"
+        description="选择合成通话练习，或为自己的项目配置合同目标。"
+        inGrid
+        actions={
+          <a className="btn primary" href="#voice/new">
+            <Plus size={16} />
+            新建语音项目
+          </a>
+        }
+      />
       <div className={s.two}>
         {order.map((kind) => {
           const service = kind === 'service'
@@ -691,10 +693,13 @@ function Project(
         <div>
           <h1>{c.demo_kind ? demoNames[c.demo_kind] : '语音客服'}</h1>
           <p>
-            {c.name} · {c.start_date} 至 {c.end_date}
+            {c.name} ·{' '}
+            <span className={s.dateRange}>
+              {c.start_date} 至 {c.end_date}
+            </span>
           </p>
         </div>
-        <div className="row">
+        <div className={'row ' + s.projectActions}>
           <a className="btn" href="#voice/new">
             <Plus size={15} />
             新建语音项目

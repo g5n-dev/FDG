@@ -392,12 +392,12 @@
 }
 
 .workbench {
-  --assessment-ink: #132f34;
-  --assessment-muted: #506771;
-  --assessment-line: #d9e5e5;
-  --assessment-accent: #08745f;
+  --assessment-ink: var(--ink);
+  --assessment-muted: var(--muted);
+  --assessment-line: var(--line);
+  --assessment-accent: var(--brand);
   --assessment-tint: #edf6f3;
-  --assessment-surface: #fff;
+  --assessment-surface: var(--surface);
   color: var(--assessment-ink);
   gap: clamp(14px, 1.65cqw, 22px);
 }
@@ -456,7 +456,7 @@
   align-items: center;
   gap: 16px 24px;
   padding: clamp(18px, 2.5cqw, 30px);
-  background: radial-gradient(ellipse at 16% 25%, #244c46, transparent 67%), #112f2e;
+  background: var(--header-bg);
   border: 1px solid #1e413e;
   border-radius: 17px;
   color: #f6fbfa;
