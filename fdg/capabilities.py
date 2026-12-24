@@ -13,7 +13,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, ValidationError
 
-from . import cap_models, result_access, result_evidence, target_binding
+from . import cap_models, result_access, result_evidence, site_scan, target_binding
 from .cap_alignment import (
     FIELDS,
     MAX_BYTES,
@@ -65,6 +65,7 @@ from .core import (
 router = APIRouter(prefix="/api/capabilities")
 router.include_router(cap_models.router)
 router.include_router(result_access.router)
+router.include_router(site_scan.router)
 U, DB = Depends(actor), Depends(get_db)
 NOT_FOUND = "资源不存在或无权访问。"
 # Use at every projection, including aggregate impact and import history.
@@ -107,6 +108,7 @@ def init(db: sqlite3.Connection):
         db.execute("ALTER TABLE cap_directory_drafts ADD COLUMN fingerprints TEXT")
     cap_models.init(db)
     result_access.init(db)
+    site_scan.init(db)
     result_evidence.init(db)
     # Release the tenant cursor before the first registry write, as in cap_models.
     for t in db.execute("SELECT id FROM tenants").fetchall():

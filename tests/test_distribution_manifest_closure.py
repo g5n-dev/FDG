@@ -18,6 +18,12 @@ BACKEND = [
     "fdg/cap_alignment.py",
     "fdg/cap_dialogues.py",
     "fdg/cap_models.py",
+    # Browser modeling is loaded by the capabilities router.
+    "fdg/site_browser.py",
+    "fdg/site_contract.py",
+    "fdg/site_model.py",
+    "fdg/site_openapi.py",
+    "fdg/site_scan.py",
     "fdg/cap_plugins.py",
     "fdg/compare_surface.py",
     "fdg/debug_adapter.py",
@@ -100,8 +106,21 @@ ONBOARDING = [
     "manual/01-data.md",
     "scripts/replay_demo.py",
 ]
+SITE_SCAN_CHECKS = [
+    "scripts/demos/site_scan.py",
+    "examples/site-scan.json",
+    "examples/site-openapi.json",
+    "manual/site-scan.md",
+    "tests/test_site_browser.py",
+    "tests/test_site_openapi.py",
+    "tests/test_site_scan.py",
+    "tests/browser/test_native_site_scan.py",
+    "tests/next/test_site_scan.py",
+    "tests/next/test_site_scan_flow.py",
+]
 REVIEW_PATHS = [
     *ONBOARDING,
+    *SITE_SCAN_CHECKS,
     "manual/open-debug.md",
     "tests/test_debug_adapter.py",
     "tests/test_debug_workspace.py",
@@ -178,6 +197,9 @@ ENTRYPOINTS = [
     "web/model-studio.js",
     "web/portfolio.js",
     "web/session-sync.js",
+    "web/site-scan.js",
+    "web/site-scan-ui.js",
+    "web/site-scan.d.ts",
     "web/assistant.js",
     "web/evidence.js",
     "web/assertions.js",
@@ -211,6 +233,9 @@ ENTRYPOINTS = [
     "frontend/components/Brand.tsx",
     "frontend/components/Modeling.tsx",
     "frontend/components/Modeling.module.css",
+    "frontend/components/SiteScan.tsx",
+    "frontend/components/SiteInterfaces.tsx",
+    "frontend/components/SiteScan.module.css",
     "frontend/components/PortfolioAnalysis.tsx",
     "frontend/components/PortfolioAnalysis.module.css",
     "frontend/lib/api.ts",
@@ -383,6 +408,32 @@ def test_matching_candidate_and_manifest_cannot_omit_open_debug(tmp_path):
         "tests/test_debug_workspace.py",
         "tests/browser/test_debug_workspace.py",
         "tests/browser/test_modeling_layout.py",
+    }
+    files = [name for name in CORE if name not in omitted]
+    report = inspect_candidate(
+        candidate(tmp_path, files), {"files": files, "media": MEDIA}
+    )
+    assert report["status"] == "blocked"
+    assert report["missing_required"] == sorted(omitted)
+    assert not report["missing"] and not report["unexpected"]
+
+
+def test_matching_candidate_and_manifest_cannot_omit_browser_modeling(tmp_path):
+    from scripts.check_distribution import inspect_candidate
+
+    omitted = {
+        "fdg/site_browser.py",
+        "fdg/site_contract.py",
+        "fdg/site_model.py",
+        "fdg/site_openapi.py",
+        "fdg/site_scan.py",
+        "web/site-scan.js",
+        "web/site-scan-ui.js",
+        "web/site-scan.d.ts",
+        "frontend/components/SiteScan.tsx",
+        "frontend/components/SiteInterfaces.tsx",
+        "frontend/components/SiteScan.module.css",
+        *SITE_SCAN_CHECKS,
     }
     files = [name for name in CORE if name not in omitted]
     report = inspect_candidate(

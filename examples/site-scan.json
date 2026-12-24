@@ -1,0 +1,16 @@
+[
+  {
+    "tenant": "jc",
+    "target": "booking",
+    "url": "http://127.0.0.1:8429/",
+    "openapi_file": "site-openapi.json",
+    "product": "云桥服务台",
+    "version": "1.0",
+    "ready": "[data-workspace='demo-jc']",
+    "pages": [
+      {"name": "工单", "kind": "list", "path": "/tickets"},
+      {"name": "工单", "kind": "detail", "path": "/tickets/{id}"},
+      {"name": "会话", "kind": "list", "path": "/conversations"}
+    ]
+  }
+]

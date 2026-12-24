@@ -26,6 +26,8 @@ import {
 } from 'lucide-react'
 import { ApiError } from '../lib/api'
 import { confirmModelReader } from '../../web/session-sync.js'
+import { SITE_SCAN } from '../../web/site-scan.js'
+import SiteScan, { type SiteSelection } from './SiteScan'
 import {
   adjustDraft,
   draftDifferences,
@@ -1248,7 +1250,11 @@ function SampleDraft({ item, user }: { item: Draft; user: PageProps['user'] }) {
   )
 }
 
-function Enterprise({ api: request, user }: Pick<PageProps, 'api' | 'user'>) {
+function Enterprise({
+  api: request,
+  user,
+  selection,
+}: Pick<PageProps, 'api' | 'user'> & { selection: SiteSelection }) {
   const api = useCallback<Api>(
     async <T,>(path: string, options?: Parameters<Api>[1]) => {
       const deadline = new AbortController()
@@ -1308,6 +1314,7 @@ function Enterprise({ api: request, user }: Pick<PageProps, 'api' | 'user'>) {
         <Jump to="workspace">查看系统配置</Jump>
       </div>
       <div className={s.details}>
+        {canRead && <SiteScan api={api} tenant={user.tenant} selection={selection} />}
         {canRead && <Simulation api={api} tenant={user.tenant} />}
         <div className={s.enterprise}>
           <h2>
@@ -1574,6 +1581,8 @@ export default function Modeling({
 }: PageProps & { accessChanged: boolean; onAccessChange: () => void }) {
   const [revision, refresh] = useState(0)
   const [hidden, hide] = useState(false)
+  // Remounts after an external login retain the selected target ID only.
+  const selection = useState<string>()
   const recheckButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (accessChanged) recheckButton.current?.focus()
@@ -1602,7 +1611,9 @@ export default function Modeling({
         if (
           path === '/api/capabilities/discovery' ||
           path === '/api/capabilities/discovery/preview' ||
-          path === '/api/capabilities/discovery/drafts/review'
+          path === '/api/capabilities/discovery/drafts/review' ||
+          path === SITE_SCAN ||
+          path.startsWith(SITE_SCAN + '/')
         ) {
           try {
             await confirmModelReader(api, user, signal)
@@ -1656,7 +1667,7 @@ export default function Modeling({
       </header>
       {!hidden && (
         <div key={revision} className={s.content}>
-          <Enterprise key={user.tenant} api={read} user={user} />
+          <Enterprise key={user.tenant} api={read} user={user} selection={selection} />
           <Sources api={read} user={user} />
           <div className={s.tools}>
             <Processes api={read} full={full} />

@@ -119,6 +119,7 @@ def test_crc_fields_require_exact_hex_digits(tmp_path, value):
         *BACKEND,
         "fdg/__main__.py",
         "fdg/workbench.py",
+        "web/site-scan.d.ts",
         *(name for name in CORE if name.startswith("web/") and name.endswith(".js")),
         "fdg/target_binding.py",
         "frontend/scripts/check-sibling-keys.mjs",

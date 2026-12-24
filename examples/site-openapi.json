@@ -1,0 +1,95 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "云桥服务台 · 演练接口契约", "version": "1.0"},
+  "paths": {
+    "/api/conversations": {
+      "get": {
+        "operationId": "listConversations",
+        "x-fdg-pages": ["/conversations"],
+        "responses": {
+          "200": {"description": "会话列表", "content": {
+            "application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Conversation"}}}
+          }}
+        }
+      }
+    },
+    "/api/tickets": {
+      "get": {
+        "operationId": "listTickets",
+        "x-fdg-pages": ["/tickets"],
+        "parameters": [
+          {"name": "page", "in": "query", "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {"description": "工单列表", "content": {
+            "application/json": {"schema": {
+              "type": "object", "required": ["items", "total"],
+              "properties": {
+                "items": {"type": "array", "items": {"$ref": "#/components/schemas/Ticket"}},
+                "total": {"type": "integer"}
+              }
+            }}
+          }}
+        }
+      },
+      "post": {
+        "operationId": "createTicket",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TicketInput"}}}
+        },
+        "responses": {
+          "201": {"description": "创建结果", "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/Ticket"}}
+          }},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/api/tickets/{id}": {
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+      ],
+      "get": {
+        "operationId": "getTicket",
+        "x-fdg-pages": ["/tickets/{id}"],
+        "responses": {
+          "200": {"description": "工单详情", "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/Ticket"}}
+          }},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Conversation": {
+        "type": "object", "required": ["id", "channel"],
+        "properties": {"id": {"type": "string"}, "channel": {"type": "string"}}
+      },
+      "TicketInput": {
+        "type": "object", "required": ["conversationId"],
+        "properties": {"conversationId": {"type": "string"}, "note": {"type": ["string", "null"]}}
+      },
+      "Ticket": {
+        "type": "object", "required": ["id", "status", "conversation"],
+        "properties": {
+          "id": {"type": "string"},
+          "status": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "conversation": {"$ref": "#/components/schemas/Conversation"}
+        }
+      },
+      "Problem": {
+        "type": "object", "required": ["code"],
+        "properties": {"code": {"type": "string"}, "message": {"type": "string"}}
+      }
+    },
+    "responses": {
+      "Problem": {"description": "业务失败", "content": {
+        "application/json": {"schema": {"$ref": "#/components/schemas/Problem"}}
+      }}
+    }
+  }
+}
