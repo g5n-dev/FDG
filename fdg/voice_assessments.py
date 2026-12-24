@@ -2,9 +2,10 @@
 
 import json
 import wave
+from datetime import date, timedelta
 from hashlib import sha256
 from io import BytesIO
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -20,6 +21,13 @@ TAU_VOICE = "/benchmarks/tau-voice"
 router = APIRouter(prefix=PATH, tags=["TTS 与 Agent 评测"])
 U, DB = Depends(actor), Depends(get_db)
 Scenario = Literal["tts", "service", "qa", "coaching"]
+CreatedDay = Annotated[
+    str | None,
+    Query(
+        pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        description="入库日期（UTC，YYYY-MM-DD，含当日）",
+    ),
+]
 MISSING = "找不到本合同版本的评测样本。"
 
 
@@ -285,15 +293,32 @@ def samples(
     model: str = Query("", max_length=100),
     mine: bool = False,
     pending: bool = False,
+    created_from: CreatedDay = None,
+    created_to: CreatedDay = None,
     u=U,
     db=DB,
 ):
     args = (*_scope(db, u, project_id, version), scenario)
     if mine and pending:
         raise HTTPException(422, "本人已标注和本人待标注不能同时筛选。")
+    try:
+        start = date.fromisoformat(created_from) if created_from is not None else None
+        end = date.fromisoformat(created_to) if created_to is not None else None
+    except ValueError:
+        raise HTTPException(422, "请填写有效的 UTC 入库日期。") from None
+    if start and end and start > end:
+        raise HTTPException(422, "入库开始日不能晚于结束日。")
     where = (
         "WHERE s.tenant=? AND s.project_id=? AND s.contract_version=? AND s.scenario=?"
     )
+    # now() stores UTC ISO timestamps. Compare indexed values directly and
+    # exclude the next date to retain every fractional second of the last day.
+    if start:
+        where += " AND s.created_at>=?"
+        args += (start.isoformat(),)
+    if end and end < date.max:
+        where += " AND s.created_at<?"
+        args += ((end + timedelta(days=1)).isoformat(),)
     if q:
         where += " AND (s.id LIKE ? ESCAPE '\\' OR json_extract(s.payload,'$.title') LIKE ? ESCAPE '\\')"
         pattern = (

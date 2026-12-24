@@ -2,6 +2,8 @@
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
@@ -554,15 +556,41 @@ def test_revision_conflict_shows_latest_and_rebases_without_losing_draft(
     other.get_by_role("button", name="打开标注：" + title).click()
     first = other.get_by_role("form", name="样本标注")
     first.get_by_role("combobox", name=re.compile("^自然度")).select_option("2")
+    first.get_by_role("combobox", name=re.compile("^可懂度")).select_option("3")
+    button(first, "添加标签").click()
+    first.get_by_label("问题类型").select_option("omission")
+    first.get_by_label("证据说明").fill("私密证据说明")
+    first.get_by_label("本次标注说明").fill("私密标注说明")
     button(first, "保存标注").click()
     expect(first.get_by_text("修订 v1")).to_be_visible()
     # A stale save-and-next must show the conflict without advancing.
     review.get_by_role("combobox", name=re.compile("^自然度")).select_option("5")
+    review.get_by_role("combobox", name=re.compile("^拟人度")).select_option("4")
+    button(review, "添加标签").click()
+    review.get_by_label("问题类型").select_option("mispronunciation")
+    review.get_by_label("证据说明").fill("私密草稿证据")
+    review.get_by_label("本次标注说明").fill("私密草稿说明")
     button(page, "保存并下一条").click()
     conflict = review.get_by_role("group", name="修订冲突")
     expect(conflict).to_contain_text("服务器上已有 v1")
     expect(conflict).to_contain_text("自然度")
     expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+    lines = conflict.get_by_role("list", name="修订差异").get_by_role("listitem")
+    changed = lines.filter(has_text="自然度")
+    expect(changed).to_contain_text("修改")
+    expect(changed.locator("dt")).to_have_text(["最新版 v1", "我的草稿"])
+    expect(changed.locator("dd")).to_have_text(["2 分", "5 分"])
+    expect(lines.filter(has_text="拟人度")).to_contain_text("新增")
+    expect(lines.filter(has_text="可懂度")).to_contain_text("移除")
+    expect(lines.filter(has_text="标签 1").locator("dd")).to_have_text(["漏读", "错读"])
+    expect(conflict).to_contain_text("标注说明有差异")
+    expect(conflict).to_contain_text("证据说明有差异")
+    expect(conflict).not_to_contain_text("私密")
+    expect(button(review, "保存标注")).to_be_disabled()
+    page.set_viewport_size({"width": 390, "height": 844})
+    before, after = changed.locator("dd").all()
+    assert before.bounding_box()["y"] < after.bounding_box()["y"]
+    fits_screen(page)
     # The draft survives the conflict and is kept when re-basing.
     expect(review.get_by_role("combobox", name=re.compile("^自然度"))).to_have_value(
         "5"
@@ -602,7 +630,8 @@ def test_report_compare_shows_overlap_and_delta(logged_page, fdg_url):
     expect(page.get_by_text(re.compile("共同输入 0 个"))).to_be_visible()
     # The two different inputs must never yield a latency delta.
     row = page.get_by_role("row").filter(has_text="首段音频延迟")
-    expect(row.get_by_role("cell").last).to_have_text("—")
+    expect(row.get_by_role("cell").last).to_have_text("— 无可判配对")
+    expect(row.locator("[data-trend]")).to_have_count(0)
     fits_screen(page)
 
 
@@ -691,3 +720,137 @@ def test_continuous_review_spans_pages_and_shortens_last_round(logged_page, fdg_
     for scope, total in (("pending", 2), ("mine", 13)):
         res = page.request.get(f"{url}?scenario=tts&{scope}=true", headers=headers)
         assert res.ok and res.json()["total"] == total
+
+
+def test_sample_date_filter_applies_utc_range_to_pending_queue(logged_page, fdg_url):
+    page = logged_page(width=390, height=844)
+    open_assessments(page, fdg_url)
+    samples = page.get_by_role("button", name=re.compile("^打开标注："))
+    expect(samples).to_have_count(2)
+    # Freeze only after seeding, so even a UTC midnight rollover includes both rows.
+    now = datetime.now(UTC).replace(microsecond=0)
+    page.clock.set_fixed_time(now)
+    reads = []
+
+    def record(request):
+        url = urlsplit(request.url)
+        if url.path.endswith("/assessments/samples"):
+            reads.append(parse_qs(url.query))
+
+    page.on("request", record)
+    dates = button(page, "入库日期")
+    apply = button(page, "应用日期")
+    start = page.get_by_label("入库开始日")
+    end = page.get_by_label("入库结束日")
+    dates.click()
+    button(page, "今天").click()
+    start.press("Escape")
+    expect(dates).to_be_focused()
+    dates.click()
+    expect(start).to_have_value("")
+    start.fill("2000-01-02")
+    end.fill("2000-01-01")
+    expect(apply).to_be_disabled()
+    expect(
+        page.get_by_role("form", name="按入库日期筛选").get_by_role("alert")
+    ).to_contain_text("早于")
+    assert not reads
+    start.fill("")
+    apply.click()
+    expect(page.get_by_text("没有匹配的样本", exact=False)).to_be_visible()
+    expect(samples).to_have_count(0)
+    assert "created_from" not in reads[-1] and reads[-1]["created_to"] == ["2000-01-01"]
+    button(page, "清除日期筛选").click()
+    expect(samples).to_have_count(2)
+    assert not {"created_from", "created_to"}.intersection(reads[-1])
+
+    dates.click()
+    reads.clear()
+    button(page, "近 7 天").click()
+    first = (now.date() - timedelta(days=6)).isoformat()
+    last = now.date().isoformat()
+    expect(start).to_have_value(first)
+    expect(end).to_have_value(last)
+    fits_screen(page)
+    assert not reads
+    with page.expect_response("**/assessments/samples?*") as result:
+        apply.click()
+    assert result.value.ok and result.value.json()["total"] == 2
+    assert reads[-1]["created_from"] == [first] and reads[-1]["created_to"] == [last]
+    page.set_viewport_size({"width": 320, "height": 844})
+    applied = button(page, f"入库日期 · {first} 至 {last}")
+    assert applied.locator("span").evaluate("el => el.scrollWidth <= el.clientWidth")
+    button(page, "开始连续标注").click()
+    expect(page.get_by_role("form", name="样本标注")).to_be_visible()
+    assert reads[-1]["pending"] == ["true"]
+    assert reads[-1]["created_from"] == [first] and reads[-1]["created_to"] == [last]
+    fits_screen(page)
+
+
+def test_paired_delta_marks_opposite_directions_without_changing_scores(
+    logged_page, fdg_url
+):
+    from tests.test_voice_assessments import annotate, sample
+
+    page = logged_page(width=1440, height=900)
+    project = open_assessments(page, fdg_url)
+    session = page.request.get(fdg_url + "/api/session").json()
+    headers = {"X-Tenant": session["user"]["tenant"], "X-CSRF-Token": session["csrf"]}
+    url = f"{fdg_url}{PROJECTS}/{project}/contracts/1/assessments/samples"
+    # The two SNR averages are mathematically equal despite floating-point noise.
+    for model, delay, rating, snr in (
+        ("first", 480, 3, (0.1, 0.2)),
+        ("second", 320, 5, (0.3, 0)),
+    ):
+        item = sample(
+            id=model,
+            model=model,
+            evidence={"input_key": "shared", "first_audio_ms": delay, "snr_db": snr[0]},
+        )
+        assert page.request.post(url, headers=headers, data=item).ok
+        second = sample(
+            id=model + "-snr",
+            model=model,
+            evidence={"input_key": "more", "snr_db": snr[1]},
+        )
+        assert page.request.post(url, headers=headers, data=second).ok
+        assert page.request.post(
+            f"{url}/{model}/annotations",
+            headers=headers,
+            data=annotate(ratings={"human_likeness": rating, "naturalness": 4}),
+        ).ok
+    page.reload()
+    page.get_by_role("combobox", name="对比基线").select_option(
+        label="first · 2026.04 · zh-CN"
+    )
+    page.get_by_role("combobox", name="对比候选").select_option(
+        label="second · 2026.04 · zh-CN"
+    )
+    table = page.get_by_role("table", name="场景配对对比")
+
+    def delta(metric):
+        return table.get_by_role("row").filter(has_text=metric).locator("[data-trend]")
+
+    delay = delta("tts.first_audio@1")
+    rating = delta("tts.human_likeness@1")
+    expect(delay).to_have_attribute("data-trend", "better")
+    expect(delay).to_contain_text("-160 ms")
+    expect(rating).to_have_attribute("data-trend", "better")
+    expect(rating).to_contain_text("+2分")
+    expect(delta("tts.naturalness@1")).to_have_attribute("data-trend", "flat")
+    expect(delta("tts.snr@1")).to_have_attribute("data-trend", "flat")
+    filters = page.get_by_role("group", name="筛选指标差异")
+    # Both latency readings still exceed the 300 ms SLA, so that rate is flat too.
+    expect(delta("tts.first_audio_slo@1")).to_have_attribute("data-trend", "flat")
+    filters.get_by_role("button", name="持平 3").click()
+    expect(rating).to_have_count(0)
+    expect(table.locator("[data-trend]")).to_have_count(3)
+    filters.get_by_role("button", name="有变化 2").click()
+    expect(table.locator("[data-trend]")).to_have_count(2)
+    page.set_viewport_size({"width": 320, "height": 844})
+    fits_screen(page)
+    expect(rating).to_be_visible()
+    page.get_by_role("combobox", name="对比候选").select_option(
+        label="first · 2026.04 · zh-CN"
+    )
+    expect(table).to_have_count(0)

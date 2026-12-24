@@ -61,6 +61,8 @@ flowchart TB
 | 页面标题、说明和操作区 | [PageHeader](../frontend/components/ui/PageHeader.tsx) 接收 `title`、`description` 和 `actions`。父级网格已设置间距时使用 `inGrid`。 |
 | 指标及明细入口 | [MetricCard](../frontend/components/ui/MetricCard.tsx) 接收展示值、口径说明和可选的 `href`。页面负责计算口径和生成授权范围内的明细链接。 |
 | 状态、空结果、加载和重试 | [Badge、Empty 和 Pending](../frontend/components/ui/Feedback.tsx) 负责展示，调用方保留请求和重试逻辑。 |
+| 下拉菜单、日期与月份 | [控制台表单样式](../frontend/app/controls.css)保留原生表单和键盘行为。支持自定义选择器的桌面浏览器共用弹层样式，触屏、强制颜色和其他浏览器沿用系统选择界面。[DateRangeFields](../frontend/components/ui/DateRangeFields.tsx) 只处理字段显示、标签和错误关联。合同按上海日期，入库按 UTC。大盘自选区间只影响月份趋势，最多 12 个月。 |
+| 指标变化与修订冲突 | [MetricDelta](../frontend/components/ui/MetricDelta.tsx) 展示同一口径的两端值和方向。[RevisionDiff](../frontend/components/ui/RevisionDiff.tsx) 对照可显示的字段。调用方负责范围和隐私检查。 |
 | 颜色、边框、圆角和页面布局 | [全局变量](../frontend/app/globals.css)、[导航布局](../frontend/app/shell.css) 和[控制台样式](../frontend/app/console.css)。业务专用布局放在对应 CSS Module。 |
 
 `ModulePage` 挂载的问卷等模块沿用原有 DOM 和事件处理，复用控制台内的 `.page-head`、`.panel` 等样式。独立邀请和客户反馈页不显示控制台导航。新增组件文件时同步更新[分发文件清单](../scripts/check_distribution.py)，导航行为见[浏览器回归用例](../tests/next/test_console_shell_ui.py)。

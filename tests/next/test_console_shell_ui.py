@@ -165,3 +165,32 @@ def test_button_motion_respects_reduced_motion_and_fixed_hit_area(logged_page):
     finally:
         page.mouse.move(2, 2)
         page.mouse.up()
+
+
+def test_native_menu_keyboard_long_names_and_high_contrast(logged_page):
+    page = logged_page(width=320, height=844)
+    scope = page.get_by_role("combobox", name="分析范围")
+    expect(scope).to_have_value("all")
+    # A long business label must not move nearby controls or clip a menu edge.
+    height = scope.bounding_box()["height"]
+    scope.evaluate(
+        """el => { el.options[0].textContent = '运营区域' + 'very_long_key_'.repeat(8) }"""
+    )
+    assert scope.bounding_box()["height"] == height
+    if scope.evaluate("el => getComputedStyle(el).appearance === 'base-select'"):
+        scope.click()
+        for option in scope.locator("option").all():
+            bounds = option.bounding_box()
+            assert bounds and 0 <= bounds["x"] <= 320 - bounds["width"]
+        page.keyboard.press("Escape")
+        expect(scope).to_be_focused()
+        expect(scope).to_have_value("all")
+        scope.click()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        expect(scope).to_have_value("current")
+    page.emulate_media(forced_colors="active", reduced_motion="reduce")
+    expect(scope).not_to_have_css("appearance", "base-select")
+    scope.select_option("all")
+    expect(scope).to_have_value("all")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

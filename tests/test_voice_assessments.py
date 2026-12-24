@@ -708,6 +708,69 @@ def test_pending_annotation_filter_precedes_pagination_and_stays_in_scope(assess
         }
 
 
+def test_sample_creation_dates_are_inclusive_utc_days(assessment, monkeypatch):
+    _, client, contract = assessment
+    url = contract + "/assessments/samples"
+    rows = [
+        ("before", "2024-02-28T23:59:59.999999+00:00"),
+        ("first", "2024-02-29T00:00:00+00:00"),
+        ("reviewed", "2024-02-29T12:00:00+00:00"),
+        ("last", "2024-02-29T23:59:59.999999+00:00"),
+        ("after", "2024-03-01T00:00:00+00:00"),
+        ("year-end", "2024-12-31T23:59:59.999999+00:00"),
+        ("new-year", "2025-01-01T00:00:00+00:00"),
+    ]
+    with monkeypatch.context() as clock:
+        times = iter(stamp for _, stamp in rows)
+        clock.setattr("fdg.voice_assessments.now", lambda: next(times))
+        for key, _ in rows:
+            ok(client.post(url, json=sample(id=key)))
+    ok(client.post(url + "/reviewed/annotations", json=annotate()))
+
+    def check(total, ids, **filters):
+        result = ok(client.get(url, params={"scenario": "tts", **filters}))
+        assert result["total"] == total
+        assert [row["id"] for row in result["items"]] == ids
+
+    leap = {"created_from": "2024-02-29", "created_to": "2024-02-29"}
+    check(3, ["last", "reviewed", "first"], **leap)
+    check(4, ["last", "reviewed", "first", "before"], created_to="2024-02-29")
+    check(3, ["new-year", "year-end", "after"], created_from="2024-03-01")
+    check(2, ["year-end", "after"], created_from="2024-03-01", created_to="2024-12-31")
+    check(0, [], created_from="9999-12-31", created_to="9999-12-31")
+    check(len(rows), [key for key, _ in reversed(rows)])
+    filters = {**leap, "model": "synthesis-a", "q": "预约"}
+    check(1, ["reviewed"], mine=True, **filters)
+    check(2, ["first"], pending=True, limit=1, offset=1, **filters)
+    check(2, [], pending=True, limit=1, offset=2, **filters)
+    check(0, [], pending=True, **(filters | {"model": "different"}))
+    check(0, [], pending=True, **(filters | {"q": "different"}))
+
+
+def test_sample_creation_dates_reject_non_calendar_days_and_reversed_bounds(assessment):
+    _, client, contract = assessment
+    url = contract + "/assessments/samples"
+    for field in ("created_from", "created_to"):
+        for invalid in (
+            "",
+            "2023-02-29",
+            "2024-02-30",
+            "20240229",
+            "2024-W09-4",
+            "2024-02-29T00:00:00Z",
+        ):
+            assert (
+                client.get(url, params={"scenario": "tts", field: invalid}).status_code
+                == 422
+            )
+    reversed_days = {
+        "scenario": "tts",
+        "created_from": "2025-01-01",
+        "created_to": "2024-12-31",
+    }
+    assert client.get(url, params=reversed_days).status_code == 422
+
+
 def test_batch_import_is_atomic_idempotent_and_reports_item_errors(assessment):
     app, client, contract = assessment
     url = contract + "/assessments"

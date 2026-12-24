@@ -383,13 +383,6 @@
   background: #fff8ec;
   font-size: 13px;
 }
-.conflict ul {
-  margin: 0;
-  padding-left: 18px;
-}
-.conflict li {
-  line-height: 1.6;
-}
 
 .workbench {
   --assessment-ink: var(--ink);
@@ -586,6 +579,22 @@
   border-radius: 999px;
   padding: 2px 8px;
   font-size: 12px;
+}
+.libraryFilters,
+.libraryFilters > form {
+  width: 100%;
+  flex-basis: 100%;
+  grid-column: 1/-1;
+}
+.libraryFilters .search {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.libraryFilters .search input {
+  width: 100%;
+}
+.libraryFilters > select {
+  max-width: min(280px, 100%);
 }
 .libraryFilters select,
 .libraryFilters .search input {
@@ -859,8 +868,8 @@
     width: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .libraryFilters .search input {
-    width: 100%;
+  .libraryFilters > select {
+    max-width: 100%;
   }
   .conversation {
     max-height: min(300px, 40vh);
@@ -909,4 +918,45 @@
 }
 .reviewForm .saveActions button {
   scroll-margin-bottom: 0;
+}
+
+.compareRow > label {
+  flex: 1 1 195px;
+  min-width: 0;
+}
+.compareRow select {
+  width: 100%;
+  min-height: 42px;
+}
+.comparison {
+  table-layout: fixed;
+  width: 100%;
+}
+.comparison :is(td, th) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.comparison :is(td, th):last-child {
+  width: 32%;
+}
+@container voice (max-width:850px) {
+  .comparison tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .comparison td:first-child,
+  .comparison td:last-child {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .comparison td[data-title] {
+    align-items: flex-start;
+    flex-direction: column;
+    background: var(--surface-subtle);
+    padding: 8px;
+    border-radius: 8px;
+    gap: 4px;
+  }
+  .comparison td[data-title] + td[data-title] {
+    background: var(--surface-accent);
+  }
 }

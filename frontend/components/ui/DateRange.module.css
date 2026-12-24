@@ -1,0 +1,147 @@
+.fields {
+  container: dates / inline-size;
+  min-width: 0;
+  width: 100%;
+}
+.pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pair label,
+.pair input {
+  min-width: 0;
+  width: 100%;
+}
+.fields .error {
+  color: var(--red);
+  margin-top: 6px;
+  font-size: 13px;
+}
+@container dates (width < 348px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+.group {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.caption,
+.actions,
+.shortcuts,
+.summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.caption {
+  justify-content: space-between;
+}
+.summary {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.summary svg {
+  color: var(--brand);
+}
+.summary small {
+  font-weight: 400;
+}
+.shortcuts button {
+  padding: 6px 10px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--brand);
+  min-height: 36px;
+}
+.shortcuts button:hover {
+  background: var(--surface-accent);
+}
+.group .actions {
+  justify-content: flex-end;
+}
+.actions button {
+  min-height: 40px;
+}
+.group.filter {
+  background: var(--surface-subtle);
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+}
+.dates {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dates button {
+  min-height: 42px;
+  padding-inline: 11px;
+}
+.dates .clear {
+  flex: none;
+  padding: 6px;
+  width: 38px;
+}
+.dates .trigger {
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.dates .trigger span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dates .trigger svg {
+  flex: none;
+}
+.dates .trigger:is([aria-expanded='true'], [data-active='true']) {
+  background: var(--surface-accent);
+  color: var(--brand);
+  border-color: #9acbb9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trigger svg:last-child {
+    transition: transform var(--action-duration) var(--action-ease);
+  }
+  .trigger[aria-expanded='true'] svg:last-child {
+    transform: rotate(180deg);
+  }
+}
+@container voice (max-width:560px) {
+  .dates .trigger {
+    flex: 1;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 650px), (pointer: coarse) {
+  .actions button,
+  .shortcuts button,
+  .dates button {
+    min-height: 44px;
+  }
+  .shortcuts {
+    gap: 6px;
+  }
+}
+@container voice (max-width: 370px) {
+  .dates .trigger[data-active='true'] {
+    font-size: 12px;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .dates .trigger[data-active='true'] span {
+    white-space: normal;
+    text-wrap: balance;
+  }
+}

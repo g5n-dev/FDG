@@ -334,6 +334,15 @@ register_adapter(Adapter(
 
 常规回放任务可通过同租户限时看板或已配置渠道交付摘要。独立问卷邀请面向有指派的受邀账号。两者分别作用于回放任务和问卷活动，访问权限由各自的用途与范围决定。[回放报告与分享](../manual/10-replay.md#定时订阅与分享) · [问卷分发](../manual/02-reviews.md)
 
+### 日期筛选与差异读法
+
+- 样本库的「入库日期」和「今天」「近 7 天」「近 30 天」都按 UTC 计算。选择后点「应用日期」才刷新列表和待标队列，从第一页重新开始。按 Esc 或取消可放弃修改。统计分析、对比和导出保留原有范围。
+- 场景与批次对比中，空心圆代表基线，实心菱形代表候选。每行刻度独立，向右表示数值增大。差值为候选减基线，百分率用百分点。「有变化」「持平」「不可比」只筛选页面上的指标行，导出仍含完整结果。
+- 场景对比只画双方均可判的一对一输入。批次有配对时只画共同任务，两侧汇总列仍是全量。未配对的同口径批次只显示汇总升降。口径不兼容、缺失和不可配对均不补零。
+- [指标方向](../frontend/lib/metric-direction.ts)按版本化标识配置，批次还核对方法和阈值方向。未知方向、评测器版本或参考音色无法核对的预测分只显示升降。改善或回落仅描述单项观测，不表示整体优劣、统计显著性或达到验收条件。
+- 复测按合同核对指标和证据门槛。修订冲突按评分项及标签顺序逐行对照，备注只提示有无差异。
+
+
 ## API
 
 前缀为 `/api/voice/projects/{project_id}/contracts/{version}/assessments`。`{version}` 为合同版本，样本体的 `version` 为模型版本。请求携带 FDG 登录会话和 `X-Tenant`，写入同时携带 `X-CSRF-Token`。
@@ -341,7 +350,7 @@ register_adapter(Adapter(
 | 请求 | 用途 |
 |---|---|
 | `GET /catalog` | 获取场景、证据字段、标注维度、标签字典和算子目录（含 `scope`：sample/cohort） |
-| `GET /samples?scenario=tts&offset=0&limit=25` | 浏览场景样本。可选 `q`（编号/名称子串，通配符已转义）、`model`（精确）、`mine=true`（本人已标注）或 `pending=true`（本人待标注）。两种状态互斥，先筛选再分页，每条返回 `my_revision` |
+| `GET /samples?scenario=tts&offset=0&limit=25` | 浏览场景样本。可选 `q`（编号/名称子串，通配符已转义）、`model`（精确）、`mine=true`（本人已标注）或 `pending=true`（本人待标注）。两种状态互斥。可叠加 `created_from` 和 `created_to`（UTC 入库日，`YYYY-MM-DD`，包含首尾整日，可仅传一端）。无效日期或逆序返回 422。先筛选再分页，每条返回 `my_revision` |
 | `POST /samples` | 导入样本。必填 `id`、`scenario`、`title`、`model`、`version` 和 `locale`。`evidence` 缺省为空。可选 `duration_ms`。上传音频时提交 `audio_b64` 和 `audio_authorized: true`；或改用 `source_call_id` 复用一通已授权的通话录音（二者互斥，同样须 `audio_authorized: true`） |
 | `POST /samples/batch` | 批量导入。`operation` 为幂等键，`samples` 为 1–200 条样本数组，同批编号唯一，每批最多一条音频，上传与复用通话录音合并计数。先全量校验，任一条无效返回 422 并附逐条 `errors`（index/id/detail），整批不落库；相同操作号与内容重试复用原回执 |
 | `GET /samples/{id}` | 查看样本、`interruptions` 片段、本人标注与单样本评测。完整时间轴上未发生重叠时，`interruptions` 为空数组，缺少完整时间轴时为 `null`。可用 `?revision=1` 读取本人的历史标注，此时指标仍反映当前标注 |

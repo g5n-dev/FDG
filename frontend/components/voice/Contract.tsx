@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, FileSignature, ShieldCheck, Star, Timer } from 'lucide-react'
+import { ArrowLeft, CalendarDays, FileSignature, ShieldCheck, Star, Timer } from 'lucide-react'
 import type { WorkspaceProps } from '../../lib/types'
 import { describe } from '../../lib/api'
 import { base, route, type Projects, type Contract, type Context, display, target } from './model'
 import { time } from '../evidence/shared'
+import { DateRangeFields, type DateRange } from '../ui/DateRangeFields'
+import dates from '../ui/DateRange.module.css'
 import s from './Voice.module.css'
 
 const defaults: Record<string, number> = {
@@ -14,6 +16,23 @@ const defaults: Record<string, number> = {
   silence_p95_ms: 3000,
   interruption_rate: 10,
 }
+
+// Use the contract's business calendar even when the reviewer is abroad.
+function period(months: 1 | 3 | 12): DateRange {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: 'numeric',
+  }).formatToParts(new Date())
+  const year = Number(parts.find((part) => part.type === 'year')!.value)
+  const month = Number(parts.find((part) => part.type === 'month')!.value) - 1
+  const start = Math.floor(month / months) * months
+  return [
+    new Date(Date.UTC(year, start, 1)).toISOString().slice(0, 10),
+    new Date(Date.UTC(year, start + months, 0)).toISOString().slice(0, 10),
+  ]
+}
+
 export function ContractForm({
   projects,
   old,
@@ -48,7 +67,8 @@ export function ContractForm({
     (m) => user.mode !== 'io' || !['autonomous_rate', 'resolution_rate'].includes(m.key),
   )
   const current = rules.find((m) => m.key === primary)!
-  const year = new Date().getFullYear()
+  const [range, setRange] = useState<DateRange>(() => (old ? [old.start_date, old.end_date] : period(12)))
+  const rangeError = range[0] && range[1] && range[1] < range[0] ? '考核结束日不能早于开始日。' : undefined
   function threshold(m: typeof current) {
     return (
       <label className={s.threshold}>
@@ -69,7 +89,7 @@ export function ContractForm({
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy) return
+    if (busy || rangeError) return
     const fields = Object.fromEntries(new FormData(e.currentTarget))
     const goal = (key: string) => ({ key, threshold: Number(values[key]) })
     const body = {
@@ -82,10 +102,6 @@ export function ContractForm({
           (k) => [k, Number(fields[k])],
         ),
       ),
-    }
-    if (String(fields.end_date) < String(fields.start_date)) {
-      setError('考核结束日不能早于开始日。')
-      return
     }
     const data = JSON.stringify(body)
     if (receipt.current.data !== data) receipt.current = { data, id: crypto.randomUUID() }
@@ -145,19 +161,39 @@ export function ContractForm({
                 placeholder="项目合同或补充协议编号"
               />
             </label>
-            <label className="field">
-              考核开始日
-              <input
-                required
-                type="date"
-                name="start_date"
-                defaultValue={old?.start_date ?? year + '-01-01'}
-              />
-            </label>
-            <label className="field">
-              考核结束日
-              <input required type="date" name="end_date" defaultValue={old?.end_date ?? year + '-12-31'} />
-            </label>
+          </div>
+          <div className={dates.group}>
+            <div className={dates.caption}>
+              <div className={dates.summary}>
+                <CalendarDays size={16} aria-hidden />
+                考核日期 <small>上海时间 · 含首尾两日</small>
+              </div>
+              <div className={dates.shortcuts}>
+                <button type="button" onClick={() => setRange(period(1))}>
+                  本月
+                </button>
+                <button type="button" onClick={() => setRange(period(3))}>
+                  本季度
+                </button>
+                <button type="button" onClick={() => setRange(period(12))}>
+                  今年
+                </button>
+                {old && (
+                  <button type="button" onClick={() => setRange([old.start_date, old.end_date])}>
+                    恢复原日期
+                  </button>
+                )}
+              </div>
+            </div>
+            <DateRangeFields
+              type="date"
+              labels={['考核开始日', '考核结束日']}
+              names={['start_date', 'end_date']}
+              value={range}
+              onChange={setRange}
+              required
+              error={rangeError}
+            />
           </div>
           <label className="field">
             条款编号与原文
@@ -288,7 +324,7 @@ export function ContractForm({
           <a className="btn" href={back}>
             取消
           </a>
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || !!rangeError}>
             {busy ? '正在保存…' : old ? '保存为新版本' : '创建项目并关联目标'}
           </button>
         </div>

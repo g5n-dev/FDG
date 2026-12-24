@@ -13,11 +13,13 @@ import {
 } from 'lucide-react'
 import { ApiError, describe } from '../../lib/api'
 import { Pending, time, useResource } from '../evidence/shared'
+import { DeltaLegend, MetricDelta } from '../ui/MetricDelta'
 import {
   result,
   tone,
   display,
   type Context,
+  type Metric,
   type Report,
   type State,
   type Score,
@@ -629,6 +631,67 @@ type Cycle = {
 type CycleLookup = { operation: string } | { cycle_id: string }
 type CycleReceipt = CycleLookup & { cycle: Cycle | null }
 
+function CycleChanges({
+  baseline,
+  observation,
+  ready,
+}: {
+  baseline: Report
+  observation: Report
+  ready: boolean
+}) {
+  // The frozen metric status already includes the contract's count and coverage gates.
+  const measured = (m: Metric) => m.status === 'pass' || m.status === 'fail'
+  return (
+    <div className={s.cycleChanges}>
+      <DeltaLegend candidate="复测观察组" />
+      {[observation.north_star, ...observation.guards].map((metric) => {
+        const primary = metric === observation.north_star
+        const prior = primary ? baseline.north_star : baseline.guards.find((g) => g.key === metric.key)
+        const comparable =
+          prior !== undefined &&
+          prior.key === metric.key &&
+          prior.unit === metric.unit &&
+          prior.op === metric.op &&
+          prior.definition === metric.definition &&
+          prior.threshold === metric.threshold
+        const judged = comparable && ready && measured(prior) && measured(metric)
+        return (
+          <div
+            key={metric.key}
+            role="group"
+            aria-label={metric.label + '复测变化'}
+            className={s.cycleChange}
+          >
+            <div>
+              <strong>{metric.label}</strong>
+              <small>
+                {comparable
+                  ? `可判 ${prior.known} / ${prior.total} → ${metric.known} / ${metric.total} 通`
+                  : '缺少同口径基线'}
+              </small>
+            </div>
+            <span>
+              {display(comparable ? prior.value : null, metric.unit)} → {display(metric.value, metric.unit)}
+            </span>
+            <MetricDelta
+              baseline={comparable ? prior.value : null}
+              candidate={metric.value}
+              unit={metric.unit}
+              direction={judged ? metric.op : undefined}
+            />
+            {primary ? (
+              <span className="badge">主指标</span>
+            ) : (
+              <span className={tone(metric.status)}>{result(metric.status)}</span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function pendingCycle(key: string): CycleLookup | undefined {
   try {
     const value = sessionStorage.getItem(key)
@@ -871,7 +934,7 @@ export function Cycles({ api, path, board, refresh, toast, link, user }: Context
           <small>
             复测编号 <span style={{ overflowWrap: 'anywhere' }}>{c.id}</span>
           </small>
-          {c.baseline && c.observation ? (
+          {!list.data?.scope_restricted && !c.restricted && c.baseline && c.observation ? (
             <>
               <Scores
                 items={[
@@ -884,15 +947,14 @@ export function Cycles({ api, path, board, refresh, toast, link, user }: Context
                   ['可判 / 最少', c.observation.north_star.known + ' / ' + c.min_new_calls],
                 ]}
               />
-              {c.observation.guards.map((g, i) => (
-                <div className={s.spread} key={g.key}>
-                  <span>{g.label}</span>
-                  <span>
-                    {display(c.baseline!.guards[i].value, g.unit)} → {display(g.value, g.unit)}　
-                    <span className={tone(g.status)}>{result(g.status)}</span>
-                  </span>
-                </div>
-              ))}
+              <CycleChanges
+                baseline={c.baseline}
+                observation={c.observation}
+                ready={
+                  (c.status === 'pass' || c.status === 'fail') &&
+                  c.observation.north_star.known >= c.min_new_calls
+                }
+              />
             </>
           ) : (
             <p>证据范围已变化，该组历史指标已隔离。</p>

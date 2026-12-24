@@ -434,6 +434,40 @@
   font-size: 19px;
   letter-spacing: -0.3px;
 }
+.cycleChanges {
+  container: changes / inline-size;
+  min-width: 0;
+}
+.cycleChanges > :first-child {
+  margin-bottom: 10px;
+}
+.cycleChange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(160px, 1.2fr) 72px;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+.cycleChange > div:first-child small {
+  display: block;
+}
+.cycleChange > span:last-child {
+  justify-self: end;
+}
+@container changes (width < 610px) {
+  .cycleChange {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cycleChange > span:last-child {
+    grid-area: 1 / 2;
+  }
+  .cycleChange > :nth-child(2),
+  .cycleChange > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
 .turn {
   font-size: 13px;
   color: #536963;

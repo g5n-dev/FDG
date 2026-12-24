@@ -4,6 +4,8 @@ import { ClipboardList, Columns2, Download, Play, Workflow } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api } from '../../lib/types'
+import { batchDirection } from '../../lib/metric-direction'
+import { MetricDelta, formatDifference, useDeltaFilter } from '../ui/MetricDelta'
 import { Pending, time, useResource } from '../evidence/shared'
 import EvaluationWorkflows from './EvaluationWorkflows'
 import { display } from './model'
@@ -101,8 +103,6 @@ type Comparison = {
 const optLabel = (adapter: Adapter) =>
   (adapter.kind === 'internal' ? '内部' : '外部') + ' · ' + adapter.label
 const value = (n: number | null, unit: string) => (n == null ? '—' : display(n, unit))
-const difference = (n: number | null, unit: string) =>
-  n == null ? '—' : (n > 0 ? '+' : '') + display(n, unit === '%' ? '个百分点' : unit)
 const fieldText = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
 const scopeLabel = ({ name, version }: Model) => name + ' · ' + version
 
@@ -896,7 +896,7 @@ function PairedCases({
               {result.data.items.map((pair) => (
                 <li key={pair.case_id}>
                   <strong>
-                    {pair.case_id} · {difference(pair.delta, unit)}
+                    {pair.case_id} · {formatDifference(pair.delta, unit)}
                   </strong>
                   <small>
                     基线 {value(pair.left_value, unit)}（分母 {pair.left_denominator}） · 候选{' '}
@@ -934,6 +934,11 @@ function PairedCases({
 }
 
 function CompareResult({ api, url, data }: { api: Api; url: string; data: Comparison }) {
+  const { visible, toolbar } = useDeltaFilter(data.rows, (row) => {
+    if (row.status === 'paired') return [row.paired_left, row.paired_right]
+    if (row.status === 'same_metric') return [row.left?.value ?? null, row.right?.value ?? null]
+    return [null, null]
+  })
   return (
     <section className={`panel ${v.stack} ${s.surface}`} aria-label="批次对比结果">
       <div className={v.spread}>
@@ -985,10 +990,11 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
         <BatchContext batch={data.right} side="candidate" />
       </div>
       <small className={s.comparisonNote}>
-        差值以候选减基线计算。配对结果仅使用两边都有有效观测的共同任务。
+        差值以候选减基线计算。配对结果仅使用两边都有有效观测的共同任务。方向仅描述该指标的变化，不表示统计显著性。
       </small>
+      {toolbar}
       {layerKeys.map((layer) => {
-        const rows = data.rows.filter((metric) => metric.layer === layer)
+        const rows = visible.filter((metric) => metric.layer === layer)
         if (!rows.length) return null
         return (
           <div key={layer} className={s.metricLayer}>
@@ -1023,12 +1029,13 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
                         <div className={s.value}>
                           {row.status === 'paired' ? (
                             <>
-                              <strong>
-                                配对差值{' '}
-                                <span className={s.deltaNumber}>
-                                  {difference(row.paired_delta, row.unit)}
-                                </span>
-                              </strong>
+                              <MetricDelta
+                                baseline={row.paired_left}
+                                candidate={row.paired_right}
+                                direction={batchDirection(row.id, row.left, row.right)}
+                                unit={row.unit}
+                                label="配对差值"
+                              />
                               <small>
                                 {row.matched} 个共同任务 · {value(row.paired_left, row.unit)} →{' '}
                                 {value(row.paired_right, row.unit)}
@@ -1045,16 +1052,18 @@ function CompareResult({ api, url, data }: { api: Api; url: string; data: Compar
                             </>
                           ) : row.status === 'same_metric' ? (
                             <>
-                              <strong>
-                                汇总差值{' '}
-                                <span className={s.deltaNumber}>{difference(row.delta, row.unit)}</span>
-                              </strong>
+                              <MetricDelta
+                                baseline={row.left?.value ?? null}
+                                candidate={row.right?.value ?? null}
+                                unit={row.unit}
+                                label="汇总差值"
+                              />
                               <small>同口径，未配对</small>
                             </>
                           ) : (
-                            <strong>
+                            <span className="badge gray">
                               {row.status === 'incompatible' ? '指标口径不同' : '缺少一侧有效结果'}
-                            </strong>
+                            </span>
                           )}
                         </div>
                       </td>

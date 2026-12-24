@@ -1,0 +1,80 @@
+.changes {
+  container-type: inline-size;
+  list-style: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.changes li {
+  padding: 10px 12px;
+}
+.changes li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.heading,
+.heading span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.heading span {
+  flex: none;
+  gap: 4px;
+  font-size: 12px;
+  color: #35578a;
+  font-weight: 600;
+}
+.heading [data-change='add'] {
+  color: var(--brand);
+}
+.heading [data-change='remove'] {
+  color: var(--red);
+}
+.values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.values > div {
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+}
+.values dt,
+.values dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.values :is(del, ins) {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: pre-wrap;
+  text-decoration: none;
+}
+.values del {
+  color: #8e4134;
+}
+.values ins {
+  color: #09624d;
+}
+@container (max-width: 330px) {
+  .values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .values > div {
+    display: grid;
+    grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr);
+    gap: 6px;
+    align-items: baseline;
+  }
+}

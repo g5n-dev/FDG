@@ -21,8 +21,13 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Form
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
+import { RevisionDiff, type RevisionChange } from '../ui/RevisionDiff'
 import AssessmentTimeline, { type Bounds, type TimeSpan } from './AssessmentTimeline'
 import { useRefreshWarning } from '../Shell'
+import { metricDirection } from '../../lib/metric-direction'
+import { MetricDelta, useDeltaFilter } from '../ui/MetricDelta'
+import { DateFilter } from '../ui/DateFilter'
+import type { DateRange } from '../ui/DateRangeFields'
 import { ReviewProgress } from './ReviewProgress'
 import { ReviewRatings } from './ReviewRatings'
 import TauVoice from './TauVoice'
@@ -158,14 +163,14 @@ function latestFrom(error: unknown): ConflictInfo | null {
   return { latest_revision: detail.latest_revision, latest: detail.latest ?? null }
 }
 
-function describeChange(field: string, before: unknown, after: unknown) {
-  return (
-    field +
-    '：' +
-    (after === undefined ? '（无）' : String(after)) +
-    ' ← 草稿 ' +
-    (before === undefined ? '（无）' : String(before))
-  )
+function tagSummary(tag: Tag | undefined, spec: Scenario) {
+  if (!tag) return undefined
+  const parts = [spec.tags[tag.key] ?? tag.key]
+  if (tag.turn != null) parts.push(`第 ${tag.turn} 轮`)
+  if (tag.related_turn != null) parts.push(`关联第 ${tag.related_turn} 轮`)
+  if (tag.start_ms != null || tag.end_ms != null)
+    parts.push(`${tag.start_ms ?? '…'}–${tag.end_ms ?? '…'} ms`)
+  return parts.join(' · ')
 }
 
 function ConflictResolution({
@@ -181,28 +186,51 @@ function ConflictResolution({
   spec: Scenario
   onAdopt: () => void
 }) {
-  const changes: string[] = []
+  const changes: RevisionChange[] = []
   const serverRatings = latest?.ratings ?? {}
-  const mine = Object.fromEntries(Object.entries(draft.ratings).filter(([, score]) => score > 0))
-  for (const key of new Set([...Object.keys(mine), ...Object.keys(serverRatings)])) {
-    if ((mine[key] ?? 0) !== (serverRatings[key] ?? 0))
-      changes.push(describeChange(spec.ratings[key]?.label ?? key, mine[key], serverRatings[key]))
+  for (const key of new Set([...Object.keys(serverRatings), ...Object.keys(draft.ratings)])) {
+    const before = serverRatings[key]
+    const after = draft.ratings[key]
+    if ((before ?? 0) === (after ?? 0)) continue
+    changes.push({
+      id: 'rating:' + key,
+      label: spec.ratings[key]?.label ?? key,
+      before: before ? before + ' 分' : undefined,
+      after: after ? after + ' 分' : undefined,
+    })
   }
-  const count = (tags: Tag[]) => tags.length
-  if (count(draft.tags) !== count(latest?.tags ?? []))
-    changes.push(describeChange('标签数量', count(draft.tags), count(latest?.tags ?? [])))
-  if ((draft.note ?? '') !== (latest?.note ?? '')) changes.push('标注说明有差异')
+  // Tags have no stable server id. Compare displayed positions, never the local draft ids.
+  const serverTags = latest?.tags ?? []
+  const noteChanged = draft.note !== (latest?.note ?? '')
+  const onlyTags = !changes.length && !noteChanged
+  const changedNotes: number[] = []
+  if (serverTags.length !== draft.tags.length)
+    changes.push({
+      id: 'count',
+      label: '标签数量',
+      before: String(serverTags.length),
+      after: String(draft.tags.length),
+    })
+  for (let i = 0; i < Math.max(serverTags.length, draft.tags.length); i++) {
+    const before = tagSummary(serverTags[i], spec)
+    const after = tagSummary(draft.tags[i], spec)
+    if (before !== after) changes.push({ id: 'tag:' + i, label: '标签 ' + (i + 1), before, after })
+    if ((serverTags[i]?.note ?? '') !== (draft.tags[i]?.note ?? '')) changedNotes.push(i + 1)
+  }
   return (
     <div className={s.conflict} role="group" aria-label="修订冲突">
       <strong>服务器上已有 v{latestRevision}，当前草稿基于旧版本。</strong>
-      {changes.length ? (
-        <ul>
-          {changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : (
-        <p>评分与说明一致，仅标签内容不同。</p>
+      {onlyTags && (
+        <p>
+          {changes.length || changedNotes.length
+            ? '评分与说明一致，仅标签内容不同。'
+            : '草稿与最新版内容一致。'}
+        </p>
+      )}
+      <RevisionDiff changes={changes} beforeLabel={'最新版 v' + latestRevision} afterLabel="我的草稿" />
+      {noteChanged && <small>标注说明有差异，内容已隐藏。</small>}
+      {!!changedNotes.length && (
+        <small>标签 {changedNotes.join('、')} 的证据说明有差异，内容已隐藏。</small>
       )}
       <div className="row">
         <button type="button" onClick={onAdopt}>
@@ -1362,15 +1390,20 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
 
 function CompareView({ data }: { data: Compare }) {
   const keys = Object.keys(data.left.metrics).filter((key) => key in data.right.metrics)
+  const { visible, toolbar } = useDeltaFilter(keys, (key) => {
+    const pair = data.paired[key]
+    return pair ? [pair.left, pair.right] : [null, null]
+  })
   return (
     <div className={v.stack}>
       <p role="status">
         共同输入 {data.overlap.common} 个 · 仅基线 {data.overlap.only_left.length} · 仅候选{' '}
         {data.overlap.only_right.length}。两侧显示各组全量结果。Δ 只比较同语种、两侧各有一条且都可判的输入。
-        没有可比输入或指标为组级统计时显示“—”。
+        没有可比输入或指标为组级统计时显示“—”。方向仅描述该指标的变化，不表示统计显著性。
       </p>
+      {toolbar}
       <div className="table-wrap">
-        <table className={v.table}>
+        <table className={v.table + ' ' + s.comparison} aria-label="场景配对对比">
           <thead>
             <tr>
               <th scope="col">指标</th>
@@ -1384,7 +1417,7 @@ function CompareView({ data }: { data: Compare }) {
             </tr>
           </thead>
           <tbody>
-            {keys.map((key) => {
+            {visible.map((key) => {
               const left = data.left.metrics[key]
               const right = data.right.metrics[key]
               const paired = data.paired[key]
@@ -1394,33 +1427,43 @@ function CompareView({ data }: { data: Compare }) {
                     <strong>{left.label}</strong>
                     <small>{key}</small>
                   </td>
-                  <td>
-                    {metricValue(left)}
-                    {left.scope !== 'cohort' && (
-                      <small>
-                        可判 {left.known}/{left.total}
-                      </small>
-                    )}
+                  <td data-title="基线">
+                    <div>
+                      {metricValue(left)}
+                      {left.scope !== 'cohort' && (
+                        <small>
+                          可判 {left.known}/{left.total}
+                        </small>
+                      )}
+                    </div>
                   </td>
-                  <td>
-                    {metricValue(right)}
-                    {right.scope !== 'cohort' && (
-                      <small>
-                        可判 {right.known}/{right.total}
-                      </small>
-                    )}
+                  <td data-title="候选">
+                    <div>
+                      {metricValue(right)}
+                      {right.scope !== 'cohort' && (
+                        <small>
+                          可判 {right.known}/{right.total}
+                        </small>
+                      )}
+                    </div>
                   </td>
                   <td>
                     {paired ? (
                       <>
-                        {display(paired.right - paired.left, left.unit === '%' ? '个百分点' : left.unit)}
+                        <MetricDelta
+                          baseline={paired.left}
+                          candidate={paired.right}
+                          unit={left.unit}
+                          direction={metricDirection(key)}
+                          upperBound={left.unit === '分' && left.source === 'human' ? 5 : undefined}
+                        />
                         <small>
                           配对 {paired.count} 个 · {display(paired.left, left.unit)} →{' '}
                           {display(paired.right, right.unit)}
                         </small>
                       </>
                     ) : (
-                      '—'
+                      <small>— {left.scope === 'cohort' ? '组级统计' : '无可判配对'}</small>
                     )}
                   </td>
                 </tr>
@@ -1587,6 +1630,7 @@ function AssessmentScene({
   const [selected, setSelected] = useState(initialSample)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
+  const [dates, setDates] = useState<DateRange>(['', ''])
   const [modelFilter, setModelFilter] = useState('')
   const [scope, setScope] = useState<'all' | 'mine' | 'pending'>('all')
   const [review, setReview] = useState<ReviewState>('clean')
@@ -1611,6 +1655,8 @@ function AssessmentScene({
         limit: String(pageSize),
         offset: String(offset),
         ...(query ? { q: query } : {}),
+        ...(dates[0] ? { created_from: dates[0] } : {}),
+        ...(dates[1] ? { created_to: dates[1] } : {}),
         ...(modelFilter ? { model: modelFilter } : {}),
         ...(scope === 'mine' ? { mine: 'true' } : scope === 'pending' ? { pending: 'true' } : {}),
       }),
@@ -1921,13 +1967,21 @@ function AssessmentScene({
               />
               只看我待标
             </label>
+            <DateFilter
+              value={dates}
+              disabled={locked}
+              onApply={(range) => {
+                setDates(range)
+                resetRound()
+              }}
+            />
           </div>
         </div>
         {!samples.data ? (
           <Pending {...samples} />
         ) : samples.data.items.length === 0 ? (
           <div className={v.empty}>
-            {query || modelFilter || scope !== 'all'
+            {query || modelFilter || dates.some(Boolean) || scope !== 'all'
               ? '没有匹配的样本，请调整过滤条件。'
               : '当前场景还没有样本。'}
           </div>
