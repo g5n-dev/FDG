@@ -1,11 +1,11 @@
 'use client'
 
-import { AudioLines, ClipboardCheck, Download, Plus, Save } from 'lucide-react'
+import { AudioLines, ClipboardCheck, Download, Plus, Save, Search, Upload, X } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, describe } from '../../lib/api'
 import type { Api, Session } from '../../lib/types'
 import { Pending, useResource } from '../evidence/shared'
-import { clock, encodeAudio, useVoiceAudio } from './Calls'
+import { attachment, clock, encodeAudio, Transport, usePlayback, useVoiceAudio, Wave } from './Calls'
 import { display, type Context } from './model'
 import v from './Voice.module.css'
 import s from './Assessments.module.css'
@@ -37,12 +37,14 @@ type Sample = {
   duration_ms: number | null
   audio_available: boolean
   review_count: number
+  my_revision?: number | null
 }
 type Tag = { key: string; start_ms?: number; end_ms?: number; turn?: number; note?: string }
 type Annotation = { revision: number; ratings: Record<string, number>; tags: Tag[]; note: string }
 type Metric = Definition & {
   unit: string
   source: 'human' | 'automatic'
+  scope?: 'sample' | 'cohort'
   value: number | null
   numerator: number | null
   denominator: number | null
@@ -58,6 +60,11 @@ type ReportMetric = Metric & {
   distribution?: Record<string, number> | null
   p50?: number | null
   p95?: number | null
+  p99?: number | null
+  n_values?: number | null
+  percentile_caution?: boolean
+  status?: string
+  reason?: string | null
 }
 type Summary = {
   total: number
@@ -66,10 +73,23 @@ type Summary = {
   metrics: Record<string, ReportMetric>
   tags: Record<string, number>
 }
-type Group = Summary & Pick<Sample, 'model' | 'version' | 'locale'>
+type SampleMeta = Pick<Sample, 'model' | 'version' | 'locale'>
+type Group = Summary & SampleMeta
 type Report = Summary & { groups: Group[] }
+type Compare = {
+  left: Group
+  right: Group
+  paired: Record<string, { left: number; right: number; count: number }>
+  overlap: { common: number; common_keys: string[]; only_left: string[]; only_right: string[] }
+}
 type Detail = { sample: Sample; annotation: Annotation | null; metrics: Record<string, SampleMetric> }
 type Samples = { items: Sample[]; total: number }
+type BatchResult = {
+  operation: string
+  total: number
+  created: number
+  items: { id: string; created: boolean }[]
+}
 
 const pageSize = 12
 const samplePath = (path: string, id: string) => path + '/samples/' + encodeURIComponent(id)
@@ -79,7 +99,84 @@ function errorMessage(error: unknown) {
     const issues = error.detail.map((issue) => issue?.msg).filter((msg) => typeof msg === 'string')
     if (issues.length) return issues.join('；')
   }
+  if (
+    error instanceof ApiError &&
+    error.detail &&
+    typeof error.detail === 'object' &&
+    'errors' in error.detail &&
+    Array.isArray((error.detail as { errors: unknown }).errors)
+  ) {
+    const rows = (error.detail as { errors: { index: number; id: string; detail: string }[] }).errors
+    return rows.map((row) => `第 ${row.index + 1} 条（${row.id}）：${row.detail}`).join('；')
+  }
   return describe(error)
+}
+
+type ConflictInfo = { latest_revision: number; latest: Annotation | null }
+
+function latestFrom(error: unknown): ConflictInfo | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const detail = error.detail as Partial<ConflictInfo> | null
+  if (!detail || typeof detail !== 'object' || typeof detail.latest_revision !== 'number') return null
+  return { latest_revision: detail.latest_revision, latest: detail.latest ?? null }
+}
+
+function describeChange(field: string, before: unknown, after: unknown) {
+  return (
+    field +
+    '：' +
+    (after === undefined ? '（无）' : String(after)) +
+    ' ← 草稿 ' +
+    (before === undefined ? '（无）' : String(before))
+  )
+}
+
+function ConflictResolution({
+  draft,
+  latest,
+  latestRevision,
+  spec,
+  onAdopt,
+}: {
+  draft: { ratings: Record<string, number>; tags: DraftTag[]; note: string }
+  latest: Annotation | null
+  latestRevision: number
+  spec: Scenario
+  onAdopt: () => void
+}) {
+  const changes: string[] = []
+  const serverRatings = latest?.ratings ?? {}
+  const mine = Object.fromEntries(Object.entries(draft.ratings).filter(([, score]) => score > 0))
+  for (const key of new Set([...Object.keys(mine), ...Object.keys(serverRatings)])) {
+    if ((mine[key] ?? 0) !== (serverRatings[key] ?? 0))
+      changes.push(describeChange(spec.ratings[key]?.label ?? key, mine[key], serverRatings[key]))
+  }
+  const count = (tags: Tag[]) => tags.length
+  if (count(draft.tags) !== count(latest?.tags ?? []))
+    changes.push(describeChange('标签数量', count(draft.tags), count(latest?.tags ?? [])))
+  if ((draft.note ?? '') !== (latest?.note ?? '')) changes.push('标注说明有差异')
+  return (
+    <div className={s.conflict} role="group" aria-label="修订冲突">
+      <strong>服务器上已有 v{latestRevision}，当前草稿基于旧版本。</strong>
+      {changes.length ? (
+        <ul>
+          {changes.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>评分与说明一致，仅标签内容不同。</p>
+      )}
+      <div className="row">
+        <button type="button" onClick={onAdopt}>
+          以最新版为基线保留我的草稿
+        </button>
+        <small>
+          采用后再次点击「保存标注」将提交为 v{latestRevision + 1}，不会覆盖 v{latestRevision}。
+        </small>
+      </div>
+    </div>
+  )
 }
 
 function metricValue(metric: Metric) {
@@ -101,7 +198,13 @@ function EvidenceInput({ name, spec }: { name: string; spec: EvidenceField }) {
         <strong>{spec.label}</strong>
         <small>{spec.description}</small>
         {spec.kind === 'number' ? (
-          <input name={name} type="number" min={spec.minimum ?? 0} max={spec.maximum ?? 7200000} step="any" />
+          <input
+            name={name}
+            type="number"
+            min={spec.minimum ?? 0}
+            max={spec.maximum ?? 7200000}
+            step="any"
+          />
         ) : spec.kind === 'boolean' ? (
           <select name={name} defaultValue="">
             <option value="">未采集</option>
@@ -138,12 +241,33 @@ function EvidenceInput({ name, spec }: { name: string; spec: EvidenceField }) {
   )
 }
 
+function readEvidence(form: FormData, spec: Scenario) {
+  const evidence: Record<string, unknown> = form.has('empty-transcript') ? { transcript: '' } : {}
+  for (const [key, field] of Object.entries(spec.evidence)) {
+    const raw = String(form.get('evidence-' + key) ?? '').trim()
+    if (!raw) continue
+    if (field.kind === 'text') {
+      evidence[key] = raw
+    } else {
+      try {
+        evidence[key] = JSON.parse(raw)
+      } catch {
+        throw Error('请检查「' + field.label + '」的输入格式。')
+      }
+      if (field.kind.endsWith('_list') && !Array.isArray(evidence[key]))
+        throw Error('「' + field.label + '」须填写 JSON 数组。')
+    }
+  }
+  return evidence
+}
+
 function ImportSample({
   api,
   path,
   scenario,
   spec,
   demo,
+  lastMeta,
   onClose,
   onCreated,
 }: {
@@ -152,14 +276,35 @@ function ImportSample({
   scenario: string
   spec: Scenario
   demo: boolean
+  lastMeta?: SampleMeta
   onClose: () => void
   onCreated: (sample: Sample) => void
 }) {
   const [file, setFile] = useState<File>()
+  const [clipDuration, setClipDuration] = useState<number>()
+  const [fileError, setFileError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [batchText, setBatchText] = useState('')
+  const [batchMode, setBatchMode] = useState(false)
+  const [batchResult, setBatchResult] = useState<BatchResult>()
+  const batchOperation = useRef<{ text: string; operation: string } | null>(null)
   const id = useRef('')
   const pending = useRef(false)
+
+  async function pickFile(next: File | undefined) {
+    setFileError('')
+    setClipDuration(undefined)
+    setFile(next)
+    if (!next) return
+    try {
+      const clip = await attachment(next, next.name)
+      setClipDuration(clip.duration)
+    } catch (err) {
+      setFile(undefined)
+      setFileError(describe(err))
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -169,37 +314,56 @@ function ImportSample({
     setBusy(true)
     setError('')
     try {
-      const evidence: Record<string, unknown> = form.has('empty-transcript') ? { transcript: '' } : {}
-      for (const [key, field] of Object.entries(spec.evidence)) {
-        const raw = String(form.get('evidence-' + key) ?? '').trim()
-        if (!raw) continue
-        if (field.kind === 'text') {
-          evidence[key] = raw
-        } else {
-          try {
-            evidence[key] = JSON.parse(raw)
-          } catch {
-            throw Error('请检查「' + field.label + '」的输入格式。')
-          }
-          if (field.kind.endsWith('_list') && !Array.isArray(evidence[key]))
-            throw Error('「' + field.label + '」须填写 JSON 数组。')
+      if (batchMode) {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(batchText)
+        } catch {
+          throw Error('批量内容须为 JSON 数组，每项是一条样本。')
         }
+        if (!Array.isArray(parsed) || !parsed.length) throw Error('批量内容须为非空 JSON 数组。')
+        const samples = parsed.map((item, index) => {
+          if (!item || typeof item !== 'object') throw Error(`第 ${index + 1} 条不是样本对象。`)
+          const row = item as Record<string, unknown>
+          return {
+            id: String(row.id ?? ''),
+            scenario,
+            title: String(row.title ?? ''),
+            model: String(row.model ?? lastMeta?.model ?? ''),
+            version: String(row.version ?? lastMeta?.version ?? ''),
+            locale: String(row.locale ?? lastMeta?.locale ?? ''),
+            evidence: (row.evidence ?? {}) as Record<string, unknown>,
+            ...(row.duration_ms != null ? { duration_ms: Number(row.duration_ms) } : {}),
+          }
+        })
+        if (batchOperation.current?.text !== batchText) {
+          batchOperation.current = { text: batchText, operation: 'batch-' + crypto.randomUUID() }
+        }
+        const { operation } = batchOperation.current
+        const result = await api<BatchResult>(path + '/samples/batch', {
+          method: 'POST',
+          body: { operation, samples },
+        })
+        setBatchResult(result)
+        return
       }
-      const duration = form.get('duration')
-      if (file && file.size > 8 * 1024 * 1024) throw Error('录音大小不能超过 8 MiB。')
+      const evidence = readEvidence(form, spec)
       if (file && !form.has('authorized')) throw Error('请先确认录音的使用授权。')
       id.current ||= crypto.randomUUID()
+      const meta = {
+        model: String(form.get('model') ?? ''),
+        version: String(form.get('version') ?? ''),
+        locale: String(form.get('locale') ?? ''),
+      }
       const result = await api<Sample>(path + '/samples', {
         method: 'POST',
         body: {
           id: id.current,
           scenario,
           title: form.get('title'),
-          model: form.get('model'),
-          version: form.get('version'),
-          locale: form.get('locale'),
+          ...meta,
           evidence,
-          ...(duration && !file ? { duration_ms: Number(duration) } : {}),
+          ...(!file && form.get('duration') ? { duration_ms: Number(form.get('duration')) } : {}),
           ...(file ? { audio_b64: await encodeAudio(file), audio_authorized: true } : {}),
         },
       })
@@ -216,77 +380,155 @@ function ImportSample({
     <form className={'panel ' + v.stack} onSubmit={save} aria-label="导入评测样本">
       <div className={v.spread}>
         <h2>导入{spec.label}样本</h2>
-        <button type="button" onClick={onClose} disabled={busy}>
-          取消导入
-        </button>
-      </div>
-      {demo && <p className="wb-callout warn">当前为演示项目，请仅导入测试样本。</p>}
-      <fieldset className={s.form} disabled={busy}>
-        <div className={s.fields}>
-          <label className={s.field}>
-            <strong>样本名称</strong>
-            <input name="title" maxLength={120} required autoFocus />
-          </label>
-          <label className={s.field}>
-            <strong>模型或 Agent</strong>
-            <input name="model" maxLength={100} required />
-          </label>
-          <label className={s.field}>
-            <strong>模型版本</strong>
-            <input name="version" maxLength={100} required />
-          </label>
-          <label className={s.field}>
-            <strong>语言或地区</strong>
-            <input
-              name="locale"
-              minLength={2}
-              maxLength={35}
-              pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
-              placeholder="zh-CN"
-              required
-            />
-          </label>
-        </div>
-        <div className={v.two}>
-          <label className={s.field}>
-            <strong>附加 WAV 音频</strong>
-            <small>16 位 PCM，8–48 kHz，单声道或双声道，最多 8 MiB 和 5 分钟。</small>
-            <input
-              type="file"
-              accept=".wav,audio/wav"
-              onChange={(event) => setFile(event.target.files?.[0])}
-            />
-          </label>
-          {file ? (
-            <label className={s.check} key={file.name + file.lastModified}>
-              <input type="checkbox" name="authorized" required />
-              我已获得该音频在本项目内评测和播放的授权
-            </label>
-          ) : (
-            <label className={s.field}>
-              <strong>音频时长（毫秒）</strong>
-              <small>选填。附加 WAV 时自动读取时长。</small>
-              <input name="duration" type="number" min="1" max="7200000" step="1" />
-            </label>
-          )}
-        </div>
-        <div className={v.two}>
-          {Object.entries(spec.evidence).map(([key, field]) => (
-            <EvidenceInput key={key} name={'evidence-' + key} spec={field} />
-          ))}
-        </div>
-        {error && (
-          <p className="err" role="alert">
-            {error}
-          </p>
-        )}
-        <div className={v.end}>
-          <button className="primary" type="submit">
-            <Plus size={16} />
-            {busy ? '正在导入…' : '保存样本'}
+        <div className="row">
+          <button
+            type="button"
+            aria-pressed={batchMode}
+            onClick={() => {
+              setBatchMode(!batchMode)
+              setError('')
+              setBatchResult(undefined)
+            }}
+            disabled={busy}
+          >
+            <Upload size={15} />
+            {batchMode ? '单条导入' : '批量导入'}
+          </button>
+          <button type="button" onClick={onClose} disabled={busy}>
+            取消导入
           </button>
         </div>
-      </fieldset>
+      </div>
+      {demo && <p className="wb-callout warn">当前为演示项目，请仅导入测试样本。</p>}
+      <p className="wb-callout">
+        请先完成脱敏。手机号与邮箱会在保存时自动掩码；编号请使用不含个人信息的业务标识。
+      </p>
+      {batchResult ? (
+        <div className={v.stack} role="status">
+          <p>
+            批次已导入：共 {batchResult.total} 条，新增 {batchResult.created} 条，其余为幂等复用。
+          </p>
+          <div className={v.end}>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                setBatchResult(undefined)
+                setBatchText('')
+                onClose()
+              }}
+            >
+              完成
+            </button>
+          </div>
+        </div>
+      ) : (
+        <fieldset className={s.form} disabled={busy}>
+          {batchMode ? (
+            <label className={s.field}>
+              <strong>批量样本（JSON 数组）</strong>
+              <small>
+                每项含 id、title、model、version、locale、evidence，可选 duration_ms。model/version/locale
+                缺省沿用上一条单条导入的取值。同批编号不可重复；任一条无效则整批不导入并逐条报错。
+              </small>
+              <textarea
+                rows={8}
+                value={batchText}
+                onChange={(e) => setBatchText(e.target.value)}
+                placeholder={
+                  '[\n  {"id":"case-01","title":"样本一","model":"A","version":"v1","locale":"zh-CN","evidence":{}}\n]'
+                }
+                required
+              />
+            </label>
+          ) : (
+            <>
+              <div className={s.fields}>
+                <label className={s.field}>
+                  <strong>样本名称</strong>
+                  <input name="title" maxLength={120} required autoFocus />
+                </label>
+                <label className={s.field}>
+                  <strong>模型或 Agent</strong>
+                  <input name="model" maxLength={100} required defaultValue={lastMeta?.model} />
+                </label>
+                <label className={s.field}>
+                  <strong>模型版本</strong>
+                  <input name="version" maxLength={100} required defaultValue={lastMeta?.version} />
+                </label>
+                <label className={s.field}>
+                  <strong>语言或地区</strong>
+                  <input
+                    name="locale"
+                    minLength={2}
+                    maxLength={35}
+                    pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+                    placeholder="zh-CN"
+                    required
+                    defaultValue={lastMeta?.locale}
+                  />
+                </label>
+              </div>
+              <div className={v.two}>
+                <label className={s.field}>
+                  <strong>附加 WAV 音频</strong>
+                  <small>16 位 PCM，8–48 kHz，单声道或双声道，最多 8 MiB 和 5 分钟。选择后立即预检。</small>
+                  <input
+                    type="file"
+                    accept=".wav,audio/wav"
+                    onChange={(event) => pickFile(event.target.files?.[0])}
+                  />
+                </label>
+                {file ? (
+                  <div className={s.field}>
+                    <label className={s.check} key={file.name + file.lastModified}>
+                      <input type="checkbox" name="authorized" required />
+                      我已获得该音频在本项目内评测和播放的授权
+                    </label>
+                    <div className={v.spread}>
+                      <small>
+                        {file.name}
+                        {clipDuration != null && ' · ' + clock(clipDuration, true)}
+                      </small>
+                      <button type="button" onClick={() => pickFile(undefined)}>
+                        <X size={14} />
+                        移除音频
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className={s.field}>
+                    <strong>音频时长（毫秒）</strong>
+                    <small>选填。附加 WAV 时自动读取时长。</small>
+                    <input name="duration" type="number" min="1" max="7200000" step="1" />
+                  </label>
+                )}
+              </div>
+              {fileError && (
+                <p className="err" role="alert">
+                  {fileError}
+                </p>
+              )}
+              <div className={v.two}>
+                {Object.entries(spec.evidence).map(([key, field]) => (
+                  <EvidenceInput key={key} name={'evidence-' + key} spec={field} />
+                ))}
+              </div>
+            </>
+          )}
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+          <div className={v.end}>
+            <button className="primary" type="submit">
+              <Plus size={16} />
+              {busy ? '正在导入…' : batchMode ? '导入批次' : '保存样本'}
+            </button>
+          </div>
+        </fieldset>
+      )}
     </form>
   )
 }
@@ -339,22 +581,122 @@ function SampleEvidence({ sample, spec }: { sample: Sample; spec: Scenario }) {
 
 type DraftTag = Tag & { localId: number }
 
+function SamplePlayer({
+  path,
+  session,
+  sample,
+  tags,
+  onMark,
+}: {
+  path: string
+  session: Session
+  sample: Sample
+  tags: DraftTag[]
+  onMark: (localId: number, field: 'start_ms' | 'end_ms', ms: number) => void
+}) {
+  const clip = useVoiceAudio(path + '/audio', session, sample.audio_available)
+  const duration = clip.duration || sample.duration_ms || 0
+  const p = usePlayback(duration)
+  const [activeTag, setActiveTag] = useState<number>()
+  if (!sample.audio_available) return null
+  const percentage = duration ? Math.min(100, (p.position * 100) / duration) : 0
+  const active = tags.find((tag) => tag.localId === activeTag)
+  return (
+    <section className={s.playerPanel} aria-label="样本音频回放">
+      {clip.url && (
+        <div className={s.scrubber}>
+          <Wave envelope={clip.envelope} />
+          <div className={s.played} style={{ width: percentage + '%' }} />
+          {active?.start_ms != null && active.end_ms != null && duration > 0 && (
+            <span
+              className={s.range}
+              style={{
+                left: (active.start_ms * 100) / duration + '%',
+                width: ((active.end_ms - active.start_ms) * 100) / duration + '%',
+              }}
+            />
+          )}
+          <input
+            type="range"
+            min={0}
+            max={duration}
+            step={1}
+            aria-label="回放位置"
+            aria-valuetext={clock(p.position, true)}
+            value={p.position}
+            onChange={(e) => {
+              p.clear()
+              p.seek(Number(e.target.value))
+            }}
+          />
+        </div>
+      )}
+      <Transport clip={clip} playback={p}>
+        {active?.start_ms != null && active.end_ms != null && (
+          <button
+            type="button"
+            aria-pressed={!!p.loop}
+            onClick={() => (p.loop ? p.clear() : p.playRange(active.start_ms!, active.end_ms!, true))}
+          >
+            片段循环
+          </button>
+        )}
+      </Transport>
+      {tags.length > 0 && (
+        <div className={s.markRow}>
+          <label className={s.inline}>
+            当前标签
+            <select
+              value={activeTag ?? ''}
+              onChange={(e) => setActiveTag(e.target.value === '' ? undefined : Number(e.target.value))}
+            >
+              <option value="">未选择</option>
+              {tags.map((tag, index) => (
+                <option key={tag.localId} value={tag.localId}>
+                  标签 {index + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={activeTag == null || !clip.url}
+            onClick={() => activeTag != null && onMark(activeTag, 'start_ms', p.position)}
+          >
+            起点 = 播放头 {clock(p.position, true)}
+          </button>
+          <button
+            type="button"
+            disabled={activeTag == null || !clip.url}
+            onClick={() => activeTag != null && onMark(activeTag, 'end_ms', p.position)}
+          >
+            终点 = 播放头
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function ReviewSample({
   api,
   path,
   detail,
   spec,
   session,
+  baselineRevision,
   onSaved,
-  onReload,
+  onRebase,
 }: {
   api: Api
   path: string
   detail: Detail
   spec: Scenario
   session: Session
-  onSaved: () => void
-  onReload: () => void
+  // Revision the draft is based on; advances after a save or an explicit re-base.
+  baselineRevision: number
+  onSaved: (next: Detail) => void
+  onRebase: (latest: Annotation | null) => void
 }) {
   const { sample, annotation, metrics } = detail
   const [ratings, setRatings] = useState(annotation?.ratings ?? {})
@@ -364,11 +706,13 @@ function ReviewSample({
   const [note, setNote] = useState(annotation?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [conflict, setConflict] = useState(false)
+  // On 409 the server returns the reviewer's latest revision and content.
+  // Keep the local draft; the user compares and either re-bases onto it or re-submits.
+  const [conflict, setConflict] = useState<{ latest_revision: number; latest: Annotation | null } | null>(
+    null,
+  )
   const pending = useRef(false)
   const nextTag = useRef(tags.length)
-  const player = useRef<HTMLAudioElement>(null)
-  const audio = useVoiceAudio(path + '/audio', session, sample.audio_available)
   const turnCount = Array.isArray(sample.evidence.turns) ? sample.evidence.turns.length : 0
   const hasDuration = sample.duration_ms != null && sample.duration_ms > 0
 
@@ -382,7 +726,7 @@ function ReviewSample({
     pending.current = true
     setBusy(true)
     setError('')
-    setConflict(false)
+    setConflict(null)
     try {
       const values = Object.fromEntries(Object.entries(ratings).filter(([, score]) => score > 0))
       if (!Object.keys(values).length && !tags.length && !note.trim())
@@ -394,10 +738,10 @@ function ReviewSample({
         )
           throw Error('片段标签须填写起止时间，且结束时间须晚于开始时间。')
       }
-      await api<Detail>(path + '/annotations', {
+      const next = await api<Detail>(path + '/annotations', {
         method: 'POST',
         body: {
-          previous: annotation?.revision ?? 0,
+          previous: baselineRevision,
           ratings: values,
           tags: tags.map(({ key, start_ms, end_ms, turn, note }) => ({
             key,
@@ -409,10 +753,11 @@ function ReviewSample({
           note,
         },
       })
-      onSaved()
+      // Keep the draft and playback position: update in place instead of remounting.
+      onSaved(next)
     } catch (error) {
       setError(errorMessage(error))
-      setConflict(error instanceof ApiError && error.status === 409)
+      setConflict(latestFrom(error))
     } finally {
       setBusy(false)
       pending.current = false
@@ -428,18 +773,13 @@ function ReviewSample({
           {sample.model} · {sample.version} · {sample.locale} · 准则 v{sample.rubric_version}
         </small>
       </div>
-      {audio.url && (
-        <audio ref={player} className={s.player} controls src={audio.url} aria-label="样本音频" />
-      )}
-      {audio.loading && <small role="status">正在加载样本音频…</small>}
-      {audio.error && (
-        <div className={v.spread}>
-          <p className="err" role="alert">
-            {audio.error}
-          </p>
-          <button onClick={audio.reload}>重试音频</button>
-        </div>
-      )}
+      <SamplePlayer
+        path={path}
+        session={session}
+        sample={sample}
+        tags={tags}
+        onMark={(localId, field, ms) => editTag(localId, { [field]: ms })}
+      />
       <SampleEvidence sample={sample} spec={spec} />
       <details className={s.details}>
         <summary>样本指标</summary>
@@ -527,11 +867,15 @@ function ReviewSample({
                           onChange={(e) => editTag(tag.localId, { turn: optionalNumber(e.target.value) })}
                         >
                           <option value="">未定位轮次</option>
-                          {Array.from({ length: turnCount }, (_, i) => (
-                            <option key={i + 1} value={i + 1}>
-                              第 {i + 1} 轮
-                            </option>
-                          ))}
+                          {Array.from({ length: turnCount }, (_, i) => {
+                            const turn = (sample.evidence.turns as { text: string }[])[i]
+                            const preview = turn.text.length > 18 ? turn.text.slice(0, 18) + '…' : turn.text
+                            return (
+                              <option key={i + 1} value={i + 1}>
+                                第 {i + 1} 轮 · {preview}
+                              </option>
+                            )
+                          })}
                         </select>
                       </label>
                     )}
@@ -575,19 +919,7 @@ function ReviewSample({
                     />
                   </label>
                   <div className={v.spread}>
-                    {tag.start_ms != null && audio.url ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (player.current && tag.start_ms != null)
-                            player.current.currentTime = tag.start_ms / 1000
-                        }}
-                      >
-                        定位音频 {clock(tag.start_ms, true)}
-                      </button>
-                    ) : (
-                      <span />
-                    )}
+                    <span />
                     <button
                       type="button"
                       onClick={() =>
@@ -603,17 +935,30 @@ function ReviewSample({
           )}
           <label className={s.field}>
             <strong>本次标注说明</strong>
+            <small>请勿填写个人联系方式，手机号与邮箱会自动掩码。</small>
             <textarea rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           {error && (
-            <div className={v.spread}>
+            <div className={v.stack}>
               <p className="err" role="alert">
                 {error}
               </p>
               {conflict && (
-                <button type="button" onClick={onReload}>
-                  读取最新标注
-                </button>
+                <ConflictResolution
+                  draft={{ ratings, tags, note }}
+                  latest={conflict.latest}
+                  latestRevision={conflict.latest_revision}
+                  spec={spec}
+                  onAdopt={() => {
+                    // The 409 body returns the latest content without its revision;
+                    // attach it so the next save is based on v{latest}, not v0.
+                    onRebase(
+                      conflict.latest ? { ...conflict.latest, revision: conflict.latest_revision } : null,
+                    )
+                    setError('')
+                    setConflict(null)
+                  }}
+                />
               )}
             </div>
           )}
@@ -627,6 +972,13 @@ function ReviewSample({
       </form>
     </>
   )
+}
+
+function statusBadge(metric: ReportMetric) {
+  if (metric.errors > 0) return <span className="badge bad">算子异常 {metric.errors}</span>
+  if (metric.value == null && metric.undefined > 0) return <span className="badge warn">零分母</span>
+  if (metric.value == null) return <span className="badge warn">待补证</span>
+  return null
 }
 
 function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
@@ -648,11 +1000,12 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
                 <strong>{metric.label}</strong>
                 <small>{metric.description}</small>
                 <small>
-                  {metric.source === 'human' ? '人工标注' : '自动算子'} · {key}
+                  {metric.source === 'human' ? '人工标注' : '自动算子'}
+                  {metric.scope === 'cohort' && ' · 组级'} · {key}
                 </small>
               </td>
               <td data-title="结果">
-                <strong>{metricValue(metric)}</strong>
+                <strong>{metricValue(metric)}</strong> {statusBadge(metric)}
                 {metric.numerator != null && metric.denominator != null && (
                   <small>
                     分子 / 分母 {display(metric.numerator)} / {display(metric.denominator)}
@@ -660,6 +1013,10 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
                 )}
                 {metric.p50 != null && <small>P50 {display(metric.p50, metric.unit)}</small>}
                 {metric.p95 != null && <small>P95 {display(metric.p95, metric.unit)}</small>}
+                {metric.p99 != null && <small>P99 {display(metric.p99, metric.unit)}</small>}
+                {metric.percentile_caution && (
+                  <small>分位数样本不足 20，P95/P99 接近最大值，仅供诊断。</small>
+                )}
                 {metric.distribution && (
                   <small>
                     {Object.entries(metric.distribution)
@@ -669,7 +1026,8 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
                 )}
               </td>
               <td data-title="可判样本 / 总计">
-                {metric.known} / {metric.total}
+                {metric.scope === 'cohort' ? '组级统计' : metric.known + ' / ' + metric.total}
+                {metric.coverage != null && <small>覆盖 {display(metric.coverage, '%')}</small>}
               </td>
               <td data-title="缺证 / 异常 / 零分母">
                 {metric.missing} / {metric.errors} / {metric.undefined}
@@ -682,11 +1040,117 @@ function CoverageTable({ metrics }: { metrics: Summary['metrics'] }) {
   )
 }
 
-function ReportView({ data, spec }: { data: Report; spec: Scenario }) {
+function CompareView({ data }: { data: Compare }) {
+  const keys = Object.keys(data.left.metrics).filter((key) => key in data.right.metrics)
+  return (
+    <div className={v.stack}>
+      <p role="status">
+        共同输入 {data.overlap.common} 个 · 仅基线 {data.overlap.only_left.length} · 仅候选{' '}
+        {data.overlap.only_right.length}。两侧显示各组全量结果。Δ 只比较同语种、两侧各有一条且都可判的输入。
+        没有可比输入或指标为组级统计时显示“—”。
+      </p>
+      <div className="table-wrap">
+        <table className={v.table}>
+          <thead>
+            <tr>
+              <th scope="col">指标</th>
+              <th scope="col">
+                基线 {data.left.model} · {data.left.version}
+              </th>
+              <th scope="col">
+                候选 {data.right.model} · {data.right.version}
+              </th>
+              <th scope="col">Δ（候选 − 基线）</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((key) => {
+              const left = data.left.metrics[key]
+              const right = data.right.metrics[key]
+              const paired = data.paired[key]
+              return (
+                <tr key={key}>
+                  <td>
+                    <strong>{left.label}</strong>
+                    <small>{key}</small>
+                  </td>
+                  <td>
+                    {metricValue(left)}
+                    {left.scope !== 'cohort' && (
+                      <small>
+                        可判 {left.known}/{left.total}
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    {metricValue(right)}
+                    {right.scope !== 'cohort' && (
+                      <small>
+                        可判 {right.known}/{right.total}
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    {paired ? (
+                      <>
+                        {display(paired.right - paired.left, left.unit === '%' ? '个百分点' : left.unit)}
+                        <small>
+                          配对 {paired.count} 个 · {display(paired.left, left.unit)} →{' '}
+                          {display(paired.right, right.unit)}
+                        </small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function ReportView({
+  data,
+  spec,
+  api,
+  path,
+  scenario,
+}: {
+  data: Report
+  spec: Scenario
+  api: Api
+  path: string
+  scenario: string
+}) {
   const [selected, setSelected] = useState('')
+  const [left, setLeft] = useState('')
+  const [right, setRight] = useState('')
   const groupKey = (group: Group) => JSON.stringify([group.model, group.version, group.locale])
   const group = data.groups.find((item) => groupKey(item) === selected)
   const summary = group ?? data
+  const baseline = data.groups.find((item) => groupKey(item) === left)
+  const candidate = data.groups.find((item) => groupKey(item) === right)
+  const sameLocale = baseline?.locale === candidate?.locale
+  const comparing = baseline && candidate && sameLocale && left !== right
+  const compare = useResource<Compare>(
+    api,
+    comparing
+      ? path +
+          '/compare?' +
+          new URLSearchParams({
+            scenario,
+            left_model: baseline.model,
+            left_version: baseline.version,
+            right_model: candidate.model,
+            right_version: candidate.version,
+            locale: baseline.locale,
+          })
+      : null,
+  )
   return (
     <>
       <div className={s.totals} aria-label="评测覆盖">
@@ -704,19 +1168,58 @@ function ReportView({ data, spec }: { data: Report; spec: Scenario }) {
         </div>
       </div>
       {data.groups.length > 0 && (
-        <label className={s.inline}>
-          模型 / 版本 / 语言
-          <select value={group ? selected : ''} onChange={(e) => setSelected(e.target.value)}>
-            <option value="">全部样本</option>
-            {data.groups.map((group) => (
-              <option value={groupKey(group)} key={groupKey(group)}>
-                {group.model} · {group.version} · {group.locale}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={s.compareRow}>
+          <label className={s.inline}>
+            模型 / 版本 / 语言
+            <select value={group ? selected : ''} onChange={(e) => setSelected(e.target.value)}>
+              <option value="">全部样本</option>
+              {data.groups.map((group) => (
+                <option value={groupKey(group)} key={groupKey(group)}>
+                  {group.model} · {group.version} · {group.locale}
+                </option>
+              ))}
+            </select>
+          </label>
+          {data.groups.length > 1 && (
+            <>
+              <label className={s.inline}>
+                基线
+                <select value={left} onChange={(e) => setLeft(e.target.value)} aria-label="对比基线">
+                  <option value="">不对比</option>
+                  {data.groups.map((group) => (
+                    <option value={groupKey(group)} key={groupKey(group)}>
+                      {group.model} · {group.version} · {group.locale}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={s.inline}>
+                候选
+                <select value={right} onChange={(e) => setRight(e.target.value)} aria-label="对比候选">
+                  <option value="">未选择</option>
+                  {data.groups.map((group) => (
+                    <option value={groupKey(group)} key={groupKey(group)}>
+                      {group.model} · {group.version} · {group.locale}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
       )}
-      {summary.total ? (
+      {baseline && candidate && !sameLocale && (
+        <p className="wb-callout warn" role="status">
+          请为基线和候选选择相同的语言或地区。
+        </p>
+      )}
+      {comparing ? (
+        compare.data ? (
+          <CompareView data={compare.data} />
+        ) : (
+          <Pending {...compare} />
+        )
+      ) : summary.total ? (
         <>
           <CoverageTable metrics={summary.metrics} />
           {Object.keys(summary.tags).length > 0 && (
@@ -746,6 +1249,8 @@ function AssessmentScene({
   path,
   session,
   demo,
+  initialSample,
+  onRoute,
 }: {
   api: Api
   spec: Scenario
@@ -753,11 +1258,22 @@ function AssessmentScene({
   path: string
   session: Session
   demo: boolean
+  initialSample: string
+  onRoute: (scenario: string, sample: string) => void
 }) {
   const [offset, setOffset] = useState(0)
   const [importing, setImporting] = useState(false)
-  const [selected, setSelected] = useState('')
+  const [lastMeta, setLastMeta] = useState<SampleMeta>()
+  const [selected, setSelected] = useState(initialSample)
   const [notice, setNotice] = useState('')
+  const [query, setQuery] = useState('')
+  const [modelFilter, setModelFilter] = useState('')
+  const [mineOnly, setMineOnly] = useState(false)
+  const [savedDetail, setSavedDetail] = useState<Detail>()
+  const detailResource = useResource<Detail>(api, selected ? samplePath(path, selected) : null)
+  const fetched = detailResource.data?.sample.id === selected ? detailResource.data : undefined
+  const detail = savedDetail?.sample.id === selected ? savedDetail : fetched
+  const workspace = useRef<HTMLElement>(null)
   const samples = useResource<Samples>(
     api,
     path +
@@ -766,10 +1282,22 @@ function AssessmentScene({
         scenario,
         limit: String(pageSize),
         offset: String(offset),
+        ...(query ? { q: query } : {}),
+        ...(modelFilter ? { model: modelFilter } : {}),
+        ...(mineOnly ? { mine: 'true' } : {}),
       }),
   )
-  const report = useResource<Report>(api, path + '/report?' + new URLSearchParams({ scenario }))
-  const detail = useResource<Detail>(api, selected ? samplePath(path, selected) : null)
+  const report = useResource<Report>(
+    api,
+    path + '/report?' + new URLSearchParams({ scenario, include_manifest: 'true' }),
+  )
+
+  function openSample(id: string) {
+    setSelected(id)
+    setNotice('')
+    onRoute(scenario, id)
+    requestAnimationFrame(() => workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
 
   function download() {
     if (!report.data) return
@@ -787,6 +1315,7 @@ function AssessmentScene({
     report.reload()
   }
 
+  const models = [...new Set((report.data?.groups ?? []).map((item) => item.model))]
   return (
     <div className={v.stack}>
       <div className={v.spread}>
@@ -822,23 +1351,72 @@ function AssessmentScene({
       )}
       {importing && (
         <ImportSample
-          {...{ api, path, scenario, spec, demo }}
-          onClose={() => setImporting(false)}
+          {...{ api, path, scenario, spec, demo, lastMeta }}
+          onClose={() => {
+            setImporting(false)
+            refresh()
+          }}
           onCreated={(item) => {
+            setLastMeta({ model: item.model, version: item.version, locale: item.locale })
             setImporting(false)
             setOffset(0)
-            setSelected(item.id)
             setNotice('样本已导入，可以开始标注。')
             refresh()
+            openSample(item.id)
           }}
         />
       )}
       <section className={'panel ' + v.stack} aria-label="评测样本">
-        <h2>评测样本 {samples.data && <small>共 {samples.data.total} 个</small>}</h2>
+        <div className={v.spread}>
+          <h2>评测样本 {samples.data && <small>共 {samples.data.total} 个</small>}</h2>
+          <div className="row">
+            <label className={s.search}>
+              <Search size={15} />
+              <input
+                type="search"
+                aria-label="搜索样本"
+                placeholder="搜索编号或名称"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setOffset(0)
+                }}
+              />
+            </label>
+            <select
+              aria-label="按模型过滤"
+              value={modelFilter}
+              onChange={(e) => {
+                setModelFilter(e.target.value)
+                setOffset(0)
+              }}
+            >
+              <option value="">全部模型</option>
+              {models.map((model) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+            </select>
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                checked={mineOnly}
+                onChange={(e) => {
+                  setMineOnly(e.target.checked)
+                  setOffset(0)
+                }}
+              />
+              只看我已标注
+            </label>
+          </div>
+        </div>
         {!samples.data ? (
           <Pending {...samples} />
         ) : samples.data.items.length === 0 ? (
-          <div className={v.empty}>当前场景还没有样本。</div>
+          <div className={v.empty}>
+            {query || modelFilter || mineOnly ? '没有匹配的样本，请调整过滤条件。' : '当前场景还没有样本。'}
+          </div>
         ) : (
           <>
             <ul className={s.samples}>
@@ -851,15 +1429,17 @@ function AssessmentScene({
                       {item.audio_available && ' · 有音频'}
                     </small>
                   </div>
-                  <small>{item.review_count ?? 0} 人标注</small>
+                  <small>
+                    {item.review_count ?? 0} 人标注
+                    {item.my_revision != null && (
+                      <span className="badge good">我已标注 v{item.my_revision}</span>
+                    )}
+                  </small>
                   <button
                     type="button"
                     aria-pressed={selected === item.id}
                     aria-label={'打开标注：' + item.title}
-                    onClick={() => {
-                      setSelected(item.id)
-                      setNotice('')
-                    }}
+                    onClick={() => openSample(item.id)}
                   >
                     打开标注
                   </button>
@@ -887,19 +1467,23 @@ function AssessmentScene({
         )}
       </section>
       {selected && (
-        <section className={'panel ' + v.stack} aria-label="标注工作区">
-          {!detail.data ? (
-            <Pending {...detail} />
+        <section className={'panel ' + v.stack} aria-label="标注工作区" ref={workspace}>
+          {!detail ? (
+            <Pending error={detailResource.error} reload={detailResource.reload} />
           ) : (
             <ReviewSample
-              key={selected + '/' + (detail.data.annotation?.revision ?? 0)}
+              key={detail.sample.id}
               {...{ api, spec, session }}
               path={samplePath(path, selected)}
-              detail={detail.data}
-              onReload={detail.reload}
-              onSaved={() => {
+              detail={detail}
+              baselineRevision={detail.annotation?.revision ?? 0}
+              onRebase={(latest) =>
+                // Re-base on the server's latest revision; the local draft stays untouched.
+                setSavedDetail({ sample: detail.sample, annotation: latest, metrics: detail.metrics })
+              }
+              onSaved={(next) => {
+                setSavedDetail(next)
                 setNotice('已保存标注并更新统计。')
-                detail.reload()
                 refresh()
               }}
             />
@@ -908,25 +1492,45 @@ function AssessmentScene({
       )}
       <section className={'panel ' + v.stack} aria-label="统计分析">
         <h2>统计分析</h2>
-        {report.data ? <ReportView data={report.data} spec={spec} /> : <Pending {...report} />}
+        {report.data ? (
+          <ReportView data={report.data} spec={spec} api={api} path={path} scenario={scenario} />
+        ) : (
+          <Pending {...report} />
+        )}
       </section>
     </div>
   )
 }
 
-export default function Assessments({ api, path: contractPath, session, board }: Context) {
+export default function Assessments({ api, path: contractPath, session, board, link, hash, go }: Context) {
   const path = contractPath + '/assessments'
   const catalog = useResource<Catalog>(api, path + '/catalog')
-  const [selected, setSelected] = useState('tts')
+  // Scenario and sample live in the URL: #voice/<p>/<v>/assessments/<scenario>/<sample>,
+  // so refresh and shared links restore the exact view. Switching scenario goes
+  // through go() to reset list state; picking a sample only pins the address bar
+  // with replaceState so the list, filters and scroll position survive.
+  // #voice/<project>/<version>/assessments/<scenario>/<sample>
+  const segments = hash.split('/')
+  const routeScenario = segments[4] ?? ''
+  const routeSample = segments[5] ?? ''
+  const pin = (nextScenario: string, sample: string) => {
+    const base = link + '/assessments/' + nextScenario
+    const next = base + (sample ? '/' + encodeURIComponent(sample) : '')
+    if (location.hash !== next) history.replaceState(history.state, '', next)
+  }
   if (!catalog.data) return <Pending {...catalog} />
   const scenarios = catalog.data.scenarios
-  const scenario = Object.hasOwn(scenarios, selected) ? selected : Object.keys(scenarios)[0]
+  const scenario = Object.hasOwn(scenarios, routeScenario) ? routeScenario : Object.keys(scenarios)[0]
   if (!scenario) return <div className={v.empty}>当前合同没有可用的评测场景。</div>
   return (
     <div className={v.stack}>
       <div className={s.scenarios} role="group" aria-label="评测场景">
         {Object.entries(scenarios).map(([key, spec]) => (
-          <button key={key} aria-pressed={key === scenario} onClick={() => setSelected(key)}>
+          <button
+            key={key}
+            aria-pressed={key === scenario}
+            onClick={() => go(link.slice(1) + '/assessments/' + key)}
+          >
             {spec.label}
           </button>
         ))}
@@ -936,6 +1540,8 @@ export default function Assessments({ api, path: contractPath, session, board }:
         {...{ api, scenario, path, session }}
         spec={scenarios[scenario]}
         demo={board.contract.demo}
+        initialSample={routeSample}
+        onRoute={pin}
       />
     </div>
   )
