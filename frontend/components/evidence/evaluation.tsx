@@ -624,8 +624,12 @@ export function Evaluation({ detail, api, user, hash }: PageProps & { detail: De
                 评测与分析 <ArrowRight size={15} />
               </a>
             </div>
-            {history.length > 1 && <PairSelector key={history[0].id} rows={history} api={api} />}
-            <RunList key={history[0].id} rows={history} />
+            {/* Siblings in one children array: distinct keys, or React keeps the
+                previous run's selector mounted beside the new one. */}
+            {history.length > 1 && (
+              <PairSelector key={'pair:' + history[0].id} rows={history} api={api} />
+            )}
+            <RunList key={'runs:' + history[0].id} rows={history} />
           </section>
         </>
       ) : (

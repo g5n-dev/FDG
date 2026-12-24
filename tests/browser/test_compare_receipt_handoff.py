@@ -18,7 +18,7 @@ RECHECK = "重新核对送审状态"
 
 
 def draft(page, url, reason):
-    page.goto(url + "/#samples/MC-01/compare")
+    go(page, url, "samples/MC-01/compare", "非盲对照 · MC-01")
     panel = page.locator("[data-compare-surface]")
     button(panel, "打开非盲对照卡").click()
     for label, value in [
@@ -247,8 +247,11 @@ def test_compare_well_formed_ack_without_persistence_is_not_a_receipt(
             },
         )
 
+    # Keep routing active through the immediate read-back. In Chromium a
+    # one-shot handler can be removed while the real GET is starting.
+    page.route(CHECK, lambda route: route.fallback())
     page.route(ACTION, acknowledge_only, times=1)
-    with page.expect_response(CHECK) as read:
+    with page.expect_response(CHECK, timeout=15000) as read:
         button(panel, "确认并送审").click()
     assert len(intercepted) == 1 and read.value.json()["receipt"] is None
     expect(panel.get_by_role("alert")).to_contain_text("送审结果待确认")

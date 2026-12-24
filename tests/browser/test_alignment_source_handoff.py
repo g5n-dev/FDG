@@ -141,7 +141,7 @@ def test_nonblind_receipt_reaches_owner_and_marks_changed_original(
 ):
     page = logged_page(width=width)
     owner = logged_page("owner", width=width)
-    page.goto(fdg_url + "/#samples/MC-01/compare")
+    go(page, fdg_url, "samples/MC-01/compare", "非盲对照 · MC-01")
     panel = page.locator("[data-compare-surface]")
     panel.get_by_role("button", name="打开非盲对照卡").click()
     for label, value in [

@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.browser.test_cap_browser import go
 from tests.browser.test_opt_browser import fits
 from tests.next.test_optimization_evidence import screenshot
 from tests.test_capabilities import PENDING, request_body, sample
@@ -69,7 +70,10 @@ def test_cross_scope_comparison_is_explicit_and_read_only(
 ):
     page = logged_page(width=390 if automated else 1440)
     batches = sources(page, fdg_url)
-    page.goto(fdg_url + ("/#automation" if automated else "/#optimization/new"))
+    if automated:
+        go(page, fdg_url, "automation", "开发样本")
+    else:
+        page.goto(fdg_url + "/#optimization/new")
     compare = page.get_by_label("跨来源只读比较", exact=True)
     expect(compare).not_to_be_checked()
     if not automated:
@@ -167,8 +171,14 @@ def test_rule_impact_pages_reconcile_without_losing_batch(logged_page, fdg_url):
 def test_compare_mode_never_expands_a_frozen_selection(logged_page, fdg_url):
     page = logged_page(width=390)
     batches = sources(page, fdg_url)
-    page.goto(fdg_url + "/#automation")
-    page.get_by_label("样本来源", exact=True).select_option(batches[0]["id"])
+    # Wait for the actual workspace to mount before selecting an imported
+    # batch. The initial hash can change during the session recheck.
+    go(page, fdg_url, "automation", "开发样本")
+    source = page.get_by_label("样本来源", exact=True)
+    expect(
+        source.get_by_role("option", name=batches[0]["id"], exact=True)
+    ).to_have_count(1)
+    source.select_option(batches[0]["id"])
     chosen = page.locator("[data-scope-sample]:checked")
     expect(chosen).to_have_count(1)
     expect(chosen).to_have_attribute("data-scope-sample", batches[0]["first_sample"])
