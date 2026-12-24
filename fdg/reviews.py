@@ -1033,6 +1033,10 @@ def _evidence_links(db, tenant, creator, changed):
 
 
 def summary(db, tenant):
+    if not db.execute(
+        "SELECT 1 FROM rev_campaigns WHERE tenant=? LIMIT 1", (tenant,)
+    ).fetchone():
+        return dict(campaigns=0, submitted=0, pending=0, conflicts=0)
     changed, _, _ = _review_blockers(db, tenant)
     row = db.execute(
         f"""SELECT count(DISTINCT c.id) AS campaigns,
@@ -1082,6 +1086,20 @@ def _displaced_items(db, tenant, creator):
 
 def creator_work(db, tenant, creator):
     """Count assignments, including unfilled slots, for the caller's own queue."""
+    fields = ("submitted", "pending", "shortfall", "conflicts", "missing_evidence")
+    # The existing unique (tenant, creator, operation) index proves an empty
+    # queue without preparing the item, evidence and packet queries.
+    if not db.execute(
+        "SELECT 1 FROM rev_campaigns WHERE tenant=? AND creator=? LIMIT 1",
+        (tenant, creator),
+    ).fetchone():
+        return dict(
+            dict.fromkeys(fields, 0),
+            focus=None,
+            campaigns=0,
+            awaiting_owner=0,
+            owner_focus=None,
+        )
     changed, awaiting_owner, _ = _review_blockers(db, tenant, creator=creator)
     links = _evidence_links(db, tenant, creator, changed)
     # Group by item first. A reissued packet may leave multiple historical
@@ -1118,7 +1136,6 @@ def creator_work(db, tenant, creator):
             "resolved": dump([k for k, v in links.items() if v["confirmed"]]),
         },
     ).fetchall()
-    fields = ("submitted", "pending", "shortfall", "conflicts", "missing_evidence")
     result = {key: sum(row[key] for row in rows) for key in fields}
     blocked_campaigns = set(awaiting_owner.values())
     owner_focus = next(

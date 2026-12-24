@@ -8,6 +8,31 @@ import pytest
 from scripts import benchmark, verify
 
 
+def test_each_worker_can_use_an_independent_authenticated_session(monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "benchmark.py",
+            "--distinct-users",
+            "--scenario",
+            "mixed",
+            "--samples",
+            "40",
+            "--requests",
+            "10",
+            "--concurrency",
+            "3",
+        ],
+    )
+    benchmark.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["users"] == result["concurrency"] == 3
+    assert result["statuses"] == {"200": 10}
+    assert result["visible_jc"] == 40
+    assert result["read_p95_ms"] > 0 and result["write_p95_ms"] > 0
+
+
 def row(p95, *, errors=0, rps=50.0, requests=150):
     return {
         "p95_ms": p95,

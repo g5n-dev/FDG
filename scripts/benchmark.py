@@ -73,16 +73,49 @@ async def client_for(app, driver: str):
             await task
 
 
-async def measure(app, args: argparse.Namespace) -> dict:
-    async with client_for(app, args.transport) as client:
+async def logins(app, client, count):
+    """Independent real sessions in the disposable database, outside timing."""
+    names = ["fde"] + [f"bench-{i}" for i in range(1, count)]
+    if count > 1:
+        with app.state.connect(write=True) as db:
+            for name in names[1:]:
+                db.execute(
+                    """INSERT INTO users SELECT ?,?,?,password_hash,1 FROM users WHERE id='fde'""",
+                    (name, name, name),
+                )
+                db.execute(
+                    "INSERT INTO memberships SELECT tenant,?,role FROM memberships WHERE user_id='fde'",
+                    (name,),
+                )
+    sessions = []
+    for name in names:
+        # Logging in with another user's cookie would revoke that session.
+        client.cookies.clear()
         login = await client.post(
             "/api/login",
-            json={"username": "fde", "password": "Fdg-test-2026!", "tenant": "jc"},
+            json={"username": name, "password": "Fdg-test-2026!", "tenant": "jc"},
         )
         login.raise_for_status()
-        client.headers.update({"X-Tenant": "jc", "X-CSRF-Token": login.json()["csrf"]})
+        info = login.json()
+        headers = {
+            "Cookie": "fdg=" + login.cookies["fdg"],
+            "X-CSRF-Token": info["csrf"],
+        }
+        sessions.append((headers, info["view"]))
+    client.cookies.clear()
+    if len({view for _, view in sessions}) != count:
+        raise RuntimeError("压测账号未获得独立会话")
+    return sessions
 
-        warmup = await client.get("/api/dashboard")
+
+async def measure(app, args: argparse.Namespace) -> dict:
+    async with client_for(app, args.transport) as client:
+        sessions = await logins(
+            app, client, args.concurrency if args.distinct_users else 1
+        )
+        client.headers["X-Tenant"] = "jc"
+
+        warmup = await client.get("/api/dashboard", headers=sessions[0][0])
         warmup.raise_for_status()
         jc = next(i for i in warmup.json()["portfolio"] if i["id"] == "jc")
         pairs, rest = divmod(args.samples, 20)
@@ -91,25 +124,38 @@ async def measure(app, args: argparse.Namespace) -> dict:
             raise RuntimeError("工作台统计不符合样本族隔离规则")
 
         timings: list[float] = []
+        reads: list[float] = []
+        writes: list[float] = []
         statuses: dict[int, int] = {}
         jobs = iter(range(args.requests))
 
-        async def worker():
+        async def worker(headers, view):
             for i in jobs:
+                write = args.scenario == "mixed" and i % 5 == 0
                 start = perf_counter()
-                if args.scenario == "mixed" and i % 5 == 0:
+                if write:
                     response = await client.post(
                         "/api/samples/MC-01/evaluate",
                         json={"gold_version": 1, "sample_revision": 1},
+                        headers=headers,
                     )
                 else:
-                    response = await client.get("/api/dashboard")
+                    response = await client.get("/api/dashboard", headers=headers)
                 timings.append(1000 * (perf_counter() - start))
+                (writes if write else reads).append(timings[-1])
                 status = response.status_code
+                if (
+                    not write
+                    and status == 200
+                    and response.headers.get("X-FDG-View") != view
+                ):
+                    raise RuntimeError("工作台返回的视图与当前登录会话不符")
                 statuses[status] = statuses.get(status, 0) + 1
 
         start = perf_counter()
-        await asyncio.gather(*(worker() for _ in range(args.concurrency)))
+        await asyncio.gather(
+            *(worker(*sessions[i % len(sessions)]) for i in range(args.concurrency))
+        )
         seconds = perf_counter() - start
     if args.scenario == "mixed":
         with app.state.connect() as db:
@@ -128,6 +174,9 @@ async def measure(app, args: argparse.Namespace) -> dict:
         "visible_jc": expected,
         "requests": args.requests,
         "concurrency": args.concurrency,
+        "users": len(sessions),
+        "read_p95_ms": round(percentile(reads, 95), 2) if reads else None,
+        "write_p95_ms": round(percentile(writes, 95), 2) if writes else None,
         "statuses": statuses,
         "errors": args.requests - statuses.get(200, 0),
         "rps": round(args.requests / seconds, 2),
@@ -174,6 +223,11 @@ def main() -> int:
     parser.add_argument("--samples", type=int, default=1000, help="额外生成的样本数")
     parser.add_argument("--requests", type=int, default=40)
     parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument(
+        "--distinct-users",
+        action="store_true",
+        help="每个并发客户端独立登录一个 FDE 账号",
+    )
     parser.add_argument("--transport", choices=["asgi", "http"], default="asgi")
     parser.add_argument(
         "--scenario", choices=["dashboard", "mixed"], default="dashboard"

@@ -120,6 +120,56 @@ def test_as_of_and_denominators(env):
         )
 
 
+def test_dashboard_tracks_receipt_changes_without_reimporting_samples(env):
+    app, c, other = env
+    event = dict(PENDING, source_event_id="event1", source_revision="rev1")
+    batch = commit(c, request_body(sample("rcpt", events=[event])))
+    sid = batch["first_sample"]
+
+    def portfolio():
+        rows = c.get("/api/dashboard").json()["portfolio"]
+        return {r["id"]: (r["samples"], r["known"]) for r in rows}
+
+    def known_ids(client):
+        return {r["id"] for r in client.get("/api/samples?filter=known").json()}
+
+    initial = portfolio()
+    expected = known_ids(c)
+    assert sid in expected and initial["jc"][1] == len(expected)
+    assert sid not in known_ids(other)
+    hidden = dict(initial, jc=(initial["jc"][0], len(expected) - 1))
+    # Each change is committed on a different connection. The sample itself
+    # never changes, but its evidence must disappear and return immediately.
+    for revoke, restore in (
+        (
+            "UPDATE targets SET mode='io' WHERE tenant='jc' AND id='booking'",
+            "UPDATE targets SET mode='full' WHERE tenant='jc' AND id='booking'",
+        ),
+        (
+            "UPDATE cap_imports SET target='service' WHERE tenant='jc' AND id=:batch",
+            "UPDATE cap_imports SET target='booking' WHERE tenant='jc' AND id=:batch",
+        ),
+        (
+            "DELETE FROM cap_links WHERE tenant='jc' AND batch=:batch AND sample=:sid",
+            "INSERT INTO cap_links(tenant,batch,sample,request_id) VALUES('jc',:batch,:sid,'rcpt')",
+        ),
+        (
+            "UPDATE cap_source_events SET tenant='hl' WHERE tenant='jc' AND event_id='event1'",
+            "UPDATE cap_source_events SET tenant='jc' WHERE tenant='hl' AND event_id='event1'",
+        ),
+    ):
+        params = {"batch": batch["id"], "sid": sid}
+        with app.state.connect(write=True) as db:
+            assert db.execute(revoke, params).rowcount == 1
+        assert portfolio() == hidden, revoke
+        assert known_ids(c) == expected - {sid}
+        assert sid not in known_ids(other)
+        with app.state.connect(write=True) as db:
+            assert db.execute(restore, params).rowcount == 1
+        assert portfolio() == initial, restore
+        assert known_ids(c) == expected
+
+
 def test_import_context_changes_rejected(env):
     _, c, _ = env
     args = request_body(sample())

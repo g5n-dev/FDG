@@ -1,15 +1,23 @@
 """Portfolio, scoped operations, point-in-time evaluation and customer follow-up."""
 
-from datetime import datetime, timedelta, timezone
-from typing import Literal
+import asyncio
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
+from itertools import islice
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
+from anyio import to_thread
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from .core import (
     actor,
+    transaction_slot,
+    request_transaction,
     get_db,
     require,
     rows,
@@ -20,8 +28,10 @@ from .core import (
     audit,
     hasher,
     ROLES,
+    IO_REPORT,
     VISIBLE_SAMPLES,
     VISIBLE_RESOURCE,
+    visible_family_sql,
     visible_sample,
     sample_dict,
     digest,
@@ -227,6 +237,45 @@ def init(db):
     CREATE INDEX IF NOT EXISTS rubric_history ON series(tenant,created_at DESC) WHERE kind='rubric';
     """)
 
+    # Cache only the tenant-wide sample totals. A committed write in any
+    # process must invalidate the same snapshot that the next reader sees.
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS dashboard_sample_versions(
+        tenant TEXT PRIMARY KEY, stamp BLOB NOT NULL) WITHOUT ROWID;
+    INSERT OR IGNORE INTO dashboard_sample_versions
+        SELECT id,randomblob(16) FROM tenants;
+    CREATE TRIGGER IF NOT EXISTS dashboard_tenant_insert AFTER INSERT ON tenants
+    BEGIN
+        INSERT INTO dashboard_sample_versions VALUES(NEW.id, randomblob(16))
+        ON CONFLICT(tenant) DO UPDATE SET stamp=excluded.stamp;
+    END;
+    """)
+    # Dependencies of VISIBLE_SAMPLES, TRACE_ALLOWED and snapshot_quality_sql.
+    # The current tenant mode itself is part of the lookup key below.
+    installed = {
+        row[0]
+        for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")
+    }
+    for table in (
+        "samples",
+        "targets",
+        "cap_links",
+        "cap_imports",
+        "cap_source_events",
+    ):
+        if table not in installed:
+            continue
+        for event, keys in (
+            ("insert", "NEW.tenant"),
+            ("delete", "OLD.tenant"),
+            ("update", "OLD.tenant, NEW.tenant"),
+        ):
+            db.execute(f"""CREATE TRIGGER IF NOT EXISTS dashboard_{table}_{event}
+                AFTER {event} ON {table} BEGIN
+                UPDATE dashboard_sample_versions SET stamp=randomblob(16)
+                    WHERE tenant IN ({keys});
+                END""")
+
 
 def _revoke_sessions(db, tenant, person):
     db.execute("DELETE FROM sessions WHERE tenant=? AND user_id=?", (tenant, person))
@@ -327,6 +376,16 @@ TRACE_ALLOWED = trace_allowed_sql("samples")
 VISIBLE_EVALUATION = f"""(json_extract(evaluations.report,'$.mode')='io' OR EXISTS (
     SELECT 1 FROM samples WHERE samples.tenant=evaluations.tenant
     AND samples.id=evaluations.sample_id AND {TRACE_ALLOWED}))"""
+
+# Aggregate report versions in the covering index before checking the current
+# evidence once per sample. A downgrade still hides every non-IO revision.
+EVALUATION_COUNT = f"""SELECT coalesce(sum(
+    CASE WHEN e.total=e.io OR ({TRACE_ALLOWED}) THEN e.total ELSE e.io END),0)
+    FROM (SELECT sample_id,count(*) AS total,
+                 count(*) FILTER (WHERE {IO_REPORT}) AS io
+          FROM evaluations WHERE tenant=:tenant GROUP BY sample_id) e
+    CROSS JOIN samples
+    WHERE samples.tenant=:tenant AND samples.id=e.sample_id AND {visible_family_sql("samples")}"""
 
 
 def _known_sql(trace_allowed):
@@ -710,17 +769,46 @@ DISTRIBUTION_COUNTS = """
 """
 
 
-def stats(db, t, modules, *, with_distributions=False):
-    def count(sql):
-        scoped = sql.replace("tenant=?", "tenant=:tenant") + " AND " + VISIBLE_RESOURCE
-        return db.execute(scoped, {"tenant": t}).fetchone()[0]
-
-    totals = db.execute(
+def _sample_totals(db, t, with_distributions):
+    return db.execute(
         f"""SELECT {SUMMARY_COUNTS}
                    {DISTRIBUTION_COUNTS if with_distributions else ""}
             FROM samples WHERE {VISIBLE_SAMPLES}""",
         {"tenant": t},
     ).fetchone()
+
+
+def _dashboard_totals(db, state, tenant, mode, stamp):
+    # The version comes from the authorized tenant query in this same read
+    # transaction. Never reuse a result across database snapshots with different
+    # evidence. sqlite3.Row contains only counts and immutable JSON strings.
+    if stamp is None:
+        return _sample_totals(db, tenant, True)
+    cache = state.dashboard_totals
+    version = (mode, stamp)
+    with state.dashboard_totals_lock:
+        entry = cache.get(tenant)
+        if entry and entry[0] == version:
+            cache.move_to_end(tenant)
+            return entry[1]
+    # Never lock across SQL. A racing miss can cause a rescan, but cannot
+    # publish its counts under the version of a different snapshot.
+    totals = _sample_totals(db, tenant, True)
+    with state.dashboard_totals_lock:
+        cache[tenant] = (version, totals)
+        cache.move_to_end(tenant)
+        if len(cache) > 256:
+            cache.popitem(last=False)
+    return totals
+
+
+def stats(db, t, modules, *, with_distributions=False, totals=None):
+    def count(sql):
+        scoped = sql.replace("tenant=?", "tenant=:tenant") + " AND " + VISIBLE_RESOURCE
+        return db.execute(scoped, {"tenant": t}).fetchone()[0]
+
+    if totals is None:
+        totals = _sample_totals(db, t, with_distributions)
     case_counts = db.execute(
         f"""SELECT count(*) AS cases_total, count(*) FILTER (WHERE state!='closed') AS open
             FROM cases WHERE tenant=:tenant AND {VISIBLE_RESOURCE}""",
@@ -730,9 +818,7 @@ def stats(db, t, modules, *, with_distributions=False):
         **dict(totals),
         "open": case_counts["open"],
         "gold": count("SELECT count(DISTINCT sample_id) FROM gold WHERE tenant=?"),
-        "evaluations": count(
-            f"SELECT count(*) FROM evaluations WHERE tenant=? AND {VISIBLE_EVALUATION}"
-        ),
+        "evaluations": db.execute(EVALUATION_COUNT, {"tenant": t}).fetchone()[0],
         "feedback": count("SELECT count(*) FROM feedback WHERE tenant=?"),
     }
     # The delegated summary.read tool retains its original field set.
@@ -758,19 +844,116 @@ def event_list(db, t, limit=100):
     )
 
 
+def _read_dashboard(batch):
+    """Authenticate each caller in a single WAL snapshot. Never mutate a waiter."""
+    output = []
+    users = {}
+    tenants = {}
+    with request_transaction(batch[0], False) as db:
+        for original in batch:
+            # The caller may be cancelled while the worker is still finishing.
+            request = Request(dict(original.scope, state={}))
+            try:
+                user = actor(request, db)
+                require(user, "fde")
+                identity = user["tenant"], user["id"]
+                if identity not in users:
+                    data = _dashboard_data(request, user, db, tenants)
+                    users[identity] = JSONResponse(data).body
+                payload = users[identity]
+            except Exception as exc:
+                # A bad personal projection must not fail another reader. If
+                # SQLite itself ended the transaction, stop using the snapshot.
+                if not db.in_transaction:
+                    raise
+                payload = exc.with_traceback(None)
+            output.append((payload, getattr(request.state, "view_key", None)))
+    return output
+
+
 @router.get("/dashboard")
-def dashboard(request: Request, u=U, db=DB):
-    require(u, "fde")
+async def dashboard(request: Request):
+    state = request.app.state
+    # The header only schedules reads. Every lookup uses the authenticated user.
+    key = asyncio.get_running_loop(), request.headers.get("x-tenant")
+    groups = state.dashboard_requests
+    if key not in groups:
+        groups[key] = (asyncio.Lock(), {})
+    lock, pending = groups[key]
+    pending[request] = None
+    try:
+        async with lock:
+            if pending[request] is None:
+                async with state.read_limit():
+                    # Seal the batch BEFORE authentication and the WAL read.
+                    # Later arrivals take their own snapshot, even if a previous
+                    # response has not been sent yet. No timed response cache.
+                    waiting = (r for r, value in pending.items() if value is None)
+                    # Under sustained writes a large wave of completed reads
+                    # can refill the single-writer queue faster than it drains.
+                    # Keep reads independent of the writer, but use smaller
+                    # batches while it has a backlog.
+                    backlog = state.write_limit().statistics().tasks_waiting
+                    batch = tuple(islice(waiting, 4 if backlog >= 8 else 32))
+                    results = await to_thread.run_sync(_read_dashboard, batch)
+                    for item, result in zip(batch, results, strict=True):
+                        if item in pending:
+                            pending[item] = result
+            payload, request.state.view_key = pending[request]
+            if isinstance(payload, Exception):
+                raise payload
+            return Response(payload, media_type="application/json")
+    finally:
+        del pending[request]
+        if not pending:
+            del groups[key]
+
+
+def _dashboard_data(request, u, db, shared):
     t = u["tenant"]
     tenants = rows(
         db,
-        "SELECT t.id,t.name,t.mode,t.industry FROM tenants t JOIN memberships m ON t.id=m.tenant WHERE m.user_id=? AND m.role='fde' ORDER BY t.created_at",
+        """SELECT t.id,t.name,t.mode,t.industry,v.stamp FROM tenants t
+           JOIN memberships m ON t.id=m.tenant
+           LEFT JOIN dashboard_sample_versions v ON v.tenant=t.id
+           WHERE m.user_id=? AND m.role='fde' ORDER BY t.created_at""",
         (u["id"],),
     )
     for item in tenants:
-        item.update(
-            stats(db, item["id"], request.app.state.modules, with_distributions=True)
-        )
+        tenant = item["id"]
+        stamp = item.pop("stamp")
+        if tenant not in shared:
+            totals = _dashboard_totals(
+                db, request.app.state, tenant, item["mode"], stamp
+            )
+            shared[tenant] = jsonable_encoder(
+                stats(
+                    db,
+                    tenant,
+                    request.app.state.modules,
+                    with_distributions=True,
+                    totals=totals,
+                )
+            )
+        item.update(shared[tenant])
+    if ("preview", t) not in shared:
+        shared["preview", t] = jsonable_encoder(_dashboard_preview(db, t))
+    reviews = request.app.state.modules.get("reviews")
+    return dict(
+        portfolio=tenants,
+        review_work=jsonable_encoder(reviews.creator_work(db, t, u["id"]))
+        if reviews
+        else None,
+        **shared["preview", t],
+        guides=jsonable_encoder(
+            rows(
+                db, "SELECT step FROM guides WHERE tenant=? AND user_id=?", (t, u["id"])
+            )
+        ),
+    )
+
+
+def _dashboard_preview(db, t):
     by_day = rows(
         db,
         "SELECT substr(created_at,1,10) AS day,count(*) AS total FROM events WHERE tenant=? AND created_at>=? GROUP BY day ORDER BY day",
@@ -781,17 +964,11 @@ def dashboard(request: Request, u=U, db=DB):
         f"SELECT * FROM cases WHERE tenant=:tenant AND state<>'closed' AND {VISIBLE_RESOURCE} ORDER BY updated_at DESC LIMIT 6",
         {"tenant": t},
     )
-    reviews = request.app.state.modules.get("reviews")
     return dict(
-        portfolio=tenants,
-        review_work=reviews.creator_work(db, t, u["id"]) if reviews else None,
         events=event_list(db, t, 7),
         trend=by_day,
         cases=cases,
         samples=scope_rows(db, t, limit=6),
-        guides=rows(
-            db, "SELECT step FROM guides WHERE tenant=? AND user_id=?", (t, u["id"])
-        ),
     )
 
 
@@ -1167,7 +1344,37 @@ def preview_evaluation(sid: str, body: EvaluationRequest, u=U, db=DB):
     }
 
 
-@router.post("/samples/{sid}/evaluate")
+def _check_invalid_submission(request, write):
+    with request_transaction(request, write) as db:
+        actor(request, db)
+
+
+async def _evaluation_slot(
+    request: Request, write=Depends(transaction_slot, scope="function")
+):
+    # Body validation normally runs after the actor dependency. Preserve the
+    # authentication/CSRF error precedence even for malformed submissions.
+    try:
+        yield write
+    except RequestValidationError:
+        await to_thread.run_sync(_check_invalid_submission, request, write)
+        raise
+
+
+@router.post("/samples/{sid}/evaluate", name="run_eval")
+def submit_evaluation(
+    request: Request,
+    sid: str,
+    body: EvaluationRequest,
+    write=Depends(_evaluation_slot, scope="function"),
+):
+    # Acquire the writer asynchronously, then authenticate, evaluate and commit
+    # in a single worker dispatch. Encode before commit to preserve rollback.
+    with request_transaction(request, write) as db:
+        result = run_eval(sid, body, actor(request, db), db)
+        return JSONResponse(jsonable_encoder(result))
+
+
 def run_eval(sid: str, body: EvaluationRequest, u=U, db=DB):
     require(u, "fde")
     origin = body.issue if isinstance(body, EvaluationRequest) else None
