@@ -37,7 +37,7 @@ def record(page, step, width, report):
     )
 
 
-def hold_first_save(page):
+def hold_first_request(page, pattern=DRAFT):
     held = []
 
     def pause(route):
@@ -46,8 +46,8 @@ def hold_first_save(page):
         held.append(route)
 
     # Keep interception active when the first acknowledgement is released.
-    # A follow-up PUT can begin before Playwright tears down a one-shot route.
-    page.route(DRAFT, pause)
+    # The status read or next PUT can race teardown of a one-shot route.
+    page.route(pattern, pause)
     return held
 
 
@@ -81,7 +81,7 @@ def test_reload_can_be_cancelled_until_latest_answer_is_saved(
     )
     if in_flight:
         page.clock.install()
-        held = hold_first_save(page)
+        held = hold_first_request(page)
         with page.expect_request(DRAFT):
             fill(page, "周六")
             page.clock.fast_forward(1000)
@@ -136,7 +136,7 @@ def test_edit_while_saving_survives_exit_and_inspection(
     logged_page, fdg_url, tmp_path, width, action
 ):
     fde, page, campaign = dispatch(logged_page, fdg_url, width)
-    held = hold_first_save(page)
+    held = hold_first_request(page)
     sent = []
     page.on(
         "request",
@@ -215,6 +215,48 @@ def test_edit_while_saving_survives_exit_and_inspection(
     )
 
 
+@pytest.mark.parametrize("stalled", ["draft", "status"])
+def test_stalled_save_rechecks_committed_revision_before_saving_newer_edits(
+    logged_page, fdg_url, tmp_path, stalled
+):
+    _, page, campaign = dispatch(logged_page, fdg_url, 390)
+    page.clock.install()
+    blocked = "**/invite/*/" + stalled
+    held = hold_first_request(page, blocked)
+    sent = []
+    page.on(
+        "request",
+        lambda r: sent.append(r.post_data_json) if r.url.endswith("/draft") else None,
+    )
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    fill(page, "周六")
+    with page.expect_request(blocked):
+        page.locator("[data-exit]").click()
+    expect(page.locator("[data-status]")).to_have_text("保存中…")
+    (route,) = held
+    if stalled == "draft":
+        # The server committed the write but its acknowledgement never arrives.
+        assert route.fetch().json()["revision"] == 1
+    page.locator(DATE).fill("周日")
+    with page.expect_event("dialog"):
+        page.evaluate("location.reload()")
+    expect(page.locator("[data-status]")).to_have_text("有未保存的更改")
+    assert len(sent) == 1
+
+    # The timeout itself must initiate a read-only recovery.
+    with page.expect_response("**/api/reviews/invite/*") as check:
+        page.clock.fast_forward(15100)
+    assert check.value.json()["revision"] == 1
+    route.abort("failed")
+    expect(page).to_have_url(fdg_url + "/#tasks")
+    page.locator("[data-open]").first.click()
+    expect(page.locator(DATE)).to_have_value("周日")
+    assert [body["revision"] for body in sent] == [0, 1]
+    packet = campaign["packets"][0]["id"]
+    with connect(tmp_path / "browser.sqlite3") as db:
+        assert writes(db, packet) == ["reviews.save", "reviews.save"]
+
+
 @pytest.mark.parametrize("width", [390, 1440])
 def test_draft_conflict_read_failure_can_recover_without_silent_overwrite(
     logged_page, fdg_url, tmp_path, width
@@ -273,7 +315,7 @@ def test_reassignment_during_delayed_save_retires_old_editor_before_inspection(
     logged_page, fdg_url, tmp_path, width
 ):
     fde, page, campaign = dispatch(logged_page, fdg_url, width)
-    paused = hold_first_save(page)
+    paused = hold_first_request(page)
     fill(page, "周六")
     with page.expect_request(DRAFT):
         page.locator("[data-next]").click()
