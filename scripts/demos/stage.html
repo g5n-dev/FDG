@@ -4,22 +4,23 @@
 <title>FDG 本机演示录制</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fff;color:#fff;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
-header{height:66px;display:flex;align-items:center;padding:0 26px;gap:19px;background:#0c2141;border-bottom:3px solid #4589ff}
+header{height:66px;display:flex;align-items:center;padding:0 26px;gap:19px;background:#0d302b;border-bottom:3px solid #78d8ac}
 .brand{font:800 22px Arial;display:flex;gap:9px;align-items:center;letter-spacing:-.7px}
-#part{color:#a7c8ff;border-left:1px solid #35537b;padding-left:20px;font-size:16px;font-weight:560}
+.brand img{border-radius:11px;outline:1px solid #b6f5d63d;outline-offset:-1px}
+#part{color:#b6f5d6;border-left:1px solid #446e62;padding-left:20px;font-size:16px;font-weight:560}
 #caption{font-size:19px;font-weight:600;letter-spacing:.3px}
-#number{font:600 14px ui-monospace,monospace;color:#c2d9ff;margin-left:auto}
-#track{display:flex;gap:4px}#track i{width:18px;height:4px;background:#335178;border-radius:4px}#track .on{background:#7fe3d5}
+#number{font:600 14px ui-monospace,monospace;color:#d4f4e6;margin-left:auto}
+#track{display:flex;gap:4px}#track i{width:18px;height:4px;background:#476d63;border-radius:4px}#track .on{background:#85eab8}
 main{position:relative;overflow:hidden}#screen{display:block;width:100%;height:auto}
-#frame{position:absolute;border:2px solid #1c61f0;box-shadow:0 0 0 4px #4083f323;border-radius:9px}
-#pointer{position:absolute;filter:drop-shadow(0px 2px 2px #00245766)}
-#pulse{position:absolute;border-radius:50%;border:2px solid #176cf5;background:#2783ff25;transform:translate(-50%,-50%)}
+#frame{position:absolute;border:2px solid #007a5e;box-shadow:0 0 0 4px #17b98335;border-radius:9px}
+#pointer{position:absolute;filter:drop-shadow(0px 2px 2px #00241a75)}
+#pulse{position:absolute;border-radius:50%;border:2px solid #006b4c;background:#69f8b65c;transform:translate(-50%,-50%)}
 [hidden]{display:none!important}
 </style>
-<header><div class="brand"><svg width="26" height="26" viewBox="0 0 36 36" fill="#88b8ff"><path d="m1 10 17-8 17 8-17 8Z"/><path opacity=".8" d="M1 14l17 8 17-8v6l-17 8-17-8Z"/><path opacity=".6" d="M1 24l17 8 11-5v4l-11 5-17-8Z"/></svg>FDG</div><div id="part"></div><div id="caption"></div><span id="number"></span><div id="track"></div></header>
+<header><div class="brand"><img width="36" height="36" src="../../web/mark.svg" alt="">FDG</div><div id="part"></div><div id="caption"></div><span id="number"></span><div id="track"></div></header>
 <main><img id="screen" alt=""><div id="frame" hidden></div><div id="pulse" hidden></div>
 <svg id="pointer" width="28" height="33" viewBox="0 0 28 33" hidden>
-<path d="M3 2L24 19L14 20L10 29Z" fill="#0e2851" stroke="white" stroke-linejoin="round" stroke-width="2.1"/></svg>
+<path d="M3 2L24 19L14 20L10 29Z" fill="#0b3029" stroke="white" stroke-linejoin="round" stroke-width="2.1"/></svg>
 </main>
 <script>
 const el=id=>document.getElementById(id);
