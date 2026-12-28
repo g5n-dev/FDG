@@ -3,11 +3,11 @@
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError, model_validator
 
 from . import delivery_hooks, opt_runner, opt_store
-from .core import dump, load, now, uid, visible_sample
+from .core import dump, load, now, pooled_read, uid, visible_sample
 from .delivery_store import (
     DB,
     Command,
@@ -29,10 +29,12 @@ from .delivery_store import (
 
 router = APIRouter()
 DONE = ("linked", "resolved", "dismissed")
+# Use the same predicate for the partial index and its authorized reads.
+OPEN_STATUS = "status NOT IN ('linked','resolved','dismissed')"
 
 
 def init(db):
-    db.executescript("""
+    db.executescript(f"""
     CREATE TABLE IF NOT EXISTS delivery_appendices(
         tenant TEXT,run_id TEXT,payload TEXT,actor TEXT,reviewer TEXT,at TEXT,
         PRIMARY KEY(tenant,run_id),CHECK(actor<>reviewer));
@@ -40,6 +42,8 @@ def init(db):
         tenant TEXT,prior TEXT,work TEXT,successor TEXT,reason TEXT,at TEXT,
         PRIMARY KEY (tenant,prior),UNIQUE(tenant,successor));
     CREATE INDEX IF NOT EXISTS delivery_work_ref ON delivery_work(tenant,source,origin,kind);
+    CREATE INDEX IF NOT EXISTS delivery_open_work ON delivery_work(tenant,due,updated_at DESC)
+      WHERE {OPEN_STATUS};
     """)
 
 
@@ -113,18 +117,22 @@ def _allowed(db, u, item, cache=None):
         return False
     # Cache only inside one authorized queue request. A debug report may have
     # hundreds of affected cases and several MiB of private input rows.
-    key = (item["source"], item["current"])
-    if item["source"] == "voice":
+    source = item["source"]
+    key = (
+        source,
+        item["origin"] if source in ("optimization", "mapping") else item["current"],
+    )
+    if source == "voice":
         meta = load(item["payload"])
         key = ("voice", meta["project"], meta["version"])
     if cache is not None and key in cache:
         return cache[key]
     try:
-        if item["source"] == "optimization":
+        if source == "optimization":
             run = opt_store.fetch(db, u["tenant"], item["origin"])
             if opt_runner.restricted(db, u["tenant"], run):
                 raise HTTPException(404)
-        if item["source"] == "debug":
+        if source == "debug":
             from . import debug_workspace as debug
 
             row = db.execute(
@@ -133,15 +141,14 @@ def _allowed(db, u, item, cache=None):
             ).fetchone()
             if not row or not debug._valid(row, debug._targets(db, u)):
                 raise HTTPException(404)
-        if item["source"] == "mapping":
+        if source == "mapping":
             from .delivery_site import mapping
 
             mapping(db, u, item["origin"])
-        if item["source"] == "voice":
+        if source == "voice":
             from .voice_assessment_runs import _scope
 
-            p = load(item["payload"])
-            _scope(db, u, p["project"], p["version"])
+            _scope(db, u, meta["project"], meta["version"])
     except HTTPException:
         allowed = False
     else:
@@ -229,14 +236,45 @@ def present(db, u, row, *, detail=False):
     return result
 
 
-@router.get("/work")
-def queue(u=U, db=DB):
-    human(u, "fde", "approver", "auditor")
+OPEN_ITEMS = f"""SELECT id,reason,due,mode,access,owner,status,source,origin,current,
+       CASE WHEN source='voice' THEN payload END AS payload
+    FROM delivery_work WHERE tenant=? AND {OPEN_STATUS} ORDER BY due,updated_at DESC,rowid"""
+
+
+def open_summary(db, u, *, limit=0):
+    """Recheck every visible open item, never read closed history or send raw payloads."""
     cache = {}
+    first = []
+    count = 0
+    current = today()
+    for item in db.execute(OPEN_ITEMS, (u["tenant"],)).fetchall():
+        if not _allowed(db, u, item, cache):
+            continue
+        count += 1
+        if count <= limit:
+            first.append(
+                dict(
+                    id=item["id"],
+                    reason=item["reason"],
+                    status=item["status"],
+                    owner=item["owner"],
+                    due=item["due"],
+                    overdue=item["due"] < current,
+                )
+            )
+    return {"items": first, "open": count}
+
+
+@router.get("/work", dependencies=[Depends(pooled_read)])
+def queue(u=U, db=DB, *, summary: bool = False):
+    human(u, "fde", "approver", "auditor")
+    if summary:
+        return open_summary(db, u, limit=4)
+    cache: dict[tuple, bool] = {}
     items = [
         present(db, u, r)
         for r in db.execute(
-            """SELECT * FROM delivery_work WHERE tenant=? ORDER BY status IN ('linked','resolved','dismissed'),due,updated_at DESC""",
+            """SELECT * FROM delivery_work WHERE tenant=? ORDER BY status IN ('linked','resolved','dismissed'),due,updated_at DESC,rowid""",
             (u["tenant"],),
         ).fetchall()
         if _allowed(db, u, r, cache)

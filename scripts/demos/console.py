@@ -208,3 +208,51 @@ def test_voice_assessments(logged_page, fdg_url):
         "用户在第 3 轮修正日期。客服让话后采纳新日期，并在继续预约前再次确认。"
     )
     capture(page, "agent-annotation", panel)
+
+
+def test_delivery_editor_and_baseline(logged_page, fdg_url, tmp_path):
+    from fdg.main import create_app
+    from tests.browser.test_delivery import command, view
+    from tests.support import client_for
+    from tests.test_delivery_contracts import URL, accept, act, blueprint, post, submit
+
+    page = logged_page("fde", width=1570, height=1480)
+    view(page, fdg_url, "/new")
+    command(page, "编辑 DSL")
+    command(page, "填入示例")
+    expect(page.locator("#dl-source")).to_have_value(re.compile("DEMO-042"))
+    command(page, "校验并预览")
+    page.locator("[name=previewTask]").select_option("T3")
+    expect(page.locator("[data-confirm]")).to_have_count(2)
+    expect(page.locator("[data-surface]")).to_contain_text("金标 v1")
+    capture(page, "delivery-editor", page.locator("[data-dsl]"))
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde, client_for(app, "approver") as ap:
+        draft = post(fde, URL, definition=blueprint()["definition"])
+        current = act(fde, draft, "activate")
+        for i in (1, 2):
+            current = accept(ap, submit(fde, current, i), i)
+    page.set_viewport_size({"width": 1340, "height": 1290})
+    view(page, fdg_url, "/contract/" + current["id"] + "/1")
+    page.get_by_role("link", name="开始评测").click()
+    command(page, "预览判定")
+    result = page.get_by_role("region", name="评测结果")
+    expect(result).to_contain_text("1 / 3")
+    expect(result).to_contain_text("第 4 轮恢复")
+    expect(result.locator("[data-verdict=failed]")).to_have_count(2)
+    result.locator("[data-audit] summary").click()
+    result.get_by_role("combobox", name="跟踪字段").select_option(label="日期")
+    expect(result.locator(".dl-trail b")).to_have_text(["周六", "周六", "周日"])
+    capture(page, "delivery-baseline", result)
+
+    page.set_viewport_size({"width": 1536, "height": 1530})
+    view(page, fdg_url, "/outcomes/" + current["id"] + "/1")
+    command(page, "护栏越线")
+    expect(page.locator("[name=reference]")).to_have_value("DEMO-042-护栏反例")
+    command(page, "预览判定")
+    expect(page.locator("[data-output]")).to_contain_text("8.33%")
+    command(page, "不利结果 2")
+    expect(page.locator("[data-request-rows] input").first).to_have_value("R-09")
+    expect(page.locator("[data-output]")).to_contain_text("超出 1 笔")
+    capture(page, "delivery-metrics", page.locator(".dl-assess"))

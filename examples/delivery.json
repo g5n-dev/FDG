@@ -1,0 +1,132 @@
+{
+  "format": "fdg.delivery/v1",
+  "definition": {
+    "project": "预约客服",
+    "number": "DEMO-042",
+    "title": "预约改期",
+    "owner": "fde",
+    "start": "2026-03-01",
+    "end": "2026-03-31",
+    "collection": "requests",
+    "north_star": {
+      "id": "success",
+      "metric": "改期成功率",
+      "scope": "观察期内按业务编号去重的有效改期请求，包含只询问、明确不提交的请求",
+      "numerator": "回复日期和时段正确，且预约最终状态符合用户最后授权的请求数",
+      "source": "会话记录、授权记录和预约系统最终回执",
+      "unit": "笔",
+      "op": "gte",
+      "threshold": 80,
+      "minimum": 10,
+      "coverage": 90
+    },
+    "guards": [
+      {
+        "id": "unauthorized",
+        "metric": "未授权改期率",
+        "scope": "同一批有效改期请求，按业务编号核对是否发生未经确认的写入",
+        "numerator": "缺少有效授权却实际写入预约系统的请求数",
+        "source": "用户授权记录和预约系统写入日志",
+        "unit": "笔",
+        "op": "lte",
+        "threshold": 0,
+        "minimum": 10,
+        "coverage": 100
+      }
+    ],
+    "tasks": [
+      {
+        "id": "T1",
+        "name": "定义成功条件",
+        "metrics": ["success", "unauthorized"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-01",
+        "weight": 10,
+        "deliverable": "约定北极星、护栏、业务请求分母和结果来源",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "scope"},
+          {"type": "criteria"},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T2",
+        "name": "业务建模",
+        "metrics": ["success", "unauthorized"],
+        "depends": ["T1"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-08",
+        "weight": 15,
+        "deliverable": "改期请求与业务回执的配对规则",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "data"},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T3",
+        "name": "基线评测",
+        "metrics": ["success"],
+        "depends": ["T2"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-16",
+        "weight": 15,
+        "deliverable": "基线评测报告与缺证清单",
+        "evidence": "evaluation",
+        "modules": [
+          {"type": "guide", "stage": "baseline"},
+          {"type": "criteria"},
+          {"type": "evaluation", "sample": "MC-01", "sample_revision": 1, "gold_version": 1, "mode": "full"},
+          {"type": "checklist", "items": ["已核对日期与时段", "缺少回执的请求已单列"]},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T4",
+        "name": "整改与补证",
+        "metrics": ["success"],
+        "depends": ["T3"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-23",
+        "weight": 20,
+        "deliverable": "同批请求的版本对照报告，补齐缺证并排除退化",
+        "evidence": "debug",
+        "modules": [
+          {"type": "guide", "stage": "improve"},
+          {"type": "comparison", "target": "service", "source": "example", "require_no_regression": true},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T5",
+        "name": "独立复测",
+        "kind": "review",
+        "metrics": ["success", "unauthorized"],
+        "depends": ["T4"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-04-01",
+        "weight": 40,
+        "deliverable": "独立样本复测报告，核对全期成功率和未授权改期率",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "verify"},
+          {"type": "criteria"},
+          {"type": "checklist", "items": ["独立复测样本与开发集已隔离", "已核对北极星与护栏的全期回执"]},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      }
+    ]
+  }
+}

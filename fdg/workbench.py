@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from .core import (
     actor,
+    pooled_read,
     transaction_slot,
     request_transaction,
     get_db,
@@ -871,7 +872,7 @@ def _read_dashboard(batch):
     return output
 
 
-@router.get("/dashboard")
+@router.get("/dashboard", dependencies=[Depends(pooled_read)])
 async def dashboard(request: Request):
     state = request.app.state
     # The header only schedules reads. Every lookup uses the authenticated user.
@@ -1333,7 +1334,7 @@ def _evaluation_preview(u, sid, body, report, gold):
     )
 
 
-@router.post("/samples/{sid}/evaluate/preview")
+@router.post("/samples/{sid}/evaluate/preview", dependencies=[Depends(pooled_read)])
 def preview_evaluation(sid: str, body: EvaluationRequest, u=U, db=DB):
     require(u, "fde")
     report, gold = evaluate(db, u, sid, body)

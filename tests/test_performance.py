@@ -1,15 +1,17 @@
 """Regressions for concurrent writes, scoped SQL pagination and dashboard aggregates."""
 
 import asyncio
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from threading import Event
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from fdg import main
+from fdg import core, main
 from tests.support import client_for, fresh_app
 
 
@@ -143,6 +145,73 @@ def test_writer_commits_during_read_snapshot_and_rollback_is_atomic(app):
         raise RuntimeError("cancel")
     with app.state.connect() as db:
         assert db.execute(query).fetchone()[0] == n + 1
+
+
+def test_reader_reuses_only_the_connection_and_closes_failed_leases(tmp_path):
+    path = tmp_path / "reads.sqlite3"
+    with core.connect(path) as db:
+        core.init_base(db)
+    query = "SELECT count(*) FROM events"
+    with closing(core.ReadPool(path)) as readers:
+        with readers.read() as first:
+            assert first.execute("PRAGMA query_only").fetchone()[0] == 1
+            assert first.execute(query).fetchone()[0] == 0
+            with core.connect(path, write=True) as writer:
+                writer.execute("INSERT INTO events(tenant,action) VALUES('jc','one')")
+            with readers.read() as second:
+                assert second is not first and second.execute(query).fetchone()[0] == 1
+            assert first.execute(query).fetchone()[0] == 0
+        with readers.read() as next_read:
+            assert next_read is first and next_read.execute(query).fetchone()[0] == 1
+        with pytest.raises(sqlite3.OperationalError), readers.read() as failed:
+            failed.execute("DELETE FROM events")
+        with pytest.raises(sqlite3.ProgrammingError):
+            failed.execute(query)
+        with readers.read() as fresh:
+            assert fresh.execute(query).fetchone()[0] == 1
+    with pytest.raises(sqlite3.ProgrammingError):
+        fresh.execute(query)
+
+
+def test_reader_never_serves_an_old_database_after_replacement(tmp_path):
+    path = tmp_path / "reads.sqlite3"
+    with core.connect(path) as db:
+        core.init_base(db)
+    with closing(core.ReadPool(path)) as readers:
+        with readers.read() as first:
+            first.execute("SELECT count(*) FROM events").fetchone()
+        path.rename(tmp_path / "previous.sqlite3")
+        path.touch()
+        with pytest.raises(HTTPException) as exc, readers.read():
+            pytest.fail("a restored file must be opened in a new lifespan")
+        assert exc.value.status_code == 503
+
+
+def test_pooled_reads_recheck_the_session_and_tenant(app):
+    from tests.test_delivery_contracts import URL, definition, post
+
+    with client_for(app) as client:
+        # Use the HTTP lifespan, including the connection checkout and CSRF path.
+        pool = client.app_state["fdg_readers"]
+        contract = post(client, URL, definition=definition())
+        assert client.get(URL).json()["contracts"][0]["id"] == contract["id"]
+        (reader,) = pool.idle
+        for tenant in ("hl", "jc"):
+            session = client.post("/api/switch", json={"tenant": tenant}).json()
+            client.headers.update({"X-Tenant": tenant, "X-CSRF-Token": session["csrf"]})
+            page = client.get(URL, params={"q": contract["number"]})
+            assert page.headers["X-FDG-View"] == session["view"]
+            assert len(page.json()["contracts"]) == int(tenant == "jc")
+            assert pool.idle == [reader]
+        payload = {"sample_revision": 1, "gold_version": 1}
+        url = "/api/samples/MC-01/evaluate/preview"
+        assert client.post(url, json=payload).json()["draft"]
+        assert pool.idle == [reader]
+        with app.state.connect(write=True) as db:
+            db.execute("DELETE FROM memberships WHERE tenant='jc' AND user_id='fde'")
+        assert client.post(url, json=payload).status_code == 401
+        assert not pool.idle
+        assert client.get(URL).status_code == 401
 
 
 def test_large_write_burst_is_serialized_before_worker_thread_allocation(app):

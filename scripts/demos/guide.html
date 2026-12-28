@@ -62,6 +62,40 @@ figcaption b{margin-right:auto;color:var(--muted)}figcaption button{cursor:point
 #scope dd{margin:0}
 #scope .notation{padding:0 22px 17px;color:var(--muted);font-size:13px}
 @media(max-width:640px){#scope .choices{grid-template-columns:repeat(2,1fr)}#scope .contextBar{padding:16px}#scope .options{padding:14px 16px;gap:10px 18px}#scope .options b{width:100%}#scope dl{margin:0 16px 12px}#scope dl div{grid-template-columns:1fr;gap:2px}#scope .notation{padding:0 16px 16px}#scope .path{gap:6px}#scope h3{font-size:19px}}
+#trial{border:1px solid var(--line);border-radius:16px;margin:22px 0;overflow:hidden;font-size:15px;font-variant-numeric:tabular-nums;background:#fff}
+#trial .result{background:linear-gradient(120deg,#0d332f,#115446);padding:20px 23px;color:#fff}
+#trial h3{margin:0;color:white;font-size:22px}
+#trial .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#trial small{color:var(--muted);font-size:13px}
+#trial .result small{color:var(--mint)}
+#trial .bar{display:flex;gap:4px;margin:16px auto 9px}
+#trial .bar span{border-radius:6px;background:#ffffff1f;font-size:14px;text-align:center;padding:6px 0;font-weight:600;color:white}
+#trial .bar .accepted{background:var(--mint);color:var(--forest)}
+#trial .bar .pending{background:#ffda9d;color:#512f18}
+#trial .counts{padding:18px 23px 21px;display:grid;gap:14px}
+#trial .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:12px;align-items:end}
+#trial .inputs label{font-size:14px;color:var(--ink);font-weight:600}
+#trial .inputs input{margin-top:5px}
+#trial .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px}
+#trial .checks>div{display:grid;gap:4px;padding:13px 15px;border:1px solid var(--line);border-radius:10px;background:#f1faf5;min-width:0}
+#trial .checks strong{color:var(--brand);font-size:18px}
+#trial .checks [data-state="unknown"]{border-color:#eacf9b;background:#fff9ed}
+#trial .checks [data-state="unknown"] strong{color:#915100}
+#trial .checks [data-state="fail"],#trial .checks [data-state="invalid"]{border-color:#f2c1b0;background:#fff5f2}
+#trial .checks [data-state="fail"] strong,#trial .checks [data-state="invalid"] strong{color:#a53623}
+#trial .presets{display:flex;gap:6px;flex-wrap:wrap}
+#trial .presets button{flex:1;line-height:1.35;min-width:min(100%,122px)}
+#trial .presets button[aria-pressed="true"]{border-color:var(--brand);background:#def5e9;color:#085340;box-shadow:inset 0 0 0 1px var(--brand)}
+#trial input{display:block;width:100%;min-width:0;border-radius:7px;border:1px solid #aacac0;padding:8px 12px;line-height:1.3;font-family:inherit;font-size:19px;font-weight:600;color:var(--ink);background:white}
+#trial output{background:var(--subtle);border-radius:9px;padding:10px 14px;display:grid;gap:3px}
+#trial output{font-weight:650;color:var(--brand)}
+#trial output[data-blocked=true]{color:#904900}
+#trial button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--brand);background:white;padding:7px 13px;border:1px solid #b5d5c9;border-radius:8px}
+#trial button[data-next]{background:var(--brand);border-color:var(--brand);color:white}
+#trial button:hover:not(:disabled){box-shadow:0 0 0 3px #086f5522}
+#trial button:disabled{cursor:default}
+#trial :focus-visible{outline:3px solid #15ad8b;outline-offset:2px}
+@media(max-width:630px){#trial .result,#trial .counts{padding:14px}#trial .inputs{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}#trial .inputs label:first-child{grid-column:1/-1}#trial input{padding:8px}#trial .presets button{padding:8px 5px;min-width:100px}#trial .inputs label{font-size:14px}#trial .bar{gap:2px}#trial .bar span{font-size:12px}#trial button[data-next]{width:100%}}
 </style></head><body><aside><a id="logo" href="#home"><img src="web/mark.svg" alt="" width="34" height="34"><b>FDG</b> <em>项目文档</em></a><input id="query" type="search" aria-label="搜索全文" placeholder="搜索全文" autocomplete="off">
 <div id="hits" aria-live="polite"></div><nav><!--menu--></nav></aside><main><article></article></main>
 <template id="scope-template">
@@ -197,11 +231,132 @@ function showScopeExplorer() {
   renderScope()
 }
 
+// Offline rehearsal of the embedded metric contract. No account or network access.
+const delivery=/*delivery*/
+const outcomes=/*outcomes*/
+function deliveryTrial(english) {
+  const pick=(zh,en)=>english?en:zh
+  const {tasks,north_star:star,guards:[guard]} = delivery.definition
+  const chart = book.querySelector('img[data-media="acceptance"],img[data-media="acceptance-en"]')
+  if (!chart) return
+  const box = document.createElement('section')
+  box.id = 'trial'
+  box.setAttribute('aria-labelledby','trial-heading')
+  const rows = outcomes.rows
+  const count = (goal,predicate) => rows.filter(row=>predicate(row.observed[goal.id])).length
+  const known = value=>value!==null
+  const hit = value=>value===true
+  const test = [rows.length,count(star,known),count(star,hit),count(guard,known),count(guard,hit)]
+  const [n,k,s,g,u] = test
+  // Missing the last positive receipt lowers both the known and the hit counts.
+  const scenarios = [[n,k-1,s-1,g,u],[n,k,s,g,u+1],test]
+  const names = pick(['覆盖不足','护栏越线','独立复测'],['Low coverage','Guardrail breach','Independent retest'])
+  const labels = pick(
+    ['有效请求','成功可判','成功笔数','授权可判','未授权改期'],
+    ['Requests','Known results','Successes','Known permissions','Unauthorized edits'])
+  const actions = pick(
+    ['提交 T5 复测','独立验收通过','撤回 T3 凭据','已撤回'],
+    ['Submit T5','Approve retest','Withdraw T3','Withdrawn'])
+  const decisions = pick(
+    ['两项指标都达标，可以提交独立复测报告。','报告已提交，待独立核验。验收进度仍为 60%。','复测通过。试着撤回 T3，检查哪些任务仍然有效。','T3 至 T5 需要重新办理，T1 和 T2 的验收仍有效。'],
+    ['Both checks pass. Submit the independent retest report.','Review is pending. Accepted work stays at 60%.','Retest accepted. Withdraw T3 to inspect its dependents.','Reopen T3–T5. The approvals for T1 and T2 still count.'])
+  const metrics = pick(['北极星 · 改期成功率','护栏 · 未授权改期率'],['North star · Success','Guardrail · Unauthorized changes'])
+  box.innerHTML = `<div class="result">
+    <div class="row"><h3 id="trial-heading">${pick('试算北极星和护栏','Test the north star and guardrail')}</h3>
+    <small>${pick('离线演练 · 不写入业务记录','Offline exercise · No records are changed')}</small></div>
+    <div aria-hidden="true" class="bar"></div>
+    <div class="row" aria-live="polite"><b data-weight></b><span data-count></span></div>
+    </div>
+    <div class="counts">
+      <div class="presets" role="group" aria-label="${pick('演练场景','Scenarios')}">
+        ${names.map((label,i)=>`<button data-scenario="${i}">${label}</button>`).join('')}
+      </div>
+      <div class="inputs">${labels.map((name,i)=>`<label>${name}<input type="number" min="${i ? 0 : 1}" max="1000000000" step="1" required></label>`).join('')}</div>
+      <div class="checks">${metrics.map(label=>`<div><b>${label}</b><strong></strong><small></small></div>`).join('')}</div>
+      <output aria-live="polite"></output>
+      <small>${pick('假定观察期已结束，T1 至 T4 已验收。修改数量会清除模拟审批。两项的可判量可以不同。','Assume the period has ended and T1–T4 were accepted. The known counts may differ. Editing a count clears simulated review decisions.')}</small>
+      <div class="row"><button data-reset>${pick('重置','Reset')}</button><button data-next></button></div>
+    </div>`
+  chart.closest('p').after(box)
+  const get = name=>box.querySelector(name)
+  const inputs = [...box.querySelectorAll('input')]
+  const choices = [...box.querySelectorAll('[data-scenario]')]
+  const checks = [...box.querySelectorAll('.checks > div')]
+  const next = get('[data-next]')
+  const bars = tasks.map(task=>{
+    const part = document.createElement('span')
+    part.textContent = task.id
+    part.style.flex = task.weight + ' 1 0%'
+    get('.bar').append(part)
+    return part
+  })
+  let state = 0
+  const pct = (numerator,denominator,threshold) => {
+    if (!denominator) return '—'
+    const value=100*numerator/denominator,rounded=Number(value.toFixed(2))
+    return (Math.sign(rounded-threshold)===Math.sign(value-threshold) ? rounded : value)+'%'
+  }
+  function check(rule,i,total,known,hits,valid) {
+    const card=checks[i], up=rule.op==='gte'
+    const goal=(up ? ' ≥ ' : ' ≤ ') + rule.threshold + '%'
+    const covered=100*known>=total*rule.coverage && known>=rule.minimum
+    const passed=up ? 100*hits>=known*rule.threshold : 100*hits<=known*rule.threshold
+    const verdict=!valid ? 'invalid' : !covered ? 'unknown' : passed ? 'pass' : 'fail'
+    card.dataset.state=verdict
+    card.querySelector('strong').textContent=valid ? pct(hits,known,rule.threshold)+' '+pick('目标','target')+goal : '—'
+    const coverage=pct(known,total,rule.coverage)
+    card.querySelector('small').textContent=valid
+      ? hits+' / '+known+pick(' 可判 · 覆盖 ',' known · Coverage ')+coverage+(100*known<total*rule.coverage ? ' < ' : ' ≥ ')+rule.coverage+'%'
+      : pick('请核对数量','Check the counts')
+    return verdict
+  }
+  function render() {
+    const values=inputs.map(i=>i.valueAsNumber)
+    const [total,known,success,guardKnown,risk]=values
+    const valid=inputs.every(i=>i.validity.valid) && success<=known && known<=total && risk<=guardKnown && guardKnown<=total
+    const verdicts=[check(star,0,total,known,success,valid),check(guard,1,total,guardKnown,risk,valid)]
+    const failures=verdicts.map((state,i)=>state==='fail'?metrics[i]:'').filter(Boolean)
+    const unknowns=verdicts.map((state,i)=>state==='unknown'?metrics[i]:'').filter(Boolean)
+    let reason=''
+    if (!valid) reason=pick('请输入整数。每一项都要满足 0 ≤ 分子 ≤ 可判量 ≤ 总量，且总量大于 0。','Use whole numbers with a positive total and 0 ≤ hits ≤ known ≤ total for each metric.')
+    else if (failures.length) reason=failures.join(' / ')+pick(' 未达标，暂不能提交 T5。',' failed. T5 is blocked.')
+    else if (unknowns.length) reason=unknowns.join(' / ')+pick(' 证据不足，核对最低可判量和覆盖率。',' needs more evidence. Check minimum counts and coverage.')
+    const accepted=[4,4,5,2][state],submitted=[4,5,5,2][state]
+    bars.forEach((part,i)=>part.className=i<accepted?'accepted':i<submitted?'pending':'')
+    const weight=tasks.slice(0,accepted).reduce((sum,x)=>sum+x.weight,0)
+    get('[data-weight]').textContent=pick('已验收 ','Accepted ')+weight+'%'
+    get('[data-count]').textContent=pick('已提交 ','Submitted ')+submitted+' / '+tasks.length
+    get('output').textContent=reason||decisions[state]
+    get('output').dataset.blocked=String(!!reason || state===3)
+    next.textContent=actions[state]
+    next.disabled=!!reason || state===3
+    choices.forEach((el,i)=>el.setAttribute('aria-pressed',scenarios[i].every((v,j)=>values[j]===v)))
+    inputs.forEach(i=>i.disabled=state===3)
+  }
+  function choose(index){
+    state=0
+    inputs.forEach((field,i)=>{field.disabled=false;field.value=scenarios[index][i]})
+    render()
+  }
+  next.onclick=()=>{state++;render()}
+  choices.forEach((el,i)=>el.onclick=()=>choose(i))
+  get('[data-reset]').onclick=()=>choose(0)
+  inputs.forEach(field=>field.oninput=()=>{state=0;render()})
+  choose(0)
+}
+
 function change(){
  const [k,anchor]=decodeURIComponent(location.hash.slice(1)||"home").split("::")
- book.classList.toggle('overview',k==='home')
+ book.classList.toggle('overview',k==='home'||k==='README.en')
  book.innerHTML=(pages[k]||pages.home)+'<footer><a href="#home">项目首页</a>　·　<a href="#docs/README">文档导航</a>　·　正文和演示可离线阅读。源码链接依赖项目目录，本机应用入口需先启动服务。</footer>';
  book.querySelectorAll("figure").forEach(demo);
+ if(k==='home'||k==='README.en') deliveryTrial(k==='README.en')
+ for(const [name,value] of Object.entries({delivery,outcomes})){
+   for(const link of book.querySelectorAll(`a[href="../../examples/${name}.json"]`)){
+     link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(value,null,2))
+     link.download=name+'.json'
+   }
+ }
  if(k==='docs/principles') showScopeExplorer();
  if(k==='home'){
    const link=document.createElement('a')

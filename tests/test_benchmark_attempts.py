@@ -8,6 +8,34 @@ import pytest
 from scripts import benchmark, verify
 
 
+def test_delivery_snapshot_size_is_independent_of_other_contracts(monkeypatch, capsys):
+    from scripts import benchmark_delivery
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "benchmark_delivery.py",
+            "--contracts",
+            "1",
+            "26",
+            "--runs",
+            "2",
+            "--concurrency",
+            "2",
+        ],
+    )
+    benchmark_delivery.main()
+    result = json.loads(capsys.readouterr().out)
+    one, many = result["paired"]
+    assert one["directory"]["bytes"] < many["directory"]["bytes"]
+    assert one["workspace"]["bytes"] == many["workspace"]["bytes"]
+    assert many["workspace"]["samples"] == 2
+    assert len(many["workspace"]["observations_ms"]) == 2
+    assert many["first_page"]["bytes"] < many["all_contracts"]["bytes"]
+    assert result["evaluation_preview"]["samples"] == 4
+
+
 def test_each_worker_can_use_an_independent_authenticated_session(monkeypatch, capsys):
     monkeypatch.setattr(
         sys,

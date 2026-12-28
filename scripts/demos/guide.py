@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 MENU = {
     "项目": {
         "README.md": "项目首页",
+        "docs/delivery-dsl.md": "指标契约与评测",
         "docs/demos.md": "交互演示",
         "docs/first-run.md": "首次上手",
         "docs/principles.md": "设计理念",
@@ -22,6 +23,7 @@ MENU = {
     "技术": {
         "docs/architecture.md": "架构设计",
         "docs/runtime.md": "运行实现",
+        "manual/05-performance.md": "后端性能与并发",
         "docs/voice-agent-assessments.md": "语音与 Agent 评测",
         "manual/site-scan.md": "原站扫描与建模",
         "docs/extensions.md": "扩展开发",
@@ -35,7 +37,14 @@ MENU = {
         "README.en.md": "English",
     },
 }
-STEPS = {"tenant": 4, "workflow": 5, "tools": 4, "budget": 6, "delegation": 5}
+STEPS = {
+    "delivery": 14,
+    "tenant": 4,
+    "workflow": 5,
+    "tools": 4,
+    "budget": 6,
+    "delegation": 5,
+}
 DEST = Path("artifacts/open-source/FDG-Guide.html")
 
 
@@ -51,7 +60,7 @@ def inline_image(match):
     path = Path(match["path"])
     if path.resolve(strict=True) != path.absolute():
         raise ValueError(f"无效的手册图片路径：{match['path']}")
-    return match["prefix"] + '"' + blob(path) + '"'
+    return match["prefix"] + '"' + blob(path) + f'" data-media="{path.stem}"'
 
 
 def key(name):
@@ -158,8 +167,8 @@ def build(proofs, mermaid):
             data,
         )
         data = re.sub(
-            r"""(?P<prefix><img\b[^>]*?\ssrc=)(["'])"""
-            r"(?P<path>docs/media/(?:cover\.svg|[\w-][\w.-]*\.png))\2",
+            r"""(?P<prefix><(?:img\b[^>]*?\ssrc|source\b[^>]*?\ssrcset)=)(["'])"""
+            r"(?P<path>docs/media/[\w-][\w.-]*\.(?:svg|png))\2",
             inline_image,
             data,
         )
@@ -169,9 +178,13 @@ def build(proofs, mermaid):
     if pages["home"].count("<figure") != len(STEPS):
         raise ValueError("首页演示与录制清单不一致")
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+    delivery = json.loads(Path("examples/delivery.json").read_text(encoding="utf-8"))
+    outcomes = json.loads(Path("examples/outcomes.json").read_text(encoding="utf-8"))
     result = (
         template.replace("<!--menu-->", nav)
         .replace('src="web/mark.svg"', 'src="' + blob(Path("web/mark.svg")) + '"')
+        .replace("/*delivery*/", as_js(delivery))
+        .replace("/*outcomes*/", as_js(outcomes))
         .replace("/*media*/", as_js(media))
         .replace("/*pages*/", as_js(pages))
     )

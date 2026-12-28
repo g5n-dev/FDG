@@ -1,0 +1,18 @@
+{
+  "through": "2026-03-31",
+  "reference": "DEMO-042-复测",
+  "rows": [
+    {"id": "R-01", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-02", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-03", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-04", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-05", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-06", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-07", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-08", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-09", "observed": {"success": false, "unauthorized": false}},
+    {"id": "R-10", "observed": {"success": false, "unauthorized": false}},
+    {"id": "R-11", "observed": {"success": true, "unauthorized": false}},
+    {"id": "R-12", "observed": {"success": null, "unauthorized": false}}
+  ]
+}

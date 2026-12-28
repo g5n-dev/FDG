@@ -40,6 +40,7 @@ export const eventLabels = {
   revise: '发起修订',
   discard: '废弃草稿',
   measure: '登记统计',
+  assess: '核算业务回执',
   retract: '撤回统计',
   submit: '提交凭据',
   accept: '独立验收',
@@ -73,6 +74,19 @@ export const eventLabels = {
   structure: '结构变化',
   incomplete: '未覆盖原指标',
 }
+// Keep the detail screen and its downloaded history on the same source identifiers.
+export function eventReferences(detail) {
+  return [
+    detail.claim?.proof?.reference || detail.reference || detail.measure?.reference,
+    detail.measures && Object.values(detail.measures)[0]?.reference,
+  ].filter(Boolean)
+}
+
+export function eventRecheck(detail) {
+  const tasks = detail.expired || detail.invalidated
+  return tasks?.length ? '需复验 ' + tasks.join('、') : ''
+}
+
 export function timeline(events = [], name = (x) => x) {
   return `<ol class="dl-timeline">${events
     .map((row) => {
@@ -81,11 +95,12 @@ export function timeline(events = [], name = (x) => x) {
         d.task,
         d.clause,
         d.version,
-        d.claim?.proof?.reference || d.reference || d.measure?.reference,
+        ...eventReferences(d),
+        d.verdict && status[d.verdict],
         d.note || d.reason,
         d.claim?.proof?.note,
         d.successor,
-        (d.expired || d.invalidated)?.length ? '需复验 ' + (d.expired || d.invalidated).join('、') : '',
+        eventRecheck(d),
       ].filter(Boolean)
       return `<li><div class="dl-between"><b>${e(eventLabels[row.action] || row.action)} · ${e(name(row.actor))}</b><small>${when(row.at)}</small></div>${notes.length ? `<p>${notes.map(e).join(' · ')}</p>` : ''}</li>`
     })
@@ -112,6 +127,7 @@ export const status = {
   signed: '签收已核验',
   demo: '演练已完成',
   awaiting_signoff: '待客户签收',
+  awaiting_review: '待独立复测',
   recheck: '待重新核实',
   ready: '可提交',
   submitted: '待验收',
@@ -180,8 +196,8 @@ export const proofKinds = {
   date: '日期独立验收',
   promotion: '已核实外部回执',
 }
-export function download(content, name) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }))
+export function download(content, name, type = 'text/markdown') {
+  const url = URL.createObjectURL(new Blob([content], { type: type + ';charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

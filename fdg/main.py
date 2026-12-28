@@ -23,6 +23,7 @@ from starlette.datastructures import MutableHeaders
 
 from .core import (
     ROOT,
+    ReadPool,
     get_db,
     actor,
     rows,
@@ -247,6 +248,7 @@ def create_app(path=None, testing=False, workers=True):
     @asynccontextmanager
     async def lifespan(app):
         prepare()
+        readers = ReadPool(file)
         jobs = []
         if workers:
             sweep()
@@ -287,8 +289,9 @@ def create_app(path=None, testing=False, workers=True):
                     )
                 )
         try:
-            yield
+            yield {"fdg_readers": readers}
         finally:
+            readers.close()
             for job in jobs:
                 job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)

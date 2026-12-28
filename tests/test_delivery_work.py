@@ -44,10 +44,16 @@ def test_budget_requires_independent_approval_and_replay_does_not_duplicate(team
     assert preview["requires_review"] and preview["increase"]
     assert c.post(path + "/preview", json={}).status_code == 409
     assert not items(ap, "budget")
+    assert ok(ap.get(WORK + "?summary=true")) == {"items": [], "open": 0}
     handle(
         c, item, "rebuild", adjustment=adjustment, confirmation=preview["confirmation"]
     )
     (decision,) = items(ap, "budget")
+    summary = ok(ap.get(WORK + "?summary=true"))
+    assert summary["open"] == 1
+    assert summary["items"] == [
+        {k: decision[k] for k in ("id", "reason", "status", "owner", "due", "overdue")}
+    ]
     assert (
         decision["payload"]["requested"]["max_replays"] == 100
         and "adjustment" not in decision["payload"]
@@ -61,6 +67,9 @@ def test_budget_requires_independent_approval_and_replay_does_not_duplicate(team
     assert new["predecessor"]["run_id"] == old["id"] and new["state"] == "ready"
     assert read(c, run) == old
     assert items(c, "budget")[0]["status"] == "linked"
+    remaining = ok(c.get(WORK + "?summary=true"))
+    assert remaining["open"] == ok(c.get(WORK))["open"] == 1
+    assert remaining["items"][0]["id"] == items(c, "evidence")[0]["id"]
     with client_for(app, tenant="hl") as other:
         assert other.get(path).status_code == 404
 
@@ -207,6 +216,8 @@ def test_debug_recurrence_tracks_direct_parent_only(team):
     child = rerun(parent, "v3", 1)
     assert child["outcome"] == "improved" and child["vs_parent"]["regressed"] == 1
     (review,) = items(c, "debug")
+    assert ok(c.get(WORK + "?summary=true"))["open"] == 1
+    assert ok(ap.get(WORK + "?summary=true")) == {"open": 0, "items": []}
     assert ok(c.get(WORK + "/" + review["id"]))["case_id"] == "1"
     assert not items(ap, "debug")
     rerun(parent, "sibling", 1.0)

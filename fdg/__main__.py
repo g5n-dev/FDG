@@ -7,8 +7,6 @@ from pathlib import Path
 
 import uvicorn
 
-from .core import ROOT
-
 HOST = "127.0.0.1"
 
 
@@ -29,7 +27,11 @@ class LocalServer(uvicorn.Server):
 
 def main() -> int:
     os.umask(0o077)
-    folder = os.environ.get("FDG_DATA_DIR", str(ROOT / "var"))
+    # Invalid workspaces and occupied ports should fail before importing the
+    # API, initializing password handling, or touching any business data.
+    folder = os.environ.get(
+        "FDG_DATA_DIR", str(Path(__file__).resolve().parents[1] / "var")
+    )
     data = Path(folder)
     if not folder.strip() or (data.exists() and not data.is_dir()):
         print("数据目录不可用，请检查 FDG_DATA_DIR 后重试。", file=sys.stderr)
@@ -41,7 +43,11 @@ def main() -> int:
     port = int(raw)
     # Hold this exact socket across application startup. A probe followed by
     # reopening the port could start database migrations and jobs in a losing process.
-    with socket.socket() as listener:
+    # asyncio enables TCP_NODELAY on accepted sockets only when the listener
+    # identifies itself as TCP. Protocol 0 can leave small responses buffered.
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP
+    ) as listener:
         if os.name != "nt":
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:

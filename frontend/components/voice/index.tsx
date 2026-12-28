@@ -782,7 +782,7 @@ function Project(
         ))}
         {session.user.mode === 'full' && (
           <>
-            <a href={'#delivery/new/' + encodeURIComponent(projectId) + '/' + version}>交付合同与任务</a>
+            <a href={'#delivery/new/' + encodeURIComponent(projectId) + '/' + version}>指标契约与任务</a>
             <a href={'#delivery/work/' + encodeURIComponent(projectId)}>项目复验待办</a>
           </>
         )}

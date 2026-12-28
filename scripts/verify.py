@@ -699,14 +699,15 @@ def sources():
         paths.extend(folder.glob("*.md"))
     for pattern in ("*.yml", "*.yaml"):
         paths.extend((ROOT / ".github/workflows").glob(pattern))
-    # Tests also read the design example and import the offline Feishu mock.
-    # Avoid watching generated evidence next to these two inputs.
+    # Watch only the examples and simulator read by tests, not generated evidence.
     paths.extend(
         ROOT / name
         for name in (
             "Makefile",
             ".gitignore",
             "examples/booking-optimization.flow.yaml",
+            "examples/delivery.json",
+            "examples/outcomes.json",
             "manual/intent-audit/probe_feishu_depth.py",
         )
     )
