@@ -1,11 +1,13 @@
 """Tenant project delivery, immutable contract editions and versioned task receipts."""
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
 from . import (
+    delivery_dsl as dsl,
     delivery_evidence,
     delivery_hooks,
     delivery_dates,
@@ -20,6 +22,7 @@ from .delivery_store import (
     DB,
     Command,
     Key,
+    Strict,
     U,
     Version,
     events,
@@ -61,6 +64,11 @@ def init(db):
         tenant TEXT,receipt TEXT,contract TEXT,version INTEGER,
         PRIMARY KEY(tenant,receipt));
     """)
+
+
+class Blueprint(Strict):
+    format: Literal["fdg.delivery/v1"]
+    definition: model.Definition
 
 
 class Save(Command):
@@ -211,7 +219,11 @@ def _view(db, u, c, *, summary=False):
         else:
             result["progress"] = progress
     if not summary:
-        result["definition"] = spec
+        result["definition"] = dsl.expand(spec)
+        result["task_actions"] = {
+            t["id"]: dsl.actions(u, c, t)
+            for t in result.get("progress", {}).get("tasks", [])
+        }
         result["events"] = events(db, u["tenant"], "contract", c["id"], c["version"])
         result["measures"] = c["runtime"].get("measures", {})
         if c["state"] == "draft" and spec.get("voice"):
@@ -280,7 +292,16 @@ def detail(ident: str, version: Version, u=U, db=DB):
 
 
 @router.get("/contracts/{ident}/{version}/references/{task_id}/{kind}")
-def references(ident: str, version: Version, task_id: str, kind: str, u=U, db=DB):
+def references(
+    ident: str,
+    version: Version,
+    task_id: str,
+    kind: str,
+    u=U,
+    db=DB,
+    *,
+    reference: Key | None = None,
+):
     human(u, "fde")
     c = _get(db, u, ident, version)
     if c["state"] != "active":
@@ -295,12 +316,26 @@ def references(ident: str, version: Version, task_id: str, kind: str, u=U, db=DB
         for t in model.progress(db, u, c)["tasks"]
     ):
         raise HTTPException(409, "请从可提交的任务选择凭据。")
+    if reference is not None:
+        # Check the selected run even when it is older than the recent list.
+        # Ineligible results are still useful for diagnosing a regression.
+        if kind != "debug" or not dsl.find(task, "comparison"):
+            raise HTTPException(422, "请从版本对照任务核对调试报告。")
+        try:
+            basis = delivery_evidence.resolve(
+                db, u, dict(kind=kind, reference=reference), c["definition"], task
+            )
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            return dict(items=[], blocker=exc.detail)
+        return dict(items=[dict(reference=reference, basis=basis)])
     return {"items": delivery_evidence.recent(db, u, c["definition"], task, kind)}
 
 
-def _save(db, u, body):
+def _prepare(db, u, definition):
     tenant = u["tenant"]
-    spec = body.definition.model_dump()
+    spec = definition.model_dump()
     person(db, tenant, spec["owner"], "fde")
     if spec.get("voice"):
         if u["mode"] != "full":
@@ -318,6 +353,36 @@ def _save(db, u, body):
         spec["tasks"] = model.template(
             spec["start"], spec["end"], spec["owner"], reviewer, clauses
         )
+    return dsl.expand(spec)
+
+
+@router.get("/example")
+def example(u=U):
+    human(u, "fde")
+    path = Path(__file__).resolve().parents[1] / "examples" / "delivery.json"
+    return Blueprint.model_validate_json(path.read_bytes()).model_dump(
+        exclude_unset=True
+    )
+
+
+@router.get("/example/comparison")
+def comparison_example(u=U):
+    human(u, "fde")
+    return dict(baseline_version="v1", records=dsl.EXAMPLE_CASES)
+
+
+@router.post("/preview")
+def preview(body: Blueprint, u=U, db=DB):
+    """Check a definition without creating a project, revision, or operation."""
+    human(u, "fde")
+    spec = _prepare(db, u, body.definition)
+    _validate_plan(db, u, spec)
+    return dict(format=body.format, definition=spec)
+
+
+def _save(db, u, body):
+    tenant = u["tenant"]
+    spec = _prepare(db, u, body.definition)
     if body.id:
         previous = _get(db, u, body.id, body.version)
         _owner(db, u, previous)
@@ -404,14 +469,19 @@ def save(body: Save, u=U, db=DB):
     )
 
 
-def _activate(db, u, c):
-    definition = c["definition"]
+def _validate_plan(db, u, definition):
     model.validate(db, u["tenant"], definition)
+    dsl.check_bindings(db, u, definition)
     if u["mode"] != "full" and any(
         t["evidence"] in ("voice_job", "date", "mapping", "promotion")
         for t in definition["tasks"]
     ):
         raise HTTPException(422, "当前接入模式不支持指定的内部凭据，请调整任务来源。")
+
+
+def _activate(db, u, c):
+    definition = c["definition"]
+    _validate_plan(db, u, definition)
     if definition.get("voice"):
         model.voice_contract(db, u["tenant"], definition)
     old = db.execute(

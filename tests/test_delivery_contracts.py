@@ -429,3 +429,306 @@ def test_editing_after_a_scope_upgrade_does_not_downgrade_full_receipts(team):
     assert c.get(path(draft)).status_code == 404
     remaining = ok(c.get(API))["contracts"]
     assert [x["id"] for x in remaining] == [other["id"]]
+
+
+def blueprint():
+    import json
+    from pathlib import Path
+
+    return json.loads(
+        (Path(__file__).resolve().parents[1] / "examples/delivery.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
+def test_preview_validates_the_same_contract_without_persisting(team):
+    app, fde, ap = team
+    url = API + "/preview"
+    raw = blueprint()
+    assert ok(fde.get(API + "/example")) == raw
+    assert ap.get(API + "/example").status_code == 403
+    assert ap.get(API + "/example/comparison").status_code == 403
+    assert ap.post(url, json=raw).status_code == 403
+    assert fde.post(url, json={**raw, "format": "fdg.delivery/v2"}).status_code == 422
+    assert fde.post(url, json={**raw, "tenant": "hl"}).status_code == 422
+    auto = ok(fde.post(url, json={**raw, "definition": definition()}))
+    assert len(auto["definition"]["tasks"]) == 6
+    assert [t["modules"][0]["stage"] for t in auto["definition"]["tasks"]] == [
+        "scope",
+        "data",
+        "baseline",
+        "improve",
+        "verify",
+        "handover",
+    ]
+    assert auto["definition"]["tasks"][-1]["modules"] == [
+        {"type": "guide", "stage": "handover"},
+        {"type": "signoff"},
+        {"type": "approval"},
+    ]
+    doc = ok(fde.post(url, json=raw))
+    assert doc == ok(fde.post(url, json=doc))
+    assert doc["definition"]["tasks"][1]["modules"][-2]["type"] == "evidence"
+    for i, j, change, code in [
+        (2, 2, {"gold_version": 999}, 409),
+        (2, 2, {"sample_revision": 999}, 409),
+        (3, 1, {"target": "absent"}, 409),
+        (3, 1, {"source": "arbitrary"}, 422),
+        (3, 1, {"baseline_run": "local"}, 422),
+        (3, 1, {"source": "local", "baseline_run": "not-found"}, 404),
+    ]:
+        invalid = deepcopy(doc)
+        invalid["definition"]["tasks"][i]["modules"][j].update(change)
+        assert fde.post(url, json=invalid).status_code == code
+    with client_for(app, tenant="hl") as io:
+        assert io.post(url, json=doc).status_code == 403
+    assert not ok(fde.get(API))["contracts"]
+    with app.state.connect() as db:
+        for table in ("projects", "operations", "events"):
+            assert not db.execute(f"select 1 from delivery_{table}").fetchall()
+    for changes in (
+        {"weight": 1},
+        {"depends": ["T3"]},
+        {"reviewer": "fde"},
+        {"clauses": ["C2"]},
+    ):
+        invalid = deepcopy(doc)
+        invalid["definition"]["tasks"][0].update(changes)
+        assert fde.post(url, json=invalid).status_code == 422
+    base = [{"type": "evidence"}, {"type": "approval"}]
+    for blocks in (
+        [{"type": "script"}, *base],
+        [doc["definition"]["tasks"][2]["modules"][2], *base],
+        [{"type": "criteria", "actions": ["accept"]}, *base],
+        [{"type": "criteria"}, {"type": "criteria"}, *base],
+        [{"type": "checklist", "items": ["x", "x"]}, *base],
+        [{"type": "checklist", "items": ["x\ny"]}, *base],
+        [{"type": "checklist", "items": []}, *base],
+        [{"type": "criteria"}, base[0]],
+        [{"type": "signoff"}, base[1]],
+        base[::-1],
+        [],
+    ):
+        invalid = deepcopy(doc)
+        invalid["definition"]["tasks"][0]["modules"] = blocks
+        assert fde.post(url, json=invalid).status_code == 422
+        post(fde, URL, 422, definition=invalid["definition"])
+    assert not ok(fde.get(API))["contracts"]
+
+
+def test_dsl_example_checks_actions_and_evidence_cascade(team):
+    app, fde, ap = team
+    spec = ok(fde.post(API + "/preview", json=blueprint()))["definition"]
+    d = post(fde, URL, definition=spec)
+    assert d["definition"] == spec and not d["task_actions"]
+    c = act(fde, d, "activate")
+    assert c["task_actions"]["T1"] == ["submit"] and not c["task_actions"]["T2"]
+    submit(fde, c, 1, 422, checks=["未配置的核对项"])
+    for i in (1, 2):
+        c = accept(ap, submit(fde, c, i), i)
+    items = spec["tasks"][2]["modules"][3]["items"]
+
+    def evaluate(**fields):
+        request = dict(sample_revision=1, gold_version=1, **fields)
+        return ok(fde.post("/api/samples/MC-01/evaluate", json=request))["id"]
+
+    def attach(i, kind, ref, expected=200, checks=None):
+        return act(
+            fde,
+            c,
+            "submit",
+            expected,
+            task=f"T{i}",
+            evidence=dict(kind=kind, reference=ref, note="已核实", checks=checks or []),
+        )
+
+    run = evaluate()
+    for missing in ([], items[:1], items[::-1], items + ["其他"]):
+        attach(3, "evaluation", run, 422, missing)
+    for other in (evaluate(mode="io"), evaluate(fields=["日期"])):
+        attach(3, "evaluation", other, 409, items)
+    submit(fde, c, 3, 422, checks=items)
+    c = attach(3, "evaluation", run, checks=items)
+    assert c["task_actions"]["T3"] == ["withdraw"]
+    review = ok(ap.get(path(c)))
+    assert review["task_actions"]["T3"] == ["accept", "reject"]
+    assert review["progress"]["tasks"][2]["claim"]["proof"]["checks"] == items
+    assert review["progress"]["tasks"][2]["claim"]["assessment"] == dict(
+        kind="evaluation", passed=1, known=3, total=3, failed=2, unknown=0, errors=0
+    )
+    with client_for(app, "auditor") as auditor:
+        assert not any(ok(auditor.get(path(c)))["task_actions"].values())
+    c = accept(ap, c, 3)
+    from tests.test_debug_workspace import batch
+
+    def compare(**fields):
+        body = {**batch(fde), **fields}
+        return ok(fde.post("/api/debug/runs", json=body))["id"]
+
+    attach(4, "debug", compare(), 409)
+    compare_rows = [{"id": "case", "a": "正", "b": "正", "c": "误"}]
+    changed = compare(
+        source="example",
+        mapping=dict(case_id="id", expected="a", baseline="b", candidate="c"),
+        records=compare_rows,
+    )
+    attach(4, "debug", changed, 409)
+    attach(4, "debug", compare(source="example"), 409)
+    example = ok(fde.get(API + "/example/comparison"))
+    names = ("case_id", "expected", "baseline", "candidate")
+    example.update(source="example", mapping={k: k for k in names})
+    original = compare(**example)
+    attach(4, "debug", original, 409)
+    for row in example["records"]:
+        row["candidate"] = row["expected"]
+    altered = deepcopy(example)
+    altered["records"][0]["baseline"] = "其他"
+    attach(4, "debug", compare(**altered), 409)
+    candidate = compare(**example, parent_id=original, candidate_version="v3")
+    c = accept(ap, attach(4, "debug", candidate), 4)
+    assert c["progress"]["tasks"][3]["claim"]["assessment"] == dict(
+        kind="debug",
+        fixed=1,
+        regressed=0,
+        missing=0,
+        paired=4,
+        total=4,
+        baseline_correct=3,
+        candidate_correct=4,
+        previous=dict(
+            paired=3,
+            previous_correct=2,
+            candidate_correct=3,
+            fixed=1,
+            regressed=0,
+            gained=1,
+            lost=0,
+        ),
+    )
+    assert "周六" not in str(c["events"])
+    c = measure(fde, c, "C1", through=spec["end"], total=12)
+    assert not c["task_actions"]["T5"] and c["progress"]["weight"] == 60
+    c = measure(fde, c, "C1", through=spec["end"])
+    c = accept(ap, submit(fde, c, 5, checks=spec["tasks"][4]["modules"][2]["items"]), 5)
+    c = submit(fde, c, 6, signer=spec["signatory"], received="2026-04-02")
+    assert c["progress"]["submitted"] == 6 and c["progress"]["weight"] == 85
+    c = accept(ap, c, 6)
+    assert c["progress"]["weight"] == 100
+    assert c["progress"]["status"] == "demo" and not c["progress"]["fulfilled"]
+    c = act(fde, c, "withdraw", task="T3", note="重新检查样本")
+    assert c["progress"]["weight"] == 25
+    v2 = post(fde, URL, definition=spec, **keys(c), revise=True)
+    act(fde, v2, "activate")
+    assert not any(ok(fde.get(path(c)))["task_actions"].values())
+
+
+def test_pinned_debug_run_freezes_the_entire_local_basis(team):
+    from tests.test_debug_workspace import batch
+
+    _, fde, ap = team
+    body = batch(fde)
+    ref = ok(fde.post("/api/debug/runs", json=body))["id"]
+    doc = blueprint()
+    tasks = doc["definition"]["tasks"]
+    block = tasks[3]["modules"][1]
+    block.update(source="local", baseline_run=ref)
+    tasks[0].update(evidence="debug", modules=[block, *tasks[0]["modules"][-2:]])
+    spec = ok(fde.post(API + "/preview", json=doc))["definition"]
+    c = act(fde, post(fde, URL, definition=spec), "activate")
+    assert not c["progress"]["report"]["demo"]
+    lookup = path(c) + "/references/T1/debug"
+    assert ap.get(lookup, params={"reference": ref}).status_code == 403
+    assert fde.get(lookup, params={"reference": "absent"}).status_code == 404
+    for k in ("单号", "原版", "标准"):
+        other = deepcopy(body)
+        other["records"][0][k] = "不同"
+        run = ok(fde.post("/api/debug/runs", json=other))["id"]
+        check = ok(fde.get(lookup, params={"reference": run}))
+        assert not check["items"] and "基线" in check["blocker"]
+        act(
+            fde,
+            c,
+            "submit",
+            409,
+            task="T1",
+            evidence=dict(kind="debug", reference=run, note="不同依据"),
+        )
+    body.update(candidate_version="v3", parent_id=ref)
+    run = ok(fde.post("/api/debug/runs", json=body))["id"]
+    (chosen,) = ok(fde.get(lookup, params={"reference": run}))["items"]
+    assert chosen["reference"] == run and set(chosen) == {"reference", "basis"}
+    c = act(
+        fde,
+        c,
+        "submit",
+        task="T1",
+        evidence=dict(kind="debug", **chosen, note="自备基线"),
+    )
+    assert accept(ap, c, 1)["progress"]["weight"] == 10
+
+
+def test_old_delivery_requests_and_frozen_tasks_need_no_migration(team):
+    from fdg.core import dump
+    from fdg.delivery import Action, Save
+
+    app, fde, ap = team
+    d = post(fde, URL, definition=definition())
+    spec = deepcopy(d["definition"])
+    for task in spec["tasks"]:
+        del task["modules"]
+    old = dump(spec)
+    # Same normalized payload as before the two optional fields existed.
+    payload = Save(definition=spec, operation="repeat-request").model_dump()
+    assert "modules" not in payload["definition"]["tasks"][0]
+    cmd = Action(
+        action="submit", revision=1, operation="old-proof", evidence=proof("T1")
+    )
+    assert "checks" not in cmd.model_dump()["evidence"]
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "update delivery_contracts set definition=? where id=?", (old, d["id"])
+        )
+    c = act(fde, d, "activate")
+    assert c["definition"]["tasks"][0]["modules"][0]["type"] == "evidence"
+    c = accept(ap, submit(fde, c, 1), 1)
+    assert c["progress"]["weight"] == 10
+    with app.state.connect() as db:
+        assert (
+            db.execute(
+                "select definition from delivery_contracts where id=?", (c["id"],)
+            ).fetchone()[0]
+            == old
+        )
+
+
+def test_io_baseline_keeps_the_unseen_checkpoint_in_coverage(team):
+    _, fde, ap = team
+    doc = blueprint()
+    tasks = doc["definition"]["tasks"]
+    block = tasks[2]["modules"][2]
+    block["mode"] = "io"
+    tasks[0].update(evidence="evaluation", modules=[block, *tasks[0]["modules"][-2:]])
+    spec = ok(fde.post(API + "/preview", json=doc))["definition"]
+    c = act(fde, post(fde, URL, definition=spec), "activate")
+    saved = ok(
+        fde.post(
+            "/api/samples/MC-01/evaluate",
+            json={"sample_revision": 1, "gold_version": 1, "mode": "io"},
+        )
+    )
+    report = saved["report"]
+    assert report["pass_rate"] == 1 / 2 and report["coverage"] == 2 / 3
+    assert report["checks"][0]["result"] == "unknown"
+    assert not any(report["checks"][0]["actual"].values())
+    c = act(
+        fde,
+        c,
+        "submit",
+        task="T1",
+        evidence=dict(kind="evaluation", reference=saved["id"], note="单列内部状态"),
+    )
+    claim = ok(ap.get(path(c)))["progress"]["tasks"][0]["claim"]
+    assert claim["assessment"] == dict(
+        kind="evaluation", passed=1, known=2, total=3, failed=1, unknown=1, errors=0
+    )

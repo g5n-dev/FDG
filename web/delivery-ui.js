@@ -180,8 +180,8 @@ export const proofKinds = {
   date: '日期独立验收',
   promotion: '已核实外部回执',
 }
-export function download(content, name) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }))
+export function download(content, name, type = 'text/markdown') {
+  const url = URL.createObjectURL(new Blob([content], { type: type + ';charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

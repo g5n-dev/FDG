@@ -2,6 +2,7 @@
 
 from fastapi import HTTPException
 
+from . import delivery_dsl as dsl
 from .core import load, visible_sample
 from .delivery_store import stamp
 
@@ -13,7 +14,7 @@ def _passed_voice_review(rows):
     return bool(gated) and not any(metric_issue(r) for r in rows)
 
 
-def resolve(db, user, proof, definition, task):
+def resolve(db, user, proof, definition, task, *, assessment=None):
     """Read live evidence through the same tenant/actor visibility boundaries as its producer."""
     tenant = user["tenant"]
     ref = proof["reference"]
@@ -55,6 +56,17 @@ def resolve(db, user, proof, definition, task):
                 report = load(row["report"])
                 if not isinstance(report, dict):
                     raise HTTPException(409, "正式评测报告不可核对。")
+                plan = dsl.find(task, "evaluation")
+                if plan and (
+                    row["sample_id"] != plan["sample"]
+                    or row["revision"] != plan["sample_revision"]
+                    or row["gold_version"] != plan["gold_version"]
+                    or report.get("mode") != plan["mode"]
+                    or report.get("partial")
+                ):
+                    raise HTTPException(
+                        409, "请按任务指定的样本、金标版本和证据范围完成全字段评测。"
+                    )
                 current, _ = evaluate(
                     db,
                     user,
@@ -80,6 +92,21 @@ def resolve(db, user, proof, definition, task):
                     raise HTTPException(
                         409, "评测依据已变化或未达到独立复测的完整通过条件。"
                     )
+                if plan and assessment is not None:
+                    assessment.update(
+                        kind=kind,
+                        **{
+                            k: report[k]
+                            for k in (
+                                "passed",
+                                "known",
+                                "total",
+                                "failed",
+                                "unknown",
+                                "errors",
+                            )
+                        },
+                    )
             return stamp(
                 [
                     kind,
@@ -91,15 +118,29 @@ def resolve(db, user, proof, definition, task):
     elif kind == "debug":
         from . import debug_workspace as debug
 
-        row = db.execute(
-            "SELECT meta,target,binding FROM debug_runs WHERE tenant=? AND id=? AND author=?",
-            (tenant, ref, user["id"]),
-        ).fetchone()
-        if not row or not debug._valid(row, debug._targets(db, user)):
-            raise HTTPException(404, "未找到当前授权范围内的调试报告。")
-        meta = load(row["meta"])
+        targets = debug._targets(db, user)
+        meta, cases = debug._read_run(db, user, targets, ref)
+        plan = dsl.find(task, "comparison")
+        if plan:
+            if meta["target"] != plan["target"] or meta["source"] != plan["source"]:
+                raise HTTPException(409, "对照报告的目标或样本来源与任务不符。")
+            if plan["source"] == "example" and (
+                meta["baseline_version"] != "v1"
+                or debug._basis(cases) != debug._basis(dsl.EXAMPLE_CASES)
+            ):
+                raise HTTPException(409, "请使用本次演练约定的原版、业务编号与预期。")
+            if baseline := plan.get("baseline_run"):
+                parent, original = debug._read_run(db, user, targets, baseline)
+                if (
+                    parent["source"] != "local"
+                    or parent["target"] != plan["target"]
+                    or parent["baseline_version"] != meta["baseline_version"]
+                    or debug._basis(original) != debug._basis(cases)
+                ):
+                    raise HTTPException(409, "对照报告变更了任务约定的基线或样本。")
+            meta, _ = debug._with_parent(db, user, targets, meta, cases)
         if meta["outcome"] != "incomplete" and not (
-            review
+            (review or (plan and plan["require_no_regression"]))
             and (
                 meta["outcome"] == "regression"
                 or meta["summary"].get("regressed")
@@ -109,7 +150,38 @@ def resolve(db, user, proof, definition, task):
                 )
             )
         ):
+            if plan and assessment is not None:
+                assessment.update(
+                    kind=kind,
+                    **{
+                        k: meta["summary"][k]
+                        for k in (
+                            "paired",
+                            "total",
+                            "baseline_correct",
+                            "candidate_correct",
+                            "fixed",
+                            "regressed",
+                            "missing",
+                        )
+                    },
+                )
+                if previous := meta.get("vs_parent"):
+                    assessment["previous"] = {
+                        key: previous[key]
+                        for key in (
+                            "paired",
+                            "previous_correct",
+                            "candidate_correct",
+                            "fixed",
+                            "regressed",
+                            "gained",
+                            "lost",
+                        )
+                    }
             return stamp([kind, ref, meta["binding"]])
+        if plan:
+            raise HTTPException(409, "本次对照存在缺证或未消除的退化，请核对后复跑。")
     elif kind == "voice_job":
         from .voice_assessment_runs import _scope
 

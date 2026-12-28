@@ -1,0 +1,139 @@
+{
+  "format": "fdg.delivery/v1",
+  "definition": {
+    "customer": "合成客户",
+    "project": "预约客服",
+    "number": "DEMO-042",
+    "title": "预约改期验收",
+    "owner": "fde",
+    "signatory": "客户代表",
+    "start": "2026-03-01",
+    "end": "2026-03-31",
+    "reason": "本机演练，仅使用合成凭据",
+    "clauses": [
+      {
+        "id": "C1",
+        "title": "4.2 预约改期",
+        "scope": "全期有效改期请求，以预约系统的最终回执核对日期与时段",
+        "metric": "改期成功率",
+        "unit": "笔",
+        "op": "gte",
+        "threshold": 80,
+        "minimum": 10,
+        "coverage": 90
+      }
+    ],
+    "tasks": [
+      {
+        "id": "T1",
+        "name": "确认验收范围",
+        "clauses": ["C1"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-01",
+        "weight": 10,
+        "deliverable": "双方确认的统计口径",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "scope"},
+          {"type": "criteria"},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T2",
+        "name": "业务建模",
+        "clauses": ["C1"],
+        "depends": ["T1"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-08",
+        "weight": 15,
+        "deliverable": "改期请求与业务回执的配对规则",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "data"},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T3",
+        "name": "基线评测",
+        "clauses": ["C1"],
+        "depends": ["T2"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-16",
+        "weight": 15,
+        "deliverable": "基线评测报告与缺证清单",
+        "evidence": "evaluation",
+        "modules": [
+          {"type": "guide", "stage": "baseline"},
+          {"type": "criteria"},
+          {"type": "evaluation", "sample": "MC-01", "sample_revision": 1, "gold_version": 1, "mode": "full"},
+          {"type": "checklist", "items": ["已核对日期与时段", "缺少回执的请求已单列"]},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T4",
+        "name": "整改与补证",
+        "clauses": ["C1"],
+        "depends": ["T3"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-03-23",
+        "weight": 20,
+        "deliverable": "同批请求的版本对照报告，补齐缺证并排除退化",
+        "evidence": "debug",
+        "modules": [
+          {"type": "guide", "stage": "improve"},
+          {"type": "comparison", "target": "service", "source": "example", "require_no_regression": true},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T5",
+        "name": "独立复测",
+        "kind": "review",
+        "clauses": ["C1"],
+        "depends": ["T4"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-04-01",
+        "weight": 25,
+        "deliverable": "覆盖考核期末的独立复测报告",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "verify"},
+          {"type": "criteria"},
+          {"type": "checklist", "items": ["独立复测样本与开发集已隔离", "已核对全期台账与业务回执"]},
+          {"type": "evidence"},
+          {"type": "approval"}
+        ]
+      },
+      {
+        "id": "T6",
+        "name": "客户签收",
+        "kind": "signoff",
+        "clauses": ["C1"],
+        "depends": ["T5"],
+        "owner": "fde",
+        "reviewer": "approver",
+        "due": "2026-04-02",
+        "weight": 15,
+        "deliverable": "本合同版本的外部签收回执",
+        "evidence": "document",
+        "modules": [
+          {"type": "guide", "stage": "handover"},
+          {"type": "signoff"},
+          {"type": "approval"}
+        ]
+      }
+    ]
+  }
+}

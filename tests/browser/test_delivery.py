@@ -1,6 +1,7 @@
 """Two independent operators use real delivery APIs on each exported workbench."""
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -359,3 +360,316 @@ def test_voice_contract_reuses_version_and_actual_denominator(
     view(page, fdg_url, "/new/" + pid)
     expect(page.locator(".dl-root")).to_contain_text("该合同已登记")
     expect(page.locator("[data-editor]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_delivery_dsl_preview_form_roundtrip_and_checklist(fdg_url, logged_page, width):
+    import json
+    from tests.test_delivery_contracts import blueprint
+
+    page = logged_page(width=width)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    view(page, fdg_url, "/new")
+    command(page, "编辑 DSL")
+    source = page.locator("#dl-source")
+    use = page.get_by_role("button", name="应用到表单")
+    expect(use).to_be_disabled()
+    command(page, "填入示例")
+    expect(source).to_have_value(re.compile("DEMO-042"))
+    assert json.loads(source.input_value()) == blueprint()
+    command(page, "校验并预览")
+    picker = page.locator("[name=previewTask]")
+    picker.select_option("T3")
+    sample = page.locator("[data-surface]")
+    expect(sample).to_contain_text("改期成功率 ≥ 80%")
+    expect(sample.locator("[data-confirm]")).to_have_count(2)
+    expect(sample.locator("[data-confirm]").first).to_be_disabled()
+    assert source.evaluate("node => node.scrollTop > 0")
+    fits(page)
+    picture(page, "dsl")
+    picker.select_option("T6")
+    expect(sample.locator("[name=signer]")).to_have_value("客户代表")
+    expect(sample.locator("[name=received]")).to_be_disabled()
+    source.fill("{")
+    expect(use).to_be_disabled()
+    expect(sample).to_have_count(0)
+    command(page, "校验并预览")
+    expect(page.locator("[data-dl-error]")).to_contain_text("JSON 格式有误")
+    doc = blueprint()
+    tasks = doc["definition"]["tasks"]
+    tasks[0]["modules"].insert(
+        1, {"type": "checklist", "items": ["核对 <日期>", "时段已确认"]}
+    )
+    page.locator("[data-file]").set_input_files(
+        {
+            "name": "delivery.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(doc, ensure_ascii=False).encode(),
+        }
+    )
+    expect(source).to_have_value(re.compile("时段已确认"))
+    command(page, "校验并预览")
+    expect(use).to_be_enabled()
+    expect(sample).to_contain_text("核对 <日期>")
+    expect(sample.locator("日期")).to_have_count(0)
+    use.click()
+    first = page.locator("[data-task=T1]")
+    first.locator("summary").click()
+    expect(first.locator("[data-list]")).to_have_value("核对 <日期>\n时段已确认")
+    first.locator("[data-list]").fill("核对 <日期>\n时段与回执一致")
+    command(page, "编辑 DSL")
+    saved = json.loads(source.input_value())["definition"]
+    assert saved["tasks"][0]["modules"][1]["items"] == ["核对 <日期>", "时段与回执一致"]
+    command(page, "取消编辑")
+    command(page, "保存草稿")
+    row = page.locator("[data-task-row=T1]")
+    expect(row).to_be_visible()
+    with page.expect_download() as download:
+        command(page, "导出 DSL")
+    exported = json.loads(download.value.path().read_text(encoding="utf-8"))
+    assert exported == {"format": "fdg.delivery/v1", "definition": saved}
+    command(page, "启用本版")
+    confirm(page, "确认启用")
+    row.get_by_role("button", name="提交凭据").click()
+    box = page.get_by_role("dialog")
+    box.locator("[name=reference]").fill("DSL-01")
+    box.locator("[name=note]").fill("按原始凭据核对")
+    box.get_by_role("button", name="提交独立验收").click()
+    expect(box).to_be_visible()
+    box.get_by_label("核对 <日期>").check()
+    box.get_by_label("时段与回执一致").check()
+    confirm(page, "提交独立验收")
+    expect(row).to_contain_text("执行人已核对")
+    reviewer = logged_page("approver", width=width)
+    reviewer.goto(page.url)
+    review = reviewer.locator("[data-task-row=T1]")
+    expect(review.get_by_text("时段与回执一致", exact=True)).to_be_visible()
+    review.get_by_role("button", name="验收通过").click()
+    reviewer.get_by_role("dialog").locator("[name=note]").fill("已核实")
+    confirm(reviewer, "验收通过")
+    expect(review).to_contain_text("已验收")
+    fits(reviewer)
+    assert not errors
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
+    fdg_url, logged_page, tmp_path, width
+):
+    from tests.test_delivery_contracts import accept, act, blueprint, submit
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde, client_for(app, "approver") as ap:
+        draft = post(fde, URL, definition=blueprint()["definition"])
+        current = act(fde, draft, "activate")
+        for i in (1, 2):
+            current = accept(ap, submit(fde, current, i), i)
+    page = logged_page(width=width, height=1150)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    path = "/contract/" + current["id"] + "/1"
+    view(page, fdg_url, path)
+    page.get_by_role("link", name="开始评测").click()
+    command(page, "预览判定")
+    panel = page.get_by_role("region", name="评测结果")
+    expect(panel).to_contain_text("第 2 轮的「保存状态」")
+    expect(panel).to_contain_text("第 4 轮恢复")
+    expect(panel).to_contain_text("1 / 3")
+    fits(page)
+    picture(page, "baseline")
+    command(page, "失败 2")
+    expect(panel.locator("li:visible")).to_have_count(2)
+    audit = panel.locator("[data-audit]")
+    audit.locator("summary").click()
+    expect(audit).to_contain_text("通过率 1 ÷ 3 = 33.33%")
+    expect(audit).to_contain_text("覆盖率 3 ÷ 3 = 100%")
+    field = audit.get_by_role("combobox", name="跟踪字段")
+    field.select_option(label="日期")
+    observed = audit.locator(".dl-trail b")
+    expect(observed).to_have_text(["周六", "周六", "周日"])
+    expect(audit).to_contain_text("精确匹配")
+    field.select_option(label="时刻")
+    expect(observed).to_have_text(["09:00"] * 3)
+    expect(panel.locator("li:visible")).to_have_count(2)
+    fits(page)
+    command(page, "保存评测报告")
+    command(page, "用此报告提交")
+    box = page.get_by_role("dialog")
+    expect(box.locator("[name=reference]")).to_have_value(re.compile("^eval_"))
+    expect(box.locator("[name=reference]")).not_to_be_editable()
+    box.locator("[name=note]").fill("已核对，说明由执行人填写")
+    for check in box.get_by_role("checkbox").all():
+        check.check()
+    confirm(page, "提交独立验收")
+    expect(page.locator("[data-task-row=T3]")).to_contain_text("待验收")
+    reviewer = logged_page("approver", width=width)
+    view(reviewer, fdg_url, path)
+    expect(reviewer.get_by_role("link", name="开始评测")).to_have_count(0)
+    expect(reviewer.locator("[data-task-row=T3]")).to_contain_text(
+        "系统复核 · 检查点通过 1/3"
+    )
+    command(reviewer, "验收通过")
+    reviewer.get_by_role("dialog").locator("[name=note]").fill("已复核基线偏差")
+    confirm(reviewer, "验收通过")
+    expect(reviewer.locator("[data-task-row=T3]")).to_contain_text("已验收")
+    page.reload()
+    page.get_by_role("link", name="版本对照", exact=True).click()
+    command(page, "运行示例对照")
+    expect(panel).to_contain_text("修复 1 笔 · 退化 1 笔")
+    expect(panel).to_contain_text("共同可判 3 / 4")
+    expect(panel.get_by_role("button", name="用此报告提交")).to_have_count(0)
+    fits(page)
+    picture(page, "comparison")
+    command(page, "退化 1")
+    expect(panel.locator("li:visible")).to_have_text(re.compile("R-03"))
+    command(page, "缺证 1")
+    expect(panel.locator("li:visible")).to_have_text(re.compile("R-04"))
+    command(page, "用补证样例复跑 v3")
+    expect(panel).to_contain_text("新增可比 1 笔")
+    expect(panel).to_contain_text("4 / 4")
+    command(page, "修复 1")
+    expect(panel.locator("li:visible")).to_contain_text("R-01")
+    command(page, "与上轮 v2 比")
+    expect(panel).to_contain_text("共同可判 3 / 4")
+    expect(panel.locator("li:visible")).to_have_count(4)
+    command(page, "修复 1")
+    expect(panel.locator("li:visible")).to_contain_text("R-03")
+    command(page, "新增可比 1")
+    expect(panel.locator("li:visible")).to_contain_text("R-04")
+    expect(panel.locator("li:visible")).to_contain_text("上轮缺证")
+    command(page, "与原版 v1 比")
+    expect(panel).to_contain_text("共同可判 4 / 4")
+    expect(panel.locator("li:visible")).to_have_count(4)
+    fits(page)
+    command(page, "用此报告提交")
+    expect(box.locator("[name=reference]")).to_have_value(re.compile("^dbg_"))
+    confirm(page, "提交独立验收")
+    expect(page.locator("[data-task-row=T4]")).to_contain_text("待验收")
+    expect(page.locator("[data-task-row=T5]")).to_contain_text("等待前置任务 T4")
+    reviewer.reload()
+    expect(reviewer.locator("[data-task-row=T4]")).to_contain_text(
+        "系统复核 · 共同可判 4/4"
+    )
+    expect(reviewer.locator("[data-task-row=T4]")).to_contain_text(
+        "较上轮 · 共同可判 3/4 · 正确 2 → 3 · 修复 1 · 退化 0 · 新增可比 1"
+    )
+    expect(reviewer.locator("[data-task-row=T4]")).not_to_contain_text("周六")
+    command(reviewer, "验收通过")
+    expect(reviewer.get_by_role("dialog")).to_contain_text("较上轮 · 共同可判 3/4")
+    reviewer.get_by_role("dialog").locator("[name=note]").fill("已核对退化和缺证")
+    confirm(reviewer, "验收通过")
+    expect(reviewer.locator("[data-task-row=T4]")).to_contain_text("已验收")
+    page.reload()
+    command(page, "登记统计")
+    estimate = box.locator("[data-estimate]")
+    box.locator("[name=total]").fill("1000000")
+    box.locator("[name=known]").fill("899999")
+    box.locator("[name=numerator]").fill("800000")
+    expect(estimate).to_contain_text("89.9999%")
+    expect(estimate).to_contain_text("覆盖率不足")
+    for key, value in (("total", "12"), ("known", "10"), ("numerator", "11")):
+        box.locator(f"[name={key}]").fill(value)
+    expect(estimate).to_contain_text("请核对数量")
+    box.locator("[name=numerator]").fill("8")
+    expect(estimate).to_contain_text("8/10 = 80%")
+    expect(estimate).to_contain_text("10/12 = 83.33%")
+    expect(estimate).to_contain_text("覆盖率不足")
+    box.locator("[name=reference]").fill("去重前台账")
+    confirm(page, "登记并核对")
+    t5 = page.locator("[data-task-row=T5]")
+    expect(t5).to_contain_text("全期指标未全部达标")
+    expect(t5.get_by_role("button", name="提交凭据")).to_have_count(0)
+    command(page, "核对全期指标")
+    expect(page.locator("#dl-measures")).to_be_focused()
+    command(page, "登记统计")
+    box.locator("[name=total]").fill("11")
+    expect(estimate).to_contain_text("10/11 = 90.91%")
+    expect(estimate).to_contain_text("预计满足本条")
+    box.locator("[name=reference]").fill("同一业务编号重复入账，已核对原始回执")
+    confirm(page, "登记并核对")
+    expect(t5.get_by_role("button", name="提交凭据")).to_be_visible()
+    fits(page)
+    assert not errors
+
+
+def test_io_field_history_keeps_the_hidden_turn_unknown(fdg_url, logged_page, tmp_path):
+    from tests.test_delivery_contracts import accept, act, blueprint, submit
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde, client_for(app, "approver") as ap:
+        spec = blueprint()["definition"]
+        spec["tasks"][2]["modules"][2]["mode"] = "io"
+        current = act(fde, post(fde, URL, definition=spec), "activate")
+        for i in (1, 2):
+            current = accept(ap, submit(fde, current, i), i)
+    page = logged_page(width=390)
+    view(page, fdg_url, "/contract/" + current["id"] + "/1")
+    page.get_by_role("link", name="开始评测").click()
+    command(page, "预览判定")
+    panel = page.get_by_role("region", name="评测结果")
+    expect(panel).to_contain_text("第 3 轮的「对外回复」")
+    command(page, "缺证 1")
+    hidden = panel.locator("li:visible")
+    expect(hidden).to_contain_text("第 2 轮")
+    expect(hidden).not_to_contain_text("周六")
+    panel.locator("[data-audit] summary").click()
+    expect(panel).to_contain_text("通过率 1 ÷ 2 = 50%")
+    expect(panel).to_contain_text("覆盖率 2 ÷ 3 = 66.67%")
+    panel.get_by_role("combobox", name="跟踪字段").select_option(label="日期")
+    expect(panel.locator(".dl-trail b")).to_have_text(["未知", "周六", "周日"])
+    fits(page)
+
+
+def test_comparison_rechecks_the_selected_local_batch(fdg_url, logged_page, tmp_path):
+    from copy import deepcopy
+
+    from tests.test_debug_workspace import batch, ok
+    from tests.test_delivery_contracts import act, blueprint
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde:
+        body = deepcopy(batch(fde))
+        body["records"][0].update({"标准": "完成", "新版": "完成"})
+        baseline = ok(fde.post("/api/debug/runs", json=body))
+        original = baseline["id"]
+        # Identical scores, but the other report replaced False with 0.
+        other = deepcopy(body)
+        other["records"][0]["原版"] = 0
+        swapped = ok(fde.post("/api/debug/runs", json=other))
+        changed = swapped["id"]
+        assert original != changed and swapped["summary"] == baseline["summary"]
+        spec = blueprint()["definition"]
+        first = spec["tasks"][0]
+        module = spec["tasks"][3]["modules"][1]
+        module.update(source="local", baseline_run=original)
+        first.update(evidence="debug", modules=[module, *first["modules"][-2:]])
+        current = act(fde, post(fde, URL, definition=spec), "activate")
+
+    page = logged_page(width=390)
+    view(page, fdg_url, "/contract/" + current["id"] + "/1")
+    page.locator("[data-task-row=T1]").get_by_role("link", name="版本对照").click()
+    follow = page.get_by_role("link", name="按约定基线复跑")
+    expect(follow).to_have_attribute("href", re.compile("parent=" + original))
+    picker = page.get_by_role("combobox", name="已有报告", exact=True)
+    expect(picker).to_contain_text(original[-8:])
+    expect(picker).to_contain_text(changed[-8:])
+    panel = page.get_by_role("region", name="评测结果")
+    ready = panel.get_by_role("button", name="用此报告提交")
+    picker.select_option(original)
+    command(page, "查看报告")
+    expect(ready).to_be_visible()
+    picker.select_option(changed)
+    expect(ready).to_have_count(0)
+    command(page, "查看报告")
+    expect(panel).to_contain_text("变更了任务约定的基线或样本")
+    expect(ready).to_have_count(0)
+    fits(page)
+    picker.select_option(original)
+    command(page, "查看报告")
+    ready.click()
+    expect(page.get_by_role("dialog").locator("[name=reference]")).to_have_value(
+        original
+    )
+    confirm(page, "提交独立验收")
+    expect(page.locator("[data-task-row=T1]")).to_contain_text("待验收")

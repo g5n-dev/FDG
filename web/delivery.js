@@ -14,6 +14,7 @@ export const pageLabels = {
 const selectedPage = {
   contract: 'contracts',
   edit: 'contracts',
+  evaluate: 'contracts',
   new: 'contracts',
   revise: 'contracts',
   proposal: 'work',
@@ -156,7 +157,8 @@ export async function render(ctx) {
     if (crypto.subtle) {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
       slot =
-        'fdg:delivery:' + Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('')
+        'fdg:delivery:' +
+        Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('')
       try {
         token = token || sessionStorage.getItem(slot)
       } catch {}
@@ -222,7 +224,7 @@ export async function render(ctx) {
   }
   if (['home', 'contracts', 'tasks'].includes(route)) return overview(page)
   if (['new', 'edit', 'revise'].includes(route) && user.role === 'fde') return editContract(page)
-  if (route === 'contract') return contractPage(page)
+  if (route === 'contract' || (route === 'evaluate' && user.role === 'fde')) return contractPage(page)
   if (route === 'work') return workPage(page)
   if (route === 'proposal') return proposalPage(page)
   if (route === 'date') return datePage(page)

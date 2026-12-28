@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import HTTPException
 from pydantic import Field, model_validator
 
+from . import delivery_dsl as dsl
 from .delivery_evidence import resolve
 from .delivery_store import Day, Key, Strict, Text, Version, person, stamp, today
 
@@ -41,6 +42,10 @@ class Task(Strict):
     depends: list[Code] = Field(default_factory=list, max_length=60)
     clauses: list[Code] = Field(min_length=1, max_length=30)
     kind: Literal["work", "review", "signoff"] = "work"
+    # Keep requests without DSL fields byte-compatible with the retry ledger.
+    modules: list[dsl.Module] | None = Field(
+        default=None, min_length=2, max_length=6, exclude_if=lambda v: v is None
+    )
     evidence: Literal[
         "any",
         "document",
@@ -105,6 +110,9 @@ class Evidence(Strict):
     note: Text
     received: Day | None = None
     signer: Key | None = None
+    checks: list[Key] = Field(
+        default_factory=list, max_length=12, exclude_if=lambda v: not v
+    )
 
 
 class Measure(Strict):
@@ -139,15 +147,21 @@ def template(start, end, owner, reviewer, clauses):
             clauses=clauses,
             depends=[f"T{i - 1}"] if i > 1 else [],
             evidence="document" if i == 6 else "any",
+            modules=[
+                {"type": "guide", "stage": stage},
+                *([{"type": "criteria"}] if stage in ("scope", "verify") else []),
+                {"type": "signoff" if kind == "signoff" else "evidence"},
+                {"type": "approval"},
+            ],
         )
-        for i, (name, weight, kind, result) in enumerate(
+        for i, (name, weight, kind, result, stage) in enumerate(
             [
-                ("确认合同与验收范围", 10, "work", "双方确认的条款与验收口径"),
-                ("业务系统与数据建模", 15, "work", "租户业务映射、字段与用例"),
-                ("基线评测", 15, "work", "基线评测报告与缺证清单"),
-                ("整改与补证", 20, "work", "整改版本及补证回执"),
-                ("独立复测", 25, "review", "逐条复核合同期报告及护栏"),
-                ("客户签收", 15, "signoff", "客户代表签收凭据编号"),
+                ("确认合同与验收范围", 10, "work", "双方确认的条款与验收口径", "scope"),
+                ("业务系统与数据建模", 15, "work", "租户业务映射、字段与用例", "data"),
+                ("基线评测", 15, "work", "基线评测报告与缺证清单", "baseline"),
+                ("整改与补证", 20, "work", "整改版本及补证回执", "improve"),
+                ("独立复测", 25, "review", "逐条复核合同期报告及护栏", "verify"),
+                ("客户签收", 15, "signoff", "客户代表签收凭据编号", "handover"),
             ],
             1,
         )
@@ -183,6 +197,7 @@ def validate(db, tenant, definition):
         raise HTTPException(422, "所有必交任务的验收权重合计必须为 100%。")
     ordered, parents = graph(tasks)
     for t in tasks:
+        dsl.modules(t)
         if (
             not set(t["clauses"]) <= clauses
             or len(set(t["clauses"])) != len(t["clauses"])
@@ -331,6 +346,10 @@ def metrics(db, tenant, definition, runtime):
             items.extend(extra)
         except HTTPException:
             error = "语音合同版本或授权范围已变化，请核对并修订。"
+    demo = demo or any(
+        (dsl.find(t, "comparison") or {}).get("source") == "example"
+        for t in definition["tasks"]
+    )
     ready = (
         bool(items)
         and not error
@@ -481,6 +500,7 @@ def submit(db, u, task, body, progress, definition):
             409, task["blocker"] or "当前任务暂不可提交，请核对交付物或撤回已有凭据。"
         )
     proof = body.model_dump(exclude={"basis"})
+    dsl.check_submission(task, body.checks)
     if task["evidence"] not in ("any", body.kind):
         raise HTTPException(422, "交付物来源与冻结任务不一致。")
     if task["kind"] == "signoff":
@@ -503,7 +523,10 @@ def submit(db, u, task, body, progress, definition):
             raise HTTPException(422, "签收日期无效。") from exc
     elif body.signer or body.received:
         raise HTTPException(422, "仅签收任务可登记客户代表。")
-    source = resolve(db, u, proof, definition, task)
+    # Keep only server-verified counts for the independent reviewer. Raw debug
+    # outputs remain private to the author and never enter the delivery log.
+    assessment: dict = {}
+    source = resolve(db, u, proof, definition, task, assessment=assessment)
     if body.basis is not None and source != body.basis:
         raise HTTPException(409, "选中的交付依据已换版，请重新选择并核实。")
     return dict(
@@ -511,4 +534,5 @@ def submit(db, u, task, body, progress, definition):
         proof=proof,
         source=source,
         measurement=stamp(progress["report"]) if task["kind"] != "work" else None,
+        **({"assessment": assessment} if assessment else {}),
     )

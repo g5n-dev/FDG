@@ -5,7 +5,6 @@ import {
   tag,
   notice,
   href,
-  link,
   button,
   grid,
   select,
@@ -18,7 +17,6 @@ import {
   status,
   when,
   format,
-  meter,
   timeline,
   keys,
   path,
@@ -26,11 +24,20 @@ import {
   proofKinds,
   download,
 } from './delivery-ui.js'
+import { evaluateTask } from './delivery-evaluate.js'
+import {
+  editDsl,
+  exportDsl,
+  moduleEditor,
+  readModules,
+  submissionFields,
+  taskPage,
+} from './delivery-modules.js'
 
 const apiPath = (c) => '/contracts/' + enc(c.id) + '/' + c.version
 const fields = (node) =>
   Object.fromEntries(
-    [...node.querySelectorAll('input:not([type=checkbox]), select, textarea')].map((x) => [
+    [...node.querySelectorAll('input:not([type=checkbox]), select, textarea[name]')].map((x) => [
       x.name,
       x.type === 'number' ? (x.value === '' ? '' : Number(x.value)) : x.value.trim(),
     ]),
@@ -78,17 +85,24 @@ function taskEditor(ctx, t, spec, opened) {
       select(
         'evidence',
         '凭据来源',
-        Object.entries(proofKinds).filter(([id]) => t.kind !== 'signoff' || id === 'document'),
+        Object.entries(proofKinds).filter(([id]) =>
+          t.modules.some((m) => ['evaluation', 'comparison'].includes(m.type))
+            ? id === t.evidence
+            : t.kind !== 'signoff' || id === 'document' || (id === 'any' && t.evidence === 'any'),
+        ),
         t.evidence,
       ),
     )}
     ${textarea('deliverable', '交付物与验收要求', t.deliverable, 'required maxlength="500" rows="2"')}
+    ${moduleEditor(t)}
     ${checks('支持条款', 'clauses', clauses, t.clauses)}
     ${checks(
       '前置任务 · 全部验收后才可提交',
       'depends',
       spec.tasks
-        .filter((x) => x.id !== t.id && x.kind !== 'signoff' && (t.kind === 'signoff' || x.kind !== 'review'))
+        .filter(
+          (x) => x.id !== t.id && x.kind !== 'signoff' && (t.kind === 'signoff' || x.kind !== 'review'),
+        )
         .map((x) => [x.id, x.name]),
       t.depends,
     )}
@@ -102,11 +116,13 @@ function readEditor(form, spec) {
     id: x.dataset.clause,
     ...fields(x),
   }))
-  const tasks = [...form.querySelectorAll('[data-task]')].map((x) => {
-    const picked = (name) => [...x.querySelectorAll('input[name="' + name + '"]:checked')].map((f) => f.value)
+  const tasks = [...form.querySelectorAll('[data-task]')].map((x, i) => {
+    const picked = (name) =>
+      [...x.querySelectorAll('input[name="' + name + '"]:checked')].map((f) => f.value)
     return {
       id: x.dataset.task,
       kind: x.dataset.kind,
+      modules: readModules(x, spec.tasks[i]),
       ...fields(x),
       depends: picked('depends'),
       clauses: picked('clauses'),
@@ -157,7 +173,8 @@ export async function editContract(ctx) {
     spec.voice
       ? index.voice.find((v) => v.project_id === spec.voice.project_id && v.version === spec.voice.version)
       : null
-  const preselected = parts[0] && route === 'new' ? index.voice.find((v) => v.project_id === parts[0]) : null
+  const preselected =
+    parts[0] && route === 'new' ? index.voice.find((v) => v.project_id === parts[0]) : null
   function useVoice(v) {
     spec.voice = v ? { project_id: v.project_id, version: v.version } : null
     if (v) {
@@ -197,7 +214,7 @@ export async function editContract(ctx) {
     const voices = index.voice.filter((x) => !original || x.contract_no === spec.number)
     const total = spec.tasks.reduce((v, t) => v + Number(t.weight), 0)
     main(`<form data-editor class="dl-stack">
-    <section class="panel dl-stack">${head(revise ? '创建修订版' : original ? '编辑合同与任务' : '登记交付合同', revise ? '沿用任务定义，重新核实全部证据和签收。旧版继续有效至新版启用。' : '草稿可修改。启用时冻结条款、人员、任务依赖和验收权重。', href(original ? path(original) : 'contracts', '返回', 'ghost'))}
+    <section class="panel dl-stack">${head(revise ? '创建修订版' : original ? '编辑合同与任务' : '登记交付合同', revise ? '沿用任务定义，重新核实全部证据和签收。旧版继续有效至新版启用。' : '草稿可修改。启用时冻结条款、人员、任务依赖和验收权重。', button('editDsl', '编辑 DSL') + href(original ? path(original) : 'contracts', '返回', 'ghost'))}
     ${voices.length ? select('voice', '引用语音合同（可选）', [['', '通用合同 · 按条款登记全期统计'], ...voices.map((x) => [x.project_id, x.contract_no + ' · ' + x.name + ' v' + x.version + (x.demo ? ' · 演练' : '')])], v?.project_id || '', 'data-voice') : ''}
     ${v ? notice((v.demo ? '演练合同，结果不计正式履约。' : '') + v.clause) : spec.voice ? notice('语音合同已换版，请选择最新可用版本。', 'warn') : ''}
     <div class="dl-stack" data-general>
@@ -215,7 +232,7 @@ export async function editContract(ctx) {
       ${spec.tasks.map((t) => taskEditor(ctx, t, spec, open.includes(t.id))).join('')}`
         : `<div class="dl-template">${['确认范围', '业务建模', '基线评测', '整改补证', '独立复测', '客户签收'].map((x, i) => `<div><b>${x}</b><small>${[10, 15, 15, 20, 25, 15][i]}%</small></div>`).join('')}</div>`
     }
-    </section><div class="dl-save"><span>${spec.tasks.length ? '保存后可核对并启用' : '编号、客户与项目保存后绑定'}</span><button type="submit" class="primary">${original ? '保存草稿' : '保存并生成任务'}</button></div></form>`)
+    </section><div class="dl-save"><span>${spec.tasks.length ? '保存后可核对并启用' : '编号、客户与项目保存后绑定'}</span><button type="submit" class="primary">${original || spec.tasks.length ? '保存草稿' : '保存并生成任务'}</button></div></form>`)
     if (ctx.signal.aborted) return
     const editor = form()
     if (anchor) editor.querySelector(anchor)?.scrollIntoView({ block: 'center' })
@@ -259,6 +276,15 @@ export async function editContract(ctx) {
       }, ev.submitter)
     }
   }
+  actions.editDsl = () => {
+    read()
+    const open = current()
+    editDsl(ctx, spec, original, (updated) => {
+      if (updated) spec = updated
+      paint(open)
+      root.querySelector('[data-dl=editDsl]').focus()
+    })
+  }
   actions.addClause = () => {
     read()
     const id = nextId('C', spec.clauses)
@@ -281,6 +307,7 @@ export async function editContract(ctx) {
       ...review,
       id,
       kind: 'work',
+      modules: [{ type: 'evidence' }, { type: 'approval' }],
       name: '',
       depends: [],
       weight: 5,
@@ -304,6 +331,46 @@ export async function editContract(ctx) {
   paint()
 }
 
+// Preserve the side of the threshold. 89.9999% must never read as 90% passed.
+function displayedMeasure(value, threshold, digits = 3) {
+  if (value == null) return '—'
+  const rounded = Number(value.toFixed(digits))
+  return Math.sign(rounded - threshold) === Math.sign(value - threshold) ? format(rounded) : String(value)
+}
+
+function previewMeasure(form, clause, contract, today) {
+  const result = form.querySelector('[data-estimate]')
+  function refresh() {
+    const { total, known, numerator, through } = fields(form)
+    if ([total, known, numerator].some((n) => !Number.isInteger(n))) {
+      result.textContent = '填写三项数量后预览指标与覆盖率。'
+      return
+    }
+    if (numerator < 0 || numerator > known || known > total || total > 1e9) {
+      result.textContent = '请核对数量，须满足 0 ≤ 分子 ≤ 可判量 ≤ 总量 ≤ 10 亿。'
+      return
+    }
+    const missing = []
+    const score = known ? (100 * numerator) / known : null
+    const coverage = total ? (100 * known) / total : null
+    const percent = (rate, target) => (rate == null ? '不可计算' : displayedMeasure(rate, target, 2) + '%')
+    const op = clause.op === 'gte' ? '≥' : '≤'
+    if (known < clause.minimum) missing.push('可判量还差 ' + (clause.minimum - known) + ' ' + clause.unit)
+    if (coverage === null || coverage < clause.coverage) missing.push('覆盖率不足')
+    if (!missing.length && (clause.op === 'gte' ? score < clause.threshold : score > clause.threshold))
+      missing.push('指标未达标')
+    if (through < contract.start || through > contract.end || through > today)
+      missing.push('统计日期超出可登记范围')
+    else if (through !== contract.end) missing.push('尚未覆盖期末')
+    if (today <= contract.end) missing.push('考核期尚未结束')
+    result.innerHTML = `<div>${e(clause.metric)} · ${numerator}/${known} = <b>${percent(score, clause.threshold)}</b> · 目标 ${op} ${clause.threshold}%</div>
+      <div>覆盖率 · ${known}/${total} = <b>${percent(coverage, clause.coverage)}</b> · 要求 ≥ ${clause.coverage}%</div>
+      <div>${tag(missing.length ? '待核对' : '预计满足本条', missing.length ? 'warn' : 'ok')} ${e(missing.join('，'))}</div>`
+  }
+  form.addEventListener('input', refresh)
+  refresh()
+}
+
 function measureList(ctx, c, items, editable) {
   const { measures, definition } = c
   return `<div class="dl-facts">${items
@@ -311,9 +378,9 @@ function measureList(ctx, c, items, editable) {
       const measured = measures[x.clause]
       const clause = definition.clauses.find((f) => f.id === x.clause)
       return `<div class="dl-fact"><div><b>${e(x.label)}</b> ${badge(x.status)}<small>${clause ? e(clause.title) + ' · ' + e(clause.scope) : '语音合同 v' + definition.voice.version + ' · 全期'}</small></div>
-      <div><strong>${format(x.value)}${x.value != null ? e(x.unit) : ''}</strong><small>目标 ${x.op === 'gte' ? '≥' : '≤'} ${e(x.threshold)}${e(x.unit)}</small></div>
+      <div><strong>${displayedMeasure(x.value, x.threshold)}${x.value != null ? e(x.unit) : ''}</strong><small>目标 ${x.op === 'gte' ? '≥' : '≤'} ${e(x.threshold)}${e(x.unit)}</small></div>
       <div><b>${x.numerator == null ? '' : e(x.numerator) + ' / '}${e(x.known)} 可判</b><small>总计 ${x.total} ${e(clause?.unit || '通')} · 最少 ${x.minimum}</small></div>
-      <div><b>覆盖 ${x.total ? format((x.known * 100) / x.total) + '%' : '—'}</b><small>要求 ≥ ${x.coverage}%</small></div>
+      <div><b>覆盖 ${x.total ? displayedMeasure((x.known * 100) / x.total, x.coverage) + '%' : '—'}</b><small>要求 ≥ ${x.coverage}%</small></div>
       ${editable && clause ? `<div class="dl-tools">${button('measure:' + x.clause, '登记统计')}${measured ? button('retract:' + x.clause, '撤回', 'ghost') : ''}</div>` : ''}
       ${measured ? `<small class="dl-wide">依据 ${e(measured.reference)} · 第 ${measured.revision} 版 · 截至 ${e(measured.through)} ${x.complete ? '' : ' · 尚未覆盖期末'}</small>` : ''}
     </div>`
@@ -338,44 +405,56 @@ function summaryPanel(ctx, c, report, owner) {
     </section>`
 }
 
+// These counts are reconstructed by the server. The author may edit the note,
+// but cannot replace the results presented to the approver.
+function assessmentText(a) {
+  if (!a) return ''
+  if (a.kind === 'evaluation')
+    return `检查点通过 ${a.passed}/${a.known} · 可判 ${a.known}/${a.total} · 失败 ${a.failed} · 缺证 ${a.unknown} · 异常 ${a.errors}`
+  const base = `共同可判 ${a.paired}/${a.total} · 原版到候选正确 ${a.baseline_correct} → ${a.candidate_correct} · 修复 ${a.fixed} · 退化 ${a.regressed} · 缺证 ${a.missing}`
+  const p = a.previous
+  if (!p) return base
+  const score = p.paired ? `正确 ${p.previous_correct} → ${p.candidate_correct}` : '无法比较正确数'
+  return (
+    base +
+    `。较上轮 · 共同可判 ${p.paired}/${a.total} · ${score} · 修复 ${p.fixed} · 退化 ${p.regressed} · 新增可比 ${p.gained} · 失去可比 ${p.lost}`
+  )
+}
+
+function assessment(claim) {
+  const result = assessmentText(claim.assessment)
+  return result ? notice('系统复核 · ' + result) : ''
+}
+
 function taskRows(ctx, c) {
-  const { person, user } = ctx
-  const p = c.progress
-  const tasks = p?.tasks || c.definition.tasks
+  const { person } = ctx
+  const tasks = c.progress?.tasks || c.definition.tasks
+  const definitions = new Map(c.definition.tasks.map((t) => [t.id, t]))
   return tasks
     .map((t, i) => {
-      const buttons = [],
-        mine = t.owner === user.id && user.role === 'fde'
-      const active = c.state === 'active'
-      const review = active && user.id === t.reviewer && user.role === 'approver' && t.state === 'submitted'
-      const sign = t.kind === 'signoff'
-      if (active && mine && ['returned', 'ready'].includes(t.state))
-        buttons.push(button('submit:' + t.id, sign ? '登记客户签收' : '提交凭据', 'primary'))
-      if (review)
-        buttons.push(
-          button('accept:' + t.id, sign ? '核实签收' : '验收通过', 'primary'),
-          button('reject:' + t.id, '退回', 'ghost'),
-        )
-      if (active && (mine || (user.id === c.owner && user.role === 'fde')) && t.claim)
-        buttons.push(button('withdraw:' + t.id, '撤回凭据', 'ghost'))
+      // Older active and archived progress rows predate the module catalog.
+      const task = t.modules ? t : { ...t, modules: definitions.get(t.id).modules }
+      const allowed = Object.hasOwn(c.task_actions, t.id) ? c.task_actions[t.id] : []
+      const { buttons, summary } = taskPage(c, task, allowed)
+      const review = allowed.includes('accept')
       const proof = t.claim?.proof
       return `<article class="dl-task ${t.state === 'accepted' ? 'is-done' : ''}" data-task-row="${e(t.id)}">
       <div class="dl-index">${t.state === 'accepted' ? '✓' : String(i + 1).padStart(2, '0')}</div>
       <div><div class="dl-tools"><b>${e(t.name)}</b>${t.state ? badge(t.state) : tag(kinds[t.kind])}${t.overdue ? tag('逾期', 'bad') : ''}</div>
-      <p>${e(t.deliverable)}</p>
+      <p>${e(t.deliverable)}</p>${summary}
       <small>${e(person(t.owner))} 执行 → ${e(person(t.reviewer))} 验收　·　${e(t.due)} 截止</small>
       <small>${e(t.id)} · ${t.depends.length ? '前置 ' + e(t.depends.join('、')) : '无前置'} · 条款 ${e(t.clauses.join('、'))} · ${e(proofKinds[t.evidence])}</small>
       ${t.blocker || t.returned ? `<p class="dl-risk">${e(t.blocker || t.returned)}</p>` : ''}
       ${
         proof
           ? `<details ${review ? 'open' : ''}><summary>${e(proofKinds[proof.kind])} · ${e(proof.reference)}</summary>
-        <p>${e(proof.note)}</p><small>由 ${e(person(t.claim.actor))} 提交 · ${when(t.claim.at)}</small>
+        ${assessment(t.claim)}<p>交付说明 · ${e(proof.note)}</p><small>由 ${e(person(t.claim.actor))} 提交 · ${when(t.claim.at)}</small>
         ${proof.signer ? `<p>签收人 ${e(proof.signer)} · ${e(proof.received)}</p>` : ''}
         ${t.claim.accepted ? `<p>${e(person(t.claim.accepted.actor))} · ${e(t.claim.accepted.note)}</p>` : ''}
         </details>`
           : ''
       }</div>
-      <div class="dl-right"><strong>${t.weight}%</strong><div class="dl-tools">${buttons.join('')}</div></div>
+      <div class="dl-right"><strong>${t.weight}%</strong><div class="dl-tools">${buttons}</div></div>
     </article>`
     })
     .join('')
@@ -458,6 +537,8 @@ function exportProgress(c, person) {
           t.state === 'accepted' ? '核验完成' : '下一步 ' + person(t.next_owner),
           t.due,
           t.blocker || t.returned || t.claim?.proof?.reference || t.deliverable,
+          ...(t.claim?.assessment ? [assessmentText(t.claim.assessment)] : []),
+          ...(t.claim?.proof?.checks || []).map((item) => '已核对 ' + item),
         ]
           .map(plain)
           .join(' · '),
@@ -483,32 +564,19 @@ function exportProgress(c, person) {
   download(rows.join('\n'), 'FDG-' + c.id + '-v' + c.version + '.md')
 }
 
-function evidenceDialog(ctx, c, t, perform) {
+function evidenceDialog(ctx, c, t, perform, report) {
   const sign = t.kind === 'signoff'
-  const choices = Object.entries(proofKinds).filter(
-    ([k]) =>
-      k !== 'any' &&
-      (k !== 'voice_job' || c.definition.voice) &&
-      (ctx.user.mode === 'full' || !['voice_job', 'date', 'mapping', 'promotion'].includes(k)) &&
-      (sign ? k === 'document' : t.evidence === 'any' || t.evidence === k),
-  )
-  const body = `<p>${e(t.deliverable)}</p>${select('kind', '来源类型', choices, sign ? 'document' : t.evidence)}
-    <div data-available hidden></div>
-    ${input('reference', sign ? '客户签收凭据编号' : '凭据编号或来源 ID', '', 'text', 'required maxlength="500"')}
-    ${sign ? grid(input('signer', '约定验收代表', c.definition.signatory, 'text', 'required readonly'), dueInput('received', '实际签收日', ctx.index.today)) : ''}
-    ${textarea('note', sign ? '核实方式和签收范围' : '交付说明')}
-    <small>${sign ? '只登记已取得的外部签收凭据，由独立验收人复核。' : '内部来源会复查授权和版本。外部凭据请填写可复核编号，不要粘贴客户资料或密钥。'}</small>`
+  const body = `<p>${e(t.deliverable)}</p>${submissionFields(ctx, c.definition, t)}`
   let selected
   const form = ctx.dialog(
     sign ? '登记客户签收' : '提交交付凭据',
     body,
-    (values) =>
-      perform({
-        action: 'submit',
-        task: t.id,
-        evidence:
-          selected && selected.reference === values.reference ? { ...values, basis: selected.basis } : values,
-      }),
+    (values, node) => {
+      const checks = [...node.querySelectorAll('[data-confirm]:checked')].map((x) => x.value)
+      const evidence = { ...values, ...(checks.length ? { checks } : {}) }
+      if (selected && selected.reference === values.reference) evidence.basis = selected.basis
+      return perform({ action: 'submit', task: t.id, evidence })
+    },
     '提交独立验收',
   )
   if (sign) return
@@ -535,7 +603,10 @@ function evidenceDialog(ctx, c, t, perform) {
       const picker = area.querySelector('select')
       for (const item of items)
         picker.add(
-          new Option([item.label, item.reference, when(item.at)].filter(Boolean).join(' · '), item.reference),
+          new Option(
+            [item.label, item.reference, when(item.at)].filter(Boolean).join(' · '),
+            item.reference,
+          ),
         )
       picker.onchange = () => {
         selected = items.find((x) => x.reference === picker.value)
@@ -550,6 +621,13 @@ function evidenceDialog(ctx, c, t, perform) {
     const picker = area.querySelector('select')
     if (picker) picker.value = ''
   }
+  if (report) {
+    selected = report.source
+    reference.readOnly = true
+    reference.value = report.id
+    form.elements.namedItem('note').value = report.note
+    return
+  }
   kind.onchange = showRecent
   showRecent()
 }
@@ -561,6 +639,9 @@ export async function contractPage(ctx) {
   if (ctx.signal.aborted) return
   const spec = c.definition,
     p = c.progress
+  if (ctx.route === 'evaluate') {
+    return evaluateTask(ctx, c, (task, report) => evidenceDialog(ctx, c, task, perform, report))
+  }
   const owner =
     user.role === 'fde' &&
     (user.id === spec.owner || !index.members.some((m) => m.id === spec.owner && m.role === 'fde'))
@@ -568,6 +649,7 @@ export async function contractPage(ctx) {
   const all = index.contracts.filter((v) => v.id === id).sort((a, b) => b.version - a.version)
   const route = enc(id) + '/' + version
   const buttons = [href('contracts', '合同列表', 'ghost')]
+  if (user.role === 'fde') buttons.push(button('exportDsl', '导出 DSL'))
   if (p) buttons.push(button('export', '导出进度'))
   if (draft && owner)
     buttons.push(
@@ -638,9 +720,16 @@ export async function contractPage(ctx) {
   }
   async function perform(values) {
     await send(apiPath(c), { revision: c.revision, ...values })
-    finish('交付回执已登记')
+    finish('交付回执已登记', ctx.route === 'evaluate' ? path(c) + '/' + enc(values.task) : undefined)
   }
   actions.export = () => exportProgress(c, person)
+  actions.exportDsl = () => exportDsl(c)
+  actions.jumpToMeasures = () => {
+    const measures = ctx.root.querySelector('#dl-measures')
+    measures.tabIndex = -1
+    measures.focus({ preventScroll: true })
+    measures.scrollIntoView({ block: 'center' })
+  }
   actions.activate = () =>
     dialog(
       '启用交付合同',
@@ -655,7 +744,7 @@ export async function contractPage(ctx) {
     evidenceDialog(
       ctx,
       c,
-      p.tasks.find((x) => x.id === id),
+      spec.tasks.find((x) => x.id === id),
       perform,
     )
   for (const [action, label] of [
@@ -667,7 +756,7 @@ export async function contractPage(ctx) {
       const task = p.tasks.find((x) => x.id === id)
       dialog(
         label,
-        `<p>${e(task.name)} · ${e(task.claim.proof.reference)}</p><p>${e(task.claim.proof.note)}</p>${action === 'withdraw' ? notice('依赖此凭据的后续任务将同时退回重验，历史记录保留。', 'warn') : ''}${note()}`,
+        `<p>${e(task.name)} · ${e(task.claim.proof.reference)}</p>${assessment(task.claim)}<p>交付说明 · ${e(task.claim.proof.note)}</p>${action === 'withdraw' ? notice('依赖此凭据的后续任务将同时退回重验，历史记录保留。', 'warn') : ''}${note()}`,
         (v) => perform({ action, task: id, ...v }),
         label,
       )
@@ -683,12 +772,13 @@ export async function contractPage(ctx) {
   actions.measure = (id) => {
     const x = spec.clauses.find((row) => row.id === id)
     const m = c.measures[id] || {}
-    dialog(
+    const form = dialog(
       '登记全期累计统计',
       `<p>${e(x.title)} · ${e(x.metric)} · ${e(x.scope)}</p>
       ${grid(number('total', '总量（' + x.unit + '）', m.total), number('known', '可判量', m.known), number('numerator', '符合指标条件的数量', m.numerator))}
       ${dueInput('through', '自考核期起累计至', c.end < index.today ? c.end : index.today)}${input('reference', '统计凭据编号')}
-      <small>系统按分子除以可判量计算，重新登记将触发复测与签收重验。</small>`,
+      <div data-estimate class="dl-estimate" role="status" aria-live="polite"></div>
+      <small>预览仅供核对，以保存后的原始分数判定为准。重新登记将触发复测与签收重验。</small>`,
       (v) =>
         perform({
           action: 'measure',
@@ -697,5 +787,6 @@ export async function contractPage(ctx) {
         }),
       '登记并核对',
     )
+    previewMeasure(form, x, c, index.today)
   }
 }
