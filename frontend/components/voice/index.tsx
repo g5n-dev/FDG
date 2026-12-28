@@ -761,7 +761,13 @@ function Project(
         <North {...context} />
       )}
       <nav
-        className={tab === 'assessments' ? s.tabs + ' ' + s.assessmentTabs : s.tabs}
+        className={[
+          s.tabs,
+          session.user.mode === 'full' && s.deliveryTabs,
+          tab === 'assessments' && s.assessmentTabs,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         aria-label="语音项目视图"
         ref={projectTabs}
       >
@@ -774,6 +780,12 @@ function Project(
             {name}
           </a>
         ))}
+        {session.user.mode === 'full' && (
+          <>
+            <a href={'#delivery/new/' + encodeURIComponent(projectId) + '/' + version}>交付合同与任务</a>
+            <a href={'#delivery/work/' + encodeURIComponent(projectId)}>项目复验待办</a>
+          </>
+        )}
       </nav>
       {tab === 'replay' ? (
         <Replay {...context} id={id} />

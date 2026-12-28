@@ -22,7 +22,7 @@ def test_observations_need_a_real_receipt_and_complete_evidence(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=width)
     rid = run["id"]
     open_run(page, fdg_url, rid)
@@ -65,7 +65,7 @@ def test_observations_need_a_real_receipt_and_complete_evidence(
         expect(notice).to_contain_text("未查到本次观测回执", timeout=2500)
         assert reads == [None] and len(writes) == 1
         assert request(page, fdg_url, "/" + rid).json()["version"] == run["version"]
-        expect(page.locator("[data-batch]")).to_have_count(0)
+        expect(page.locator("[data-batch]")).to_contain_text("新增 60 条")
         expect(page.locator("[data-feed] [name=count]")).to_have_value("4")
         page.locator("[data-feed] button").click()
     expect(page.locator("[data-batch]")).to_contain_text("新增 4 条")
@@ -90,7 +90,7 @@ def test_observations_need_a_real_receipt_and_complete_evidence(
     page.reload()
     root = page.locator(".opt-root")
     if fault == "ack":
-        expect(notice).to_contain_text("本次观测 · v4 · 新增 4 条")
+        expect(notice).to_contain_text("本次观测 · v5 · 新增 4 条")
         assert len(writes) == 2 and len(reads) >= 3
         assert writes[0]["count"] == writes[1]["count"] == 4
     else:
@@ -107,7 +107,7 @@ def test_observations_need_a_real_receipt_and_complete_evidence(
             "SELECT count(*) FROM events WHERE tenant='jc' AND resource=? AND action='optimization.feed'",
             (rid,),
         ).fetchone()[0]
-    assert count == (63 if fault == "lost" else 64) and audits == 1
+    assert count == (63 if fault == "lost" else 64) and audits == 2
     assert latest["state"] == ("restored" if fault == "lost" else "running")
     assert "proposal" not in latest
     fits(page)

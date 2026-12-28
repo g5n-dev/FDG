@@ -35,6 +35,10 @@ In a fully connected voice project, configure each side independently, preview t
 | Where did performance change? | [Separate turn, conversation and task metrics](docs/voice-agent-assessments.md#分层评测配置与批次对比). Check tool arguments in customer service, missed violations in quality assurance or skipped coaching objectives. Register versioned [adapters](docs/voice-agent-assessments.md#注册数据适配器) and [evaluators](docs/voice-agent-assessments.md#注册评测算子). |
 | What can reviewers see? | Assign [blind questionnaires](manual/02-reviews.md) to named accounts. [Voice evaluation summaries](docs/voice-agent-assessments.md#报告交付) omit audio, transcripts and individual annotations. |
 
+## Track a contract through acceptance
+
+Open **工作台 → 项目交付** to register a customer, project, contract period and measurable requirements. Edit the six suggested tasks, owners, reviewers, deadlines and weights before activating the contract. Submission count, independently accepted weight and full-period metrics are tracked separately. Withdrawing a receipt reopens dependent work. The [delivery guide in Chinese](manual/11-delivery.md) covers revisions, follow-ups and external sign-off references. FDG does not sign documents or deploy policies.
+
 ## Find the next cases to review
 
 The FDE dashboard shows four samples in the current tenant and five across both authorized tenants. Select a group to inspect its distribution and open the records. Roles and grants determine which actions and data are visible.

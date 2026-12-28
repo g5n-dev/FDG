@@ -258,7 +258,8 @@ export function mountSiteScan({user, api, signal, esc}, box, checkReader) {
       ${report ? reportView(report, esc) : ''}
       ${action}
       ${saved && !active ? current ? `<strong role="status">已保存个人草稿 · v${saved.revision}</strong>` :
-        `<details><summary>查看已存个人草稿 · v${saved.revision}</summary>${reportView(saved.report, esc)}</details>` : ''}`
+        `<details><summary>查看已存个人草稿 · v${saved.revision}</summary>${reportView(saved.report, esc)}</details>` : ''}
+      ${saved && !active ? '<a class="btn" href="#delivery/mappings">核对租户业务口径</a>' : ''}`
     for (const node of output.querySelectorAll('[data-contract]')) {
       const owner = node.dataset.contract === report?.model_version ? report : saved.report
       inspectContracts(node, owner, esc)

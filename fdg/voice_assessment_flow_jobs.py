@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
+from . import delivery_hooks, delivery_store
 from .core import audit, digest, dump, load, membership, now, uid
 
 LOG = logging.getLogger(__name__)
@@ -15,6 +16,8 @@ SCHEDULE_PREFIX = "schedule_"
 
 
 def init(db):
+    # This queue is also embedded without the HTTP delivery module.
+    delivery_store.init(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS voice_evaluation_workflows(
         tenant TEXT NOT NULL, project_id TEXT NOT NULL, contract_version INTEGER NOT NULL,
@@ -386,6 +389,7 @@ def _finish(db, job, status, message, *, result=None, stamp=None):
             job["id"],
         ),
     )
+    delivery_hooks.voice(db, job, status, result)
 
 
 def _eligible_user(db, job, workflow):

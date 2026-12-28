@@ -3,6 +3,14 @@
 from fastapi import HTTPException
 
 from .core import audit, dump, load, now
+from . import delivery_hooks
+
+
+def superseded(db, tenant, run_id):
+    return db.execute(
+        "SELECT 1 FROM delivery_successors WHERE tenant=? AND prior=?",
+        (tenant, run_id),
+    ).fetchone() is not None
 
 
 def fetch(db, tenant, run_id):
@@ -78,3 +86,4 @@ def persist(db, u, r, action, note="", *, automation=None):
         ),
     )
     audit(db, u, "optimization." + action, r["id"], detail)
+    delivery_hooks.optimization(db, tenant, r)

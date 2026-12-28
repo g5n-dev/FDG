@@ -20,7 +20,7 @@ MODE = os.getenv("FDG_TEST_FRONTEND", "native")
 def test_experiment_recovery_handoff(logged_page, fdg_url, tmp_path, width):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     rid = run["id"]
     page = logged_page(width=width)
     open_run(page, fdg_url, rid)
@@ -67,7 +67,7 @@ def test_stale_finish_rereads_stop_instead_of_replaying(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=width)
     rid = run["id"]
     open_run(page, fdg_url, rid)
@@ -100,7 +100,7 @@ def test_lost_stop_reply_and_read_failure_can_retry_without_a_write(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=390)
     rid = run["id"]
     open_run(page, fdg_url, rid)
@@ -143,7 +143,7 @@ def test_finish_cannot_credit_observation_outside_verified_window(
 
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=width)
     rid = run["id"]
     open_run(page, fdg_url, rid)
@@ -178,7 +178,7 @@ def test_experiment_requires_current_target_before_displaying_traffic(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     rid = run["id"]
     with app.state.connect(write=True) as db:
         original = db.execute(

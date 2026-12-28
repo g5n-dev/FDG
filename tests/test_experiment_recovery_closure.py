@@ -361,13 +361,15 @@ def test_traffic_readback_does_not_count_queued_approvals_or_stale_running_copie
             )
     before = traffic_snapshot(app)
     board = next(t for t in ok(c.get("/api/dashboard"))["portfolio"] if t["id"] == "jc")
-    assert (board["runs"], board["waiting"], board["active"]) == (3, 1, 1)
+    # A copied gate cannot authorize a different run.
+    assert (board["runs"], board["waiting"], board["active"]) == (3, 0, 1)
     assert board["traffic_pending"] == 1
     with client_for(app, "auditor") as audit:
         for client in (c, audit):
             index = ok(client.get(URL))
-            assert index["summary"] == {"runs": 3, "waiting": 1, "active": 1}
+            assert index["summary"] == {"runs": 3, "waiting": 0, "active": 1}
             items = {item["id"]: item for item in index["runs"]}
+            assert items["opt_pending"]["eligibility"] == "unverified"
             assert "traffic_verified" not in items["opt_pending"]
             for key in ("opt_duplicate", rid):
                 detail = ok(client.get(URL + "/" + key))

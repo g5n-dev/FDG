@@ -219,8 +219,9 @@ def test_business_modeling_matches_current_workspace_and_sample(logged_page, wid
     main = page.locator("main")
     expect(main.locator("h1")).to_have_text("FDE 大盘")
     nav = page.locator(".wb-side nav")
-    assert nav.locator("a").all_text_contents()[:3] == [
+    assert nav.locator("a").all_text_contents()[:4] == [
         "FDE 大盘",
+        "项目交付",
         "业务建模",
         "流程指引",
     ]

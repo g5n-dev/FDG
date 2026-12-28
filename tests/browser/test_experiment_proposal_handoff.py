@@ -26,7 +26,7 @@ def test_recheck_proposal_after_finish_and_on_refresh(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     rid = run["id"]
     page = logged_page(width=width)
     open_run(page, fdg_url, rid)
@@ -67,7 +67,7 @@ def test_recheck_proposal_after_finish_and_on_refresh(
     open_run(page, fdg_url, rid)
     page.reload()
     expect(root).to_contain_text("已生成独立复核提案")
-    expect(root).to_contain_text("本次观测 · v4 · 新增 4 条")
+    expect(root).to_contain_text("本次观测 · v5 · 新增 4 条")
     recovered = request(page, fdg_url, "/" + rid).json()
     assert recovered == closed and stale["version"] == closed["version"]
     with app.state.connect() as db:
@@ -80,7 +80,7 @@ def test_recheck_proposal_after_finish_and_on_refresh(
         rows = db.execute(
             "SELECT count(*) FROM opt_exposures WHERE tenant='jc' AND run_id=?", (rid,)
         ).fetchone()[0]
-    assert events == {"feed": 1, "finish": 1} and rows == 64
+    assert events == {"feed": 2, "finish": 1} and rows == 64
     fits(page)
     dest.with_suffix(".json").write_text(
         json.dumps(
@@ -110,7 +110,7 @@ def test_correcting_candidate_with_identical_observations_withdraws_proposal(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     rid = run["id"]
     page = logged_page(width=width)
     open_run(page, fdg_url, rid)

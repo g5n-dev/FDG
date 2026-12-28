@@ -246,6 +246,7 @@ async function issues(ctx){
  ${c.needs_handoff?'<p class="wb-callout warn">待接手 · 当前没有可继续经办的负责人。请核对原单，记录下一步进展后由你经办。</p>':''}
  ${(c.service_receipts||[]).map(receiptLine).join('')}
  <div class="row case-links">${ref(c.sample_id,'查看原始证据')}${c.state==='closed'?'':'<a href="#samples/'+enc(c.sample_id)+'/eval/case/'+enc(c.id)+'/'+c.version+'">运行复验</a>'}<a href="#optimization/case/${enc(c.id)}/${c.version}">创建调优任务</a>
+ ${(c.delivery_requests||[]).map(x=>'<a href="#delivery/work/item/'+enc(x.id)+'">'+(x.current?'待独立复验':'历史复验')+' · 问题单 v'+x.version+'</a>').join('')}
  ${(c.optimization_runs||[]).map(r=>'<a href="#optimization/'+enc(r.id)+'">调优记录 '+esc(r.id.slice(-6))+' · 问题单 v'+r.issue_version+'</a>').join('')}</div>
  ${c.state==='verification'?'<div class="wb-callout" data-verification>本单最近评测 · '+(c.verification?'样本 v'+c.verification.revision+' · 金标 v'+c.verification.gold_version+' · '+(c.verification.mode==='io'?'仅输入输出':'全轨迹')+(c.verification.partial?' · 部分字段，需完整复验':'')+' · 通过 '+c.verification.passed+' / '+c.verification.total+'<br><code>'+esc(c.verification.id)+'</code> <a href="#'+esc(reportLocation('',c.verification.id))+'">核对历史报告</a>':'当前没有可核对的正式报告，请运行复验。')+'</div>':''}
  <div class="row case-moves">${moves[c.state].map(x=>'<button class="btn" data-move="'+x+'">'+(x==='closed'?'验证并关闭':x==='diagnosis'&&c.state==='closed'?'重新打开':'转为'+labels[x])+'</button>').join('')}</div>

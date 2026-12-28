@@ -144,7 +144,7 @@ def handoff(db, u, run):
         )
     count = sum(x["result"] == "fail" for x in checks)
     reason = (
-        f"日期与时刻共核对 {len(checks)} 个检查点，{count} 个失败。当前没有日期继承执行器，转人工处理。预约成功话术验收不能证明日期已修复。"
+        f"日期与时刻共核对 {len(checks)} 个检查点，{count} 个失败。已交接，请在交付待办中配置日期专用复验。预约成功话术验收不能证明日期已修复。"
         if date
         else "自定义任务尚未指定可执行目标，请核对原始问题并选择相应目标。"
     )

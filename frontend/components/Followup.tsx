@@ -70,6 +70,7 @@ const moves: Record<Status, Move[]> = {
 }
 type Issue = {
   service_receipts?: { receipt: string; separate: boolean }[]
+  delivery_requests?: { id: string; version: number; current: boolean }[]
   optimization_runs?: { id: string; issue_version: number }[]
   id: string
   sample_id: string
@@ -437,6 +438,11 @@ function IssueDetail({ issue, api, toast, refresh, go, hash }: Props & { issue: 
           <Workflow size={15} />
           创建调优任务
         </a>
+        {issue.delivery_requests?.map((request) => (
+          <a key={request.id} href={'#delivery/work/item/' + encodeURIComponent(request.id)}>
+            {request.current ? '待独立复验' : '历史复验'} · 问题单 v{request.version}
+          </a>
+        ))}
         {issue.optimization_runs?.map((run) => (
           <a key={run.id} href={'#optimization/' + encodeURIComponent(run.id)}>
             调优记录 {run.id.slice(-6)} · 问题单 v{run.issue_version}

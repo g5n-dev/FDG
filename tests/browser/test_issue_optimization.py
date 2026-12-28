@@ -143,6 +143,9 @@ def test_finished_observations_return_only_verified_local_evidence(
             page.reload()
         expect(main).to_contain_text("候选流量归零")
         expect(main).not_to_contain_text("分流中")
+        history = main.locator(".opt-log").filter(has_text="运行记录")
+        expect(history).to_contain_text("接收实验请求")
+        expect(history).to_contain_text("当时已分流")
         expect(main).not_to_contain_text("Invalid Date")
         if stale:
             expect(main).to_contain_text("未生成改善提案")

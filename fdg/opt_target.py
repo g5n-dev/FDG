@@ -193,7 +193,58 @@ def observation_snapshot(db, tenant, run):
     return digest.hexdigest()
 
 
+UNUSABLE = ("mixed", "unverified")
+
+
+def observation_source(db, tenant, run):
+    """Verify the entire batch ledger, including receipts outside the UI history."""
+    key = tenant, run["id"]
+    expected = run["config"].get("observation_source")
+    source = None
+    count = 0
+    receipts = db.execute(
+        """SELECT h.version,h.detail,e.detail
+           FROM opt_history h LEFT JOIN events e
+             ON e.tenant=h.tenant AND e.resource=h.run_id AND e.actor=h.actor
+             AND e.action='optimization.feed'
+             AND json_extract(e.detail,'$.version')=h.version
+           WHERE h.tenant=? AND h.run_id=? AND h.action='feed' ORDER BY h.version""",
+        key,
+    )
+    seen = set()
+    for version, detail, event in receipts:
+        record = load(detail, {})
+        batch = record.get("batch")
+        if batch is None and record.get("state") != "running":
+            # An interrupted feed writes a stop receipt only.
+            continue
+        if (
+            not isinstance(batch, dict)
+            or version in seen
+            or batch.get("version") != version
+            or batch.get("source") not in ("generated", "imported")
+            or type(batch.get("new")) is not int
+            or batch["new"] < 0
+        ):
+            return "unverified"
+        if source and source != batch["source"]:
+            return "mixed"
+        if load(event) != record or (expected and expected != batch["source"]):
+            return "unverified"
+        source = batch["source"]
+        seen.add(version)
+        count += batch["new"]
+    actual = db.execute(
+        "SELECT count(*) FROM opt_exposures WHERE tenant=? AND run_id=?", key
+    ).fetchone()[0]
+    if actual != count:
+        return "unverified"
+    return source or expected or "unbound"
+
+
 def batch_current(db, tenant, run):
+    if observation_source(db, tenant, run) in UNUSABLE:
+        return False
     if "observation_snapshot" in run:
         return run["observation_snapshot"] == observation_snapshot(db, tenant, run)
     # Legacy totals cannot identify a replaced request. They can still be
@@ -393,6 +444,8 @@ def feed(db, tenant, r, items, *, source):
     if not t["expires"] or t["expires"] <= now():
         restore(db, tenant, r, "interrupted")
         return False
+    if observation_source(db, tenant, r) not in ("unbound", source):
+        raise HTTPException(409, "本实验的观测来源已锁定。模拟与逐笔导入请分开建任务。")
     base, policy = load(t["baseline"]), load(t["candidate"])
     batch_at = now()
     processed = duplicates = 0

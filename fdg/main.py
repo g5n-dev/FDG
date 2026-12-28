@@ -62,6 +62,7 @@ MODULES = (
     "replay_tree",
     "voice_replay",
     "replay_protocols",
+    "delivery",
 )
 
 
@@ -231,6 +232,9 @@ def create_app(path=None, testing=False, workers=True):
         if "optimization" in app.state.modules:
             with app.state.connect(write=True) as db:
                 app.state.modules["optimization"].sweep(db)
+        if "delivery" in app.state.modules:
+            with app.state.connect(write=True) as db:
+                app.state.modules["delivery"].reconcile(db)
 
     async def maintain():
         while True:
@@ -238,13 +242,15 @@ def create_app(path=None, testing=False, workers=True):
             try:
                 await asyncio.to_thread(sweep)
             except Exception:
-                log.exception("实验超时检查失败")
+                log.exception("实验与交付状态核对失败")
 
     @asynccontextmanager
     async def lifespan(app):
         prepare()
-        sweep()
-        jobs = [asyncio.create_task(maintain())]
+        jobs = []
+        if workers:
+            sweep()
+            jobs.append(asyncio.create_task(maintain()))
         if workers and (optimizer := app.state.modules.get("optimization")):
             jobs.append(
                 asyncio.create_task(optimizer.automation_worker(app.state.connect))

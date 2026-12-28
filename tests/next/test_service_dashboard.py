@@ -11,7 +11,7 @@ def open_modeling(page):
     expect(main.get_by_role("heading", name="FDE 大盘")).to_be_visible()
     menu = page.get_by_role("navigation", name="主导航", include_hidden=True)
     expect(menu.locator("div").first.locator("a")).to_have_text(
-        ["FDE 大盘", "业务建模", "流程指引"]
+        ["FDE 大盘", "项目交付", "业务建模", "流程指引"]
     )
     expect(menu.locator('a[href^="#voice"]')).to_have_count(0)
     expect(main.locator('a[href^="#voice"]')).to_have_count(0)

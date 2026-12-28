@@ -74,7 +74,7 @@ def test_legacy_policy_drift_suspends_proposal_until_original_is_restored(
         rows = db.execute(
             "SELECT count(*) FROM opt_exposures WHERE tenant='jc' AND run_id=?", (rid,)
         ).fetchone()[0]
-    assert events == {"feed": 1, "finish": 1} and rows == 61
+    assert events == {"feed": 2, "finish": 1} and rows == 61
     dest.with_suffix(".json").write_text(
         json.dumps(
             dict(

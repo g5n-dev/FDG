@@ -36,6 +36,9 @@ class Plan(Strict):
     sample_bindings: dict[str, str] | None = Field(
         None, min_length=1, max_length=500, exclude_if=lambda value: value is None
     )
+    observation_source: Literal["generated", "imported"] | None = Field(
+        None, exclude_if=lambda value: value is None
+    )
     compare_only: bool = False
     workflow_id: str | None = Field(None, max_length=80)
     objective: Literal["reply.success.condition", "dialogue.date"] | None = None
@@ -323,10 +326,41 @@ def selection_key(u, row):
     return fingerprint([u["tenant"], u["mode"], row])
 
 
-def make_run(db, u, plan):
+def apply_supplements(rows, supplements, u):
+    """An independently reviewed appendix never mutates source records or imports."""
+    selected = {x["id"]: x for x in rows}
+    seen = set()
+    for item in supplements:
+        row = selected.get(item["sample_id"])
+        if (
+            not row
+            or row["id"] in seen
+            or u["mode"] != "full"
+            or row["source_target"] != "local"
+            or row["request_id"] != item["request_id"]
+            or row["status"] is not None
+            or row["response_index"] is None
+            or row["revision"] != item["revision"]
+        ):
+            raise HTTPException(
+                409,
+                "补证须对应缺证的本地请求、原回复和样本版本。导入来源请重新导入获准的原批次。",
+            )
+        seen.add(row["id"])
+        row.update(
+            status=item["status"],
+            replied_at=item["replied_at"],
+            supplement=fingerprint(item),
+            observed_verdict=opt_objective.historical_verdict(item, True, True),
+        )
+
+
+def make_run(db, u, plan, *, supplements=None):
     changed = HTTPException(409, "冻结依据已变化，请重新核对样本、来源和金标版本。")
     try:
         rows = snapshot(db, u, plan.sample_ids)
+        if supplements:
+            apply_supplements(rows, supplements, u)
     except HTTPException as exc:
         if plan.sample_bindings is not None and exc.status_code == 422:
             raise changed from exc
@@ -468,6 +502,14 @@ def verify_source(db, tenant, r):
         )
     except HTTPException as exc:
         raise HTTPException(409, "原始样本已失效，请重新核对。") from exc
+    if any(row.get("supplement") for row in r["snapshot"]):
+        appendix = db.execute(
+            "SELECT payload FROM delivery_appendices WHERE tenant=? AND run_id=?",
+            (tenant, r["id"]),
+        ).fetchone()
+        if not appendix:
+            raise HTTPException(409, "补证审批回执不可核实。")
+        apply_supplements(current, load(appendix[0]), {"mode": "full"})
     if (
         fingerprint(current) != r["snapshot_digest"]
         or r["source_scopes"] != source_scopes(current)

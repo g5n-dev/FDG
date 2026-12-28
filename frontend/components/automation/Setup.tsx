@@ -183,6 +183,7 @@ function Form({ catalog, plans, api, go, user }: PageProps & { catalog: Catalog;
         ? {}
         : {
             workflow_id: flow || null,
+            observation_source: form.get('observation_source'),
             strategy: form.get('strategy') || 'incremental',
             ...Object.fromEntries([...limits, ...experiment].map(([k]) => [k, Number(form.get(k))])),
           }),
@@ -448,6 +449,13 @@ function Form({ catalog, plans, api, go, user }: PageProps & { catalog: Catalog;
             <details>
               <summary>审批后的本地实验计划</summary>
               <div className={s.fields}>
+                <label className="field">
+                  观测来源
+                  <select name="observation_source" defaultValue="generated">
+                    <option value="generated">本地模拟 · 仅演练</option>
+                    <option value="imported">逐笔导入 · 隔离复算</option>
+                  </select>
+                </label>
                 {experiment.map(([key, title, value, min, max]) => (
                   <label className="field" key={key}>
                     {title}

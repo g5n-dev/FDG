@@ -305,6 +305,18 @@
   color: #fff;
 }
 
+/* Keep the twelve project and delivery links in complete rows. */
+@container voice (min-width: 851px) {
+  .deliveryTabs a {
+    padding-inline: 5px;
+  }
+}
+@container voice (min-width: 851px) and (max-width: 1100px) {
+  .deliveryTabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 @container voice (max-width: 680px) {
   .tabs.assessmentTabs {
     display: flex;

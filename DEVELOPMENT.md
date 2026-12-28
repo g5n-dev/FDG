@@ -37,6 +37,16 @@ get_db 自动事务，行 sqlite3.Row，写事务会串行化，成功提交异�
 
 tags JSON 字串列表。chat JSON 数组，每项 {"turn":1,"role":"user"或"assistant"或"event","text":"..."}。outputs 为 JSON 数组，两个候选字符串。trace JSON 对象，如 {"state":{"date":"周六","time":"09:00"},"checkpoints":[{"turn":2,"field":"date","actual":"周六","expected":"周日","visible":false}]}，io 租户为空对象，绝不返回隐藏信息。meta JSON 对象 {"cutoff":2,"question":"用户希望改到何时？","fields":["日期","时刻"],"complete":true,"family":"MC-01","status":"PENDING","response":"已预约成功","holdout":false}，cutoff 表示允许盲标看到的最后一个 user 轮次（包含当轮 user，排除当轮 assistant 与后文），complete=false 表示缺证，status 为实际业务状态。非全量接入 status 设为 UNKNOWN。请在所有检索/派送中排除 meta.holdout=true。gold 由 reviews 模块冻结写入，expectation 是 JSON 对象，evidence 是 JSON，source 为活动 id。targets 的 mode 也是 full/io，config JSON。主表由我创建。每租户默认有目标 service、booking（io 仅 service），样本 MC-01、LC-07、MC-02、MC-03（io 仅 MC-01）。后端我提供 fdg.core.sample_dict(row) 将样本 JSON 列解码为 dict。各模块根据身份裁剪后再返回。租户 id jc、hl。用户 id 与 username 都是 fde、admin、expert1 到 expert6、arbiter、owner、approver、auditor，正常启动会随机生成本机初始密码，测试夹具使用独立临时库。测试用 tests/support.py 中 from tests.support import client_for, fresh_app，app=fresh_app() 独立临时库，c=client_for(app,'fde',tenant='jc') 取得已登录 TestClient，自动带 CSRF 和当前租户头。不要在导入阶段做真实 I/O。db 需要直接查询用 with app.state.connect() as db:。各自执行 python3 -m pytest tests/test_自己.py。若有测试依赖请告知。
     
+## 合同、任务与进度
+
+[项目交付](manual/11-delivery.md)沿用主应用的 FastAPI 模块装配、租户身份、单写事务和 SQLite。入口为 `fdg/delivery.py` 与 `/api/delivery`。`delivery_store` 集中管理操作号、事件和待办。新版本和写入修订号分开，写请求须携带原修订及独立操作号。相同账号、租户和操作号只能重读相同请求的回执，当前权限在读取时重新核实。
+
+- `delivery_tasks` 校验任务图，按权重和实时凭据核算进度。`delivery_evidence` 复用实际提交时的权限与版本检查，为执行人筛选最近可用的内部凭据。合同绑定 `voice_contracts` 的项目与版本，复用原全期统计。修订时保留原版，启用后冻结归档进度，新版本不继承验收。
+- `delivery_hooks` 从调优、语音工作流和通用复调的原事务登记待办。首次升级记录各来源的历史上界，按批次回读旧记录。`delivery_imports` 可查处理位置和跳过数量。回读不会重提任务。`delivery_work` 验证授权、后继快照、独立核准和原问题单版本。快照仅使用开发集可见的来源。
+- `delivery_site` 依据现有授权绑定确认字段及状态。`delivery_promotion` 将外部处置记录与隔离实验分开。`delivery_dates` 先调用只接收用户轮次和时间参数的 `date_rules`，再对照原检查点。专用的 `date_acceptance` 只返回汇总验收回执。
+- 服务开启后台工作时，启动和每 15 秒先核对活动实验，再独立核对历史待办、失效审批、到期观察窗、日期修订和合同依据。禁用工作线程的测试应显式调用 `optimization.sweep(db)` 和 `delivery.reconcile(db)`。读操作也会实时核算有效进度。
+- `frontend/components/Delivery.tsx` 提供独立的 React 路由、导航和可筛选的交付日程。详情、编辑器和待办与原生入口共用 `web/delivery*.js`，按当前路由绑定同源 API 和对话框。相关用例见 `tests/test_delivery_*.py`、`tests/browser/test_delivery.py` 和 `tests/next/test_delivery_workspace.py`。
+
 ## Next.js 前端
 
 入口为 `frontend/app/page.tsx`。新页面使用严格 TypeScript 和 React 组件，在 `frontend/lib/navigation.ts` 声明角色入口，并在 `frontend/components/Workbench.tsx` 按需引入。通过 `frontend/lib/api.ts` 访问同源 API。写操作使用服务端校验的版本或幂等键。样式优先使用 CSS Modules，新增主流程同步补充 `tests/next` 的桌面和移动端用例。导航只控制可见性，权限必须在后端复查。

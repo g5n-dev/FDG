@@ -351,6 +351,9 @@ def compare(body: Run, u=U, db=DB):
             outcome=result["outcome"],
         ),
     )
+    from . import delivery_hooks
+
+    delivery_hooks.debug(db, u, meta, rows)
     return _present(meta, rows)
 
 

@@ -8,6 +8,18 @@ const outcomes = {
   unknown: ['证据不足', 'warn'],
 };
 
+// The frozen experiment state does not change when its separate business review moves on.
+export function dispositionLabel(r) {
+  if (r.state !== 'pending_promotion' || !r.disposition) return;
+  return {
+    deferred: '提案已搁置', rejected: '提案已驳回', withdrawn: '提案已撤回',
+    trial: '提案仅供演练', adopted: '提案已采纳 · 待外部回执',
+    observing: '外部回执观察中', insufficient: '外部样本不足',
+    confirmed: '外部回执已核实', regressed: '复算未改善 · 待复查',
+    rollback_reported: '回退待核实', rolled_back: '已核实回退', stale: '提案依据变化',
+  }[r.disposition];
+}
+
 export function intentOutcome(status) {
   return outcomes[status] || outcomes.unknown;
 }
@@ -71,7 +83,7 @@ export function intentReport(run, esc, statuses, policyLabel) {
 // eligibility check. Old snapshots without a historical verdict stay read-only.
 export const successObjective = 'reply.success.condition';
 export const dateObjective = 'dialogue.date';
-export const dateNote = '核对冻结金标和原对话中的日期、时刻，交由人工修正。当前无法自动修改日期继承规则。';
+export const dateNote = '核对冻结金标和原对话中的日期、时刻，交由人工修正。可从交付待办提交日期专用复验，原始规则保留。';
 export const successNote = '仅调整 R-17 的成功回复条件。需同时核对历史误报和独立验收结果，才能提交审批。';
 export const dateTitle = '日期与时刻继承 · 核对原始轮次';
 export const successTitle = '预约回复 · 减少未确认误报';

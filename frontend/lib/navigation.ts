@@ -1,5 +1,6 @@
 import {
   Headphones,
+  ClipboardList,
   Blocks,
   LayoutDashboard,
   Route,
@@ -24,6 +25,7 @@ import type { Role, User } from './types'
 
 export const pages = {
   dashboard: ['FDE 大盘', LayoutDashboard],
+  delivery: ['项目交付', ClipboardList],
   summary: ['问卷汇总', ChartNoAxesCombined],
   guide: ['流程指引', Route],
   modeling: ['业务建模', Blocks],
@@ -51,7 +53,7 @@ type Group = [string, ...View[]]
 const menus: Record<Role, Group[]> = {
   fde_summary: [['汇总工作台', 'summary']],
   fde: [
-    ['工作台', 'dashboard', 'modeling', 'guide'],
+    ['工作台', 'dashboard', 'delivery', 'modeling', 'guide'],
     ['质量治理', 'samples', 'reviews', 'cases', 'insights', 'rubrics'],
     ['持续调优', 'automation', 'optimization', 'experiments'],
     ['平台能力', 'connections', 'ontology', 'models', 'ai', 'workspace', 'audit'],
@@ -60,8 +62,8 @@ const menus: Record<Role, Group[]> = {
   expert: [['独立评审', 'tasks']],
   arbiter: [['独立仲裁', 'tasks']],
   owner: [['金标复核', 'tasks', 'rubrics']],
-  approver: [['变更控制', 'experiments']],
-  auditor: [['审计', 'audit']],
+  approver: [['变更控制', 'experiments', 'delivery']],
+  auditor: [['审计', 'audit', 'delivery']],
 }
 export function menuFor(user: User) {
   return menus[user.role].map(([name, ...links]) => ({

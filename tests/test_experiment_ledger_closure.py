@@ -49,7 +49,16 @@ def test_observation_snapshot_must_survive_until_next_batch_or_finish(
                 ).rowcount
                 == 1
             )
-    result = act(c, run, action, **({"count": 3} if action == "feed" else {}))
+    result = act(
+        c,
+        run,
+        action,
+        **(
+            {"items": [control_request(run, i) for i in range(80, 83)]}
+            if action == "feed"
+            else {}
+        ),
+    )
     current = ok(c.get(URL + "/" + rid))
     assert current["state"] == result["state"]
     if change == "unchanged":
@@ -84,7 +93,7 @@ def test_same_operation_and_version_cannot_lend_a_receipt_to_different_run(obser
     act(c, first, "stop")
     with app.state.connect(write=True) as db:
         db.execute("DELETE FROM opt_targets WHERE tenant='jc' AND owner_run IS NULL")
-    run = past_observations(app, c)
+    run = past_observations(app, c, source="generated")
     op = {"feed_operation": "shared-obs-33"}
     second = act(c, run, "feed", count=4, **op)
     assert second["version"] == first["version"] and second["id"] != first["id"]

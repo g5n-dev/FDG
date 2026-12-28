@@ -369,6 +369,7 @@ def commands():
             *_parallel,
             previous,
             "tests/browser/test_debug_workspace.py",
+            "tests/browser/test_delivery.py",
             "tests/browser/test_modeling_layout.py",
             "tests/browser/test_native_site_scan.py",
             "tests/browser/test_trajectory_extra.py",

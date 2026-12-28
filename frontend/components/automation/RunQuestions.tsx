@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { MessagesSquare, Send } from 'lucide-react'
 import { dateObjective, historicalSummary, verifiedRun } from '../../../web/opt_intent.js'
-import { active, label, trafficStatus, type Run } from './model'
+import { active, approvalIssue, label, trafficStatus, type Run } from './model'
 import s from './PlanningChat.module.css'
 
 function nextStep(run: Run) {
+  if (run.storage_retry) return '后台正在等待存储重试。本轮预算已保留。'
+  if (run.eligibility === 'superseded') return '请在交付待办中打开后继快照，旧计划已停止审批。'
+  if (approvalIssue(run)) return '请在交付待办中核实依据并重建快照，旧计划无法批准。'
   if (active(run)) return '后台仍在执行，结果会自动刷新。'
   switch (run.state) {
     case 'ready':
@@ -37,7 +40,7 @@ function answer(run: Run, question: string) {
   if (run.config.compare_only)
     return '跨来源任务只做比较，没有搜索或验收。请在下方按来源核对结果，需要调优时按单一来源新建任务。'
   if (run.config.objective === dateObjective)
-    return '日期与时刻继承需要人工交接，不消耗搜索预算。请按下方样本和金标版本，逐轮核对原话与日期判定。'
+    return '日期与时刻继承需要人工交接，不消耗搜索预算。请按下方样本和金标版本，逐轮核对原话与日期判定，再从交付待办提交日期专用复验。'
   if (/预算|额度|用量|回放.*(?:多少|几条)|剩余|还剩/.test(q)) {
     const limit = run.config.max_replays
     return `回放已用 ${run.used} 条，上限 ${limit} 条，剩余 ${Math.max(0, limit - run.used)} 条。已执行 ${run.rounds.length} / ${run.config.max_rounds} 轮。剩余额度不代表任务可以继续。`
@@ -58,7 +61,7 @@ function answer(run: Run, question: string) {
     /进度|状态|哪一步|到哪|下一步|接下来|怎么做|怎么办|为什么|原因|停|审批|验收|卡住|失败|回执|租约/.test(q)
   ) {
     if (receipt) return receipt
-    const reason = run.reason || run.automation?.message
+    const reason = approvalIssue(run) || run.storage_retry ? null : run.reason || run.automation?.message
     return [`当前${label(run)}。`, reason, nextStep(run)].filter(Boolean).join(' ')
   }
   return '可以问本次任务的进度、停止原因、剩余预算、历史误报或下一步。'

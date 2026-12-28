@@ -43,8 +43,12 @@ def test_feed_receipt_is_bound_to_the_actor_run_and_batch(experiment):
     other = start(c)
     operation = {"feed_operation": "obs-first-2026"}
     assert ok(c.get(path, params=operation))["feed_receipt"] is None
-    first = act(c, run, "feed", **operation, count=4)
-    second = act(c, first, "feed", count=7)
+    first = act(
+        c, run, "feed", **operation, items=[control_request(run, i) for i in range(4)]
+    )
+    second = act(
+        c, first, "feed", items=[control_request(run, i) for i in range(4, 11)]
+    )
     own = ok(c.get(path, params=operation))
     assert (
         own["feed_receipt"]

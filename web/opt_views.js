@@ -9,7 +9,7 @@ export const status={PENDING:'待确认',CONFIRMED:'已确认',REJECTED:'已拒�
 export const actions={create:'冻结配置与开发集',step:'执行一轮搜索',search:'自动搜索',gate:'独立验收',
   automate:'启动后台迭代',auto_step:'后台搜索一轮',auto_gate:'后台独立验收',auto_failed:'后台执行失败',
   approve:'批准',reject:'驳回',stage:'零流量暂存',verify:'核验并分流',feed:'接收实验请求',
-  stop:'停止任务',finish:'结束观察与恢复',expiry:'租约到期止流'};
+  drift:'实验依据变化止流',stop:'停止任务',finish:'结束观察与恢复',expiry:'租约到期止流'};
 export const arms={treatment:'候选组',control:'对照组',baseline:'基线流量'};
 export const verdicts={valid:'正确确认',false_claim:'误报',withheld:'按规则保留',lost:'漏报',unknown:'缺证'};
 export const pct=v=>v==null?'—':(v*100).toFixed(1)+'%';
@@ -84,6 +84,7 @@ export function setup(ctx,data,sourceId,copy){
       ${num('max_errors','开发集允许的剩余误报数',0,0,500)}
       <small>误报必须减少，正确确认不得损失，未知数不能增加。独立验收始终要求零误报。</small>
       <details><summary>本地分流计划与保护条件</summary><div class="opt-inputs">
+      <label class="field">观测来源<select name="observation_source"><option value="generated">本地模拟 · 仅演练</option><option value="imported" ${cfg.observation_source==='imported'?'selected':''}>逐笔导入 · 隔离复算</option></select></label>
       ${num('pct','每组分流（%）',5,1,50)}${num('min_users','每组最少用户数',30,10,500)}
       ${num('coverage_pct','最低覆盖率（%）',95,80,100)}${num('max_handoff_pct','最高转人工率（%）',10,0,20)}
       ${num('duration_minutes','最长观察（分钟）',60,1,2880)}</div></details></fieldset>`}
@@ -99,7 +100,7 @@ export function automationNotice(ctx,r){
   if(!job||r.restricted)return '';
   const active=isAutomating(r);
   const track=ctx.automationEnabled===true&&ctx.user.role==='fde'&&ctx.user.mode==='full';
-  const message=active||r.state===(job.auto_gate?'approval':'candidate')?ctx.esc(job.message):'';
+  const message=!r.storage_retry&&(active||(job.auto_gate?r.eligibility==='current':r.state==='candidate'))?ctx.esc(job.message):'';
   return `<div class="opt-between opt-help" role="status">
     <div><b>后台迭代 · ${jobLabels[job.status]}</b>　${message}
       <small>由 ${ctx.esc(job.requested_by)} 发起 · ${when(job.updated_at)} 更新</small></div>
@@ -115,10 +116,12 @@ export function progress(r){
 }
 export function log(ctx,r){
   const e=ctx.esc;
+  // A batch receipt records the state at that time, never a live traffic signal.
+  const atEvent=s=>s==='running'?badge('当时已分流'):state(s);
   return `<details class="panel opt-log"><summary>运行记录 · ${r.history.length} 次状态更新</summary>
-    ${table(['版本','动作','操作者','时间','结果与备注'],r.history.map(x=>[
+    ${table(['版本','动作','操作者','时间','当时状态与备注'],r.history.map(x=>[
       'v'+x.version,actions[x.action]||e(x.action),x.actor==='system'?'系统'+(x.detail.automation?' · '+e(x.detail.automation.requested_by)+' 发起':''):e(x.actor),when(x.at),
-      state(x.state)+' '+e(x.detail.note||'')]))}</details>`;
+      atEvent(x.state)+' '+e(x.detail.note||'')]))}</details>`;
 }
 export function historical(ctx, r) {
   if (!r.gate && !r.historical_check) return '';

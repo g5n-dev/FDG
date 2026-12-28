@@ -491,9 +491,13 @@ def _store_sample(db, u, scope, project_id, version, body, sample, audio, finger
 def import_sample(project_id: str, version: int, body: ImportSample, u=U, db=DB):
     scope = _scope(db, u, project_id, version)
     sample, audio, fingerprint = _prepare_sample(db, u, scope, body)
-    stored, _ = _store_sample(
+    stored, created = _store_sample(
         db, u, scope, project_id, version, body, sample, audio, fingerprint
     )
+    if created:
+        from .delivery_work import resume_voice
+
+        resume_voice(db, *scope)
     return stored
 
 
@@ -540,6 +544,10 @@ def import_batch(project_id: str, version: int, body: BatchImport, u=U, db=DB):
                 "created": created,
             },
         )
+        if created:
+            from .delivery_work import resume_voice
+
+            resume_voice(db, *scope)
         return {
             "operation": body.operation,
             "total": len(items),

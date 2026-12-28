@@ -313,6 +313,7 @@ function results(r, data) {
     <div class="dbg-metrics" data-outcome="${h(r.outcome)}"><div>原版正确<b>${score(s.baseline_correct)}</b></div>
       <div>候选正确<b>${score(s.candidate_correct)}</b></div><div><b class="dbg-paired">可比较 ${s.paired} / ${s.total}</b><span>缺证 ${s.missing}</span></div></div>
     ${roundSummary(r)}
+    ${delta && (delta.regressed || delta.lost) ? `<a class="btn" href="#delivery/work/${encodeURIComponent(r.id)}">查看退化与缺证待办</a>` : ''}
     <div class="dbg-toolbar">
     <div class="row dbg-filters" role="group" aria-label="按原版结果筛选">${allRows(true)}${r.vs_parent ? '<small>较原版</small>' : ''}${filters(r, 'verdict')}</div>
     ${lookup(s.total)}

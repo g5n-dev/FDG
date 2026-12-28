@@ -95,7 +95,7 @@ def test_reopened_issue_invalidates_queued_optimization_without_changing_the_iss
     assert ok(c.get("/api/cases"))[0]["version"] == 2
 
 
-def past_observations(app, c):
+def past_observations(app, c, *, source="imported"):
     # Construct an already-observed fixture. No approval, staging or traffic API is called.
     run = act(c, act(c, start(c, pct=50, min_users=10), "search"), "gate")
     assert run["state"] == "approval" and run["historical_check"]["passed"]
@@ -110,9 +110,9 @@ def past_observations(app, c):
                 "accepted": ts,
                 "traffic": 0,
             },
-            approved_by="synthetic-reviewer",
+            approved_by="approver",
             approval={
-                "actor": "synthetic-reviewer",
+                "actor": "approver",
                 "at": ts,
                 "plan_digest": r["plan_digest"],
                 "decision": "approve",
@@ -159,7 +159,15 @@ def past_observations(app, c):
                         now(),
                     ),
                 )
-    return run
+        # Give all 60 historic rows their own batch and independent audit receipt.
+        r["last_batch"] = dict(
+            source=source, new=60, duplicates=0, at=ts, version=r["version"] + 1
+        )
+        r["metrics"] = opt_target.metrics(db, "jc", r["id"])
+        opt_store.persist(
+            db, {"id": r["created_by"], "tenant": "jc", "role": "fde"}, r, "feed"
+        )
+    return ok(c.get(URL + "/" + r["id"]))
 
 
 @pytest.mark.parametrize(

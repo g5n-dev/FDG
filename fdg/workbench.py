@@ -1800,6 +1800,9 @@ def issues(
                 for fid, separate in load(receipts)
             )
     _case_receipts(db, u["tenant"], result, histories)
+    from .delivery_work import case_requests
+
+    case_requests(db, u, by_id)
     # A sample can have multiple unrelated cases. Only explicit, versioned
     # handoffs link back to a run, and a run never advances the case state.
     linked: dict[str, list[dict]] = {item["id"]: [] for item in result}
@@ -1957,6 +1960,9 @@ def _apply_progress(db, u, cid, c, body):
         (u["tenant"], cid, body.version + 1, u["id"], body.note, body.state, now()),
     )
     audit(db, u, "case." + body.state, cid, detail)
+    from .delivery_work import case_result
+
+    case_result(db, u, cid, body.version, body.state, detail)
     return {"version": body.version + 1}
 
 

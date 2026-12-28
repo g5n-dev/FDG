@@ -1,0 +1,701 @@
+import {
+  e,
+  enc,
+  head,
+  tag,
+  notice,
+  href,
+  link,
+  button,
+  grid,
+  select,
+  input,
+  number,
+  textarea,
+  note,
+  metrics,
+  badge,
+  status,
+  when,
+  format,
+  meter,
+  timeline,
+  keys,
+  path,
+  day,
+  proofKinds,
+  download,
+} from './delivery-ui.js'
+
+const apiPath = (c) => '/contracts/' + enc(c.id) + '/' + c.version
+const fields = (node) =>
+  Object.fromEntries(
+    [...node.querySelectorAll('input:not([type=checkbox]), select, textarea')].map((x) => [
+      x.name,
+      x.type === 'number' ? (x.value === '' ? '' : Number(x.value)) : x.value.trim(),
+    ]),
+  )
+const members = (ctx, role) =>
+  ctx.index.members.filter((m) => m.role === role).map((m) => [m.id, m.name + ' · ' + m.id])
+const kinds = { work: '交付', review: '独立复测', signoff: '客户签收' }
+const dueInput = (name, label, date) => input(name, label, date, 'date', 'required')
+
+function clauseEditor(c) {
+  return `<section class="dl-box dl-stack" data-clause="${e(c.id)}">
+   <div class="dl-between"><b>条款 ${e(c.id)}</b>${button('removeClause:' + c.id, '移除条款', 'ghost')}</div>
+   ${grid(input('title', '条款号 / 标题', c.title), input('metric', '指标名称', c.metric), input('unit', '样本单位', c.unit))}
+   ${textarea('scope', '适用系统、分母及证据范围', c.scope, 'required maxlength="500" rows="2"')}
+   ${grid(
+     select(
+       'op',
+       '比较方式',
+       [
+         ['gte', '至少达到 ≥'],
+         ['lte', '不超过 ≤'],
+       ],
+       c.op,
+     ),
+     number('threshold', '目标值（%）', c.threshold, 0, 100, 'any'),
+     number('minimum', '最小可判量', c.minimum, 1),
+     number('coverage', '最低覆盖率（%）', c.coverage, 0, 100, 'any'),
+   )}
+  </section>`
+}
+
+function checks(label, name, items, selected) {
+  return `<fieldset class="dl-checks"><legend>${label}</legend>${items.map(([id, title]) => `<label><input type="checkbox" name="${name}" value="${e(id)}" ${selected.includes(id) ? 'checked' : ''}> ${e(id)} · ${e(title)}</label>`).join('') || '<small>暂无选项</small>'}</fieldset>`
+}
+
+function taskEditor(ctx, t, spec, opened) {
+  const clauses = spec.clauses.map((x) => [x.id, x.title])
+  if (spec.voice) clauses.unshift(['voice', '语音合同全期指标'])
+  return `<details class="dl-box" data-task="${e(t.id)}" data-kind="${e(t.kind)}" ${opened ? 'open' : ''}>
+    <summary>${e(t.id)}　${e(t.name || '新增任务')} <small>${e(kinds[t.kind])} · ${e(t.weight)}% · ${e(ctx.person(t.owner))}</small></summary>
+    <div class="dl-stack">${grid(input('name', '任务名称', t.name), number('weight', '验收权重（%）', t.weight, 1, 100), dueInput('due', '截止日期', t.due))}
+    ${grid(
+      select('owner', '执行人', members(ctx, 'fde'), t.owner),
+      select('reviewer', '独立验收人', members(ctx, 'approver'), t.reviewer),
+      select(
+        'evidence',
+        '凭据来源',
+        Object.entries(proofKinds).filter(([id]) => t.kind !== 'signoff' || id === 'document'),
+        t.evidence,
+      ),
+    )}
+    ${textarea('deliverable', '交付物与验收要求', t.deliverable, 'required maxlength="500" rows="2"')}
+    ${checks('支持条款', 'clauses', clauses, t.clauses)}
+    ${checks(
+      '前置任务 · 全部验收后才可提交',
+      'depends',
+      spec.tasks
+        .filter((x) => x.id !== t.id && x.kind !== 'signoff' && (t.kind === 'signoff' || x.kind !== 'review'))
+        .map((x) => [x.id, x.name]),
+      t.depends,
+    )}
+    ${t.kind === 'work' ? `<div>${button('removeTask:' + t.id, '移除此任务', 'ghost')}</div>` : ''}
+    </div></details>`
+}
+
+function readEditor(form, spec) {
+  const values = fields(form.querySelector('[data-general]'))
+  const clauses = [...form.querySelectorAll('[data-clause]')].map((x) => ({
+    id: x.dataset.clause,
+    ...fields(x),
+  }))
+  const tasks = [...form.querySelectorAll('[data-task]')].map((x) => {
+    const picked = (name) => [...x.querySelectorAll('input[name="' + name + '"]:checked')].map((f) => f.value)
+    return {
+      id: x.dataset.task,
+      kind: x.dataset.kind,
+      ...fields(x),
+      depends: picked('depends'),
+      clauses: picked('clauses'),
+    }
+  })
+  return { ...spec, ...values, clauses, tasks }
+}
+const nextId = (prefix, items) =>
+  prefix + String(1 + Math.max(0, ...items.map(({ id }) => Number(id.slice(1)) || 0)))
+
+export async function editContract(ctx) {
+  const { parts, route, index, user, get, main, actions, root, safe, send, finish } = ctx
+  const [id, version] = parts
+  const original = route === 'new' ? null : await get('/contracts/' + enc(id) + '/' + enc(version))
+  const revise = route === 'revise'
+  if (original && original.state !== (revise ? 'active' : 'draft'))
+    return main(notice('该版本已冻结或不可编辑，请返回合同管理核对。'))
+  const blank = (id) => ({
+    id,
+    title: '',
+    scope: '',
+    metric: '',
+    unit: '件',
+    op: 'gte',
+    threshold: 90,
+    minimum: 10,
+    coverage: 95,
+  })
+  let spec = original
+    ? structuredClone(original.definition)
+    : {
+        title: '',
+        project: '',
+        number: '',
+        customer: '',
+        signatory: '',
+        start: index.today,
+        end: day(index.today, 30),
+        reason: '首次登记',
+        document: '',
+        owner: user.id,
+        voice: null,
+        clauses: [blank('C1')],
+        tasks: [],
+      }
+  if (revise) spec.reason = ''
+  const binding = () =>
+    spec.voice
+      ? index.voice.find((v) => v.project_id === spec.voice.project_id && v.version === spec.voice.version)
+      : null
+  const preselected = parts[0] && route === 'new' ? index.voice.find((v) => v.project_id === parts[0]) : null
+  function useVoice(v) {
+    spec.voice = v ? { project_id: v.project_id, version: v.version } : null
+    if (v) {
+      if (!original) {
+        spec.number = v.contract_no
+        spec.project = spec.project || v.name
+        spec.title = spec.title || v.name
+      }
+      spec.start = v.start_date
+      spec.end = v.end_date
+      if (spec.clauses.length === 1 && !spec.clauses[0].title && !spec.clauses[0].metric) spec.clauses = []
+    } else if (!spec.clauses.length) spec.clauses = [blank('C1')]
+    for (const t of spec.tasks)
+      t.clauses = [...new Set([...t.clauses.filter((x) => x !== 'voice'), ...(v ? ['voice'] : [])])]
+  }
+  if (parts[0] && route === 'new') {
+    if (!preselected || (version && String(preselected.version) !== version))
+      return main(notice('语音合同已换版或不可用，请从当前版本进入交付工作台。'))
+    const matches = index.contracts.filter(
+      (x) => x.number === preselected.contract_no && ['draft', 'active'].includes(x.state),
+    )
+    if (matches.length) {
+      main(`<section class="panel dl-stack">${head('该合同已登记', '请在已有合同上继续建模或发起修订。', href('contracts', '合同列表'))}
+        ${matches.map((x) => `<div class="dl-line">${badge(x.state)}${href(path(x), x.title + ' · ' + x.number + ' v' + x.version)}<span>${e(x.customer)} · ${e(x.project)}</span></div>`).join('')}</section>`)
+      return
+    }
+    useVoice(preselected)
+  }
+  const form = () => root.querySelector('[data-editor]')
+  const read = () => {
+    spec = readEditor(form(), spec)
+  }
+  const current = () => [...form().querySelectorAll('details[open]')].map((x) => x.dataset.task)
+  const locked = 'required maxlength="128" readonly'
+  function paint(open = [], anchor = '') {
+    const v = binding()
+    const voices = index.voice.filter((x) => !original || x.contract_no === spec.number)
+    const total = spec.tasks.reduce((v, t) => v + Number(t.weight), 0)
+    main(`<form data-editor class="dl-stack">
+    <section class="panel dl-stack">${head(revise ? '创建修订版' : original ? '编辑合同与任务' : '登记交付合同', revise ? '沿用任务定义，重新核实全部证据和签收。旧版继续有效至新版启用。' : '草稿可修改。启用时冻结条款、人员、任务依赖和验收权重。', href(original ? path(original) : 'contracts', '返回', 'ghost'))}
+    ${voices.length ? select('voice', '引用语音合同（可选）', [['', '通用合同 · 按条款登记全期统计'], ...voices.map((x) => [x.project_id, x.contract_no + ' · ' + x.name + ' v' + x.version + (x.demo ? ' · 演练' : '')])], v?.project_id || '', 'data-voice') : ''}
+    ${v ? notice((v.demo ? '演练合同，结果不计正式履约。' : '') + v.clause) : spec.voice ? notice('语音合同已换版，请选择最新可用版本。', 'warn') : ''}
+    <div class="dl-stack" data-general>
+    ${grid(input('customer', '客户名称', spec.customer, 'text', original ? locked : undefined), input('project', '项目名称', spec.project, 'text', original ? locked : undefined), input('number', '合同编号', spec.number, 'text', original || v ? locked : undefined))}
+    ${grid(input('title', '合同名称', spec.title), select('owner', '合同负责人', members(ctx, 'fde'), spec.owner), input('signatory', '客户验收代表', spec.signatory))}
+    ${grid(input('start', '考核开始', spec.start, 'date', v ? locked : 'required'), input('end', '考核结束（含当日）', spec.end, 'date', v ? locked : 'required'), input('document', '签章 / 商务台账引用（可选）', spec.document, 'text', 'maxlength="300"'))}
+    ${input('reason', '登记或变更原因', spec.reason, 'text', 'required maxlength="500"')}</div></section>
+    <section class="panel dl-stack">${head('验收条款', '每条指标分别核对可判量、覆盖率和原始分数。', button('addClause', '＋ 增加条款'))}
+    ${v ? tag('语音全期指标与护栏 · 从原项目读取', 'ok') : ''}
+    ${spec.clauses.map(clauseEditor).join('')}</section>
+    <section class="panel dl-stack" data-builder>${head('任务建模', spec.tasks.length ? '前置任务可并行。复测必须汇集全部交付，签收排在期末之后。' : '首次保存时生成以下六项任务，启用前可逐项调整。', spec.tasks.length ? button('addTask', '＋ 新增任务') : '')}
+    ${
+      spec.tasks.length
+        ? `<div data-weight>${tag('合计 ' + total + '% / 100%', total === 100 ? 'ok' : 'warn')}</div>
+      ${spec.tasks.map((t) => taskEditor(ctx, t, spec, open.includes(t.id))).join('')}`
+        : `<div class="dl-template">${['确认范围', '业务建模', '基线评测', '整改补证', '独立复测', '客户签收'].map((x, i) => `<div><b>${x}</b><small>${[10, 15, 15, 20, 25, 15][i]}%</small></div>`).join('')}</div>`
+    }
+    </section><div class="dl-save"><span>${spec.tasks.length ? '保存后可核对并启用' : '编号、客户与项目保存后绑定'}</span><button type="submit" class="primary">${original ? '保存草稿' : '保存并生成任务'}</button></div></form>`)
+    if (ctx.signal.aborted) return
+    const editor = form()
+    if (anchor) editor.querySelector(anchor)?.scrollIntoView({ block: 'center' })
+    editor.querySelector('[data-voice]')?.addEventListener('change', (ev) => {
+      read()
+      useVoice(voices.find((v) => v.project_id === ev.target.value))
+      paint(current())
+    })
+    editor.oninput = (ev) => {
+      if (ev.target.name === 'weight') {
+        const sum = [...editor.querySelectorAll('[name=weight]')].reduce(
+          (v, input) => v + Number(input.value),
+          0,
+        )
+        editor.querySelector('[data-weight]').innerHTML = tag(
+          '合计 ' + sum + '% / 100%',
+          sum === 100 ? 'ok' : 'warn',
+        )
+      }
+    }
+    editor.addEventListener(
+      'invalid',
+      (ev) => {
+        const d = ev.target.closest('details')
+        if (d) d.open = true
+      },
+      true,
+    )
+    editor.onsubmit = (ev) => {
+      ev.preventDefault()
+      safe(async () => {
+        read()
+        if (spec.start > spec.end) throw Error('请核对考核期开始与结束日期。')
+        if (!spec.voice && !spec.clauses.length) throw Error('请至少填写一条验收条款。')
+        if (spec.tasks.some((t) => !t.clauses.length)) throw Error('每个任务都需要关联验收条款。')
+        const saved = await send('/contracts', {
+          definition: spec,
+          ...(original ? { ...keys(original), revise } : {}),
+        })
+        if (!ctx.signal.aborted) finish('草稿已保存，尚未启用', path(saved))
+      }, ev.submitter)
+    }
+  }
+  actions.addClause = () => {
+    read()
+    const id = nextId('C', spec.clauses)
+    spec.clauses.push(blank(id))
+    for (const task of spec.tasks) task.clauses.push(id)
+    paint(current(), `[data-clause="${id}"]`)
+  }
+  actions.removeClause = (id) => {
+    read()
+    if (!spec.voice && spec.clauses.length <= 1) throw Error('请保留至少一条验收口径。')
+    spec.clauses = spec.clauses.filter((c) => c.id !== id)
+    for (const task of spec.tasks) task.clauses = task.clauses.filter((x) => x !== id)
+    paint(current(), '[data-builder]')
+  }
+  actions.addTask = () => {
+    read()
+    const id = nextId('T', spec.tasks)
+    const review = spec.tasks.find((t) => t.kind === 'review')
+    const task = {
+      ...review,
+      id,
+      kind: 'work',
+      name: '',
+      depends: [],
+      weight: 5,
+      due: spec.end,
+      deliverable: '',
+      evidence: 'any',
+    }
+    review.depends.push(id)
+    spec.tasks.splice(spec.tasks.indexOf(review), 0, task)
+    paint([...current(), id], `[data-task="${id}"]`)
+  }
+  actions.removeTask = (id) => {
+    read()
+    const old = spec.tasks.find((t) => t.id === id)
+    spec.tasks = spec.tasks.filter((t) => t.id !== id)
+    for (const task of spec.tasks)
+      if (task.depends.includes(id))
+        task.depends = [...new Set(task.depends.flatMap((k) => (k === id ? old.depends : [k])))]
+    paint(current(), '[data-builder]')
+  }
+  paint()
+}
+
+function measureList(ctx, c, items, editable) {
+  const { measures, definition } = c
+  return `<div class="dl-facts">${items
+    .map((x) => {
+      const measured = measures[x.clause]
+      const clause = definition.clauses.find((f) => f.id === x.clause)
+      return `<div class="dl-fact"><div><b>${e(x.label)}</b> ${badge(x.status)}<small>${clause ? e(clause.title) + ' · ' + e(clause.scope) : '语音合同 v' + definition.voice.version + ' · 全期'}</small></div>
+      <div><strong>${format(x.value)}${x.value != null ? e(x.unit) : ''}</strong><small>目标 ${x.op === 'gte' ? '≥' : '≤'} ${e(x.threshold)}${e(x.unit)}</small></div>
+      <div><b>${x.numerator == null ? '' : e(x.numerator) + ' / '}${e(x.known)} 可判</b><small>总计 ${x.total} ${e(clause?.unit || '通')} · 最少 ${x.minimum}</small></div>
+      <div><b>覆盖 ${x.total ? format((x.known * 100) / x.total) + '%' : '—'}</b><small>要求 ≥ ${x.coverage}%</small></div>
+      ${editable && clause ? `<div class="dl-tools">${button('measure:' + x.clause, '登记统计')}${measured ? button('retract:' + x.clause, '撤回', 'ghost') : ''}</div>` : ''}
+      ${measured ? `<small class="dl-wide">依据 ${e(measured.reference)} · 第 ${measured.revision} 版 · 截至 ${e(measured.through)} ${x.complete ? '' : ' · 尚未覆盖期末'}</small>` : ''}
+    </div>`
+    })
+    .join('')}</div>`
+}
+
+function summaryPanel(ctx, c, report, owner) {
+  const cycle = report.cycle
+  const obs = cycle?.observation?.north_star
+  return `<section class="panel dl-stack" id="dl-measures">${head('全期指标与证据', '逐项按原始分数比较。可判量或覆盖率不足时保留待核实。', badge(report.ready ? 'pass' : report.items.some((x) => x.status === 'fail') ? 'fail' : 'unknown'))}
+    ${report.demo ? notice('来源为演练项目，签收演练不会计入正式履约。', 'warn') : ''}
+    ${report.blocker ? notice(report.blocker, 'warn') : ''}
+    ${measureList(ctx, c, report.items, owner)}
+    ${
+      cycle
+        ? `<div class="dl-notice"><b>最近整改复测窗口</b>　${badge(cycle.status)} ${obs ? e(obs.label) + ' ' + format(obs.value) + e(obs.unit) + ' · ' + obs.known + ' / ' + obs.total + ' 可判' : ''}
+      <small>最少新增 ${cycle.min_new_calls} 通 · ${cycle.closed_at ? '窗口已关闭' : '仍在采集'} · 单独展示，不覆盖全期结论。</small>
+      ${cycle.observation?.guards?.length ? `<details><summary>核对复测护栏</summary>${cycle.observation.guards.map((g) => `<p>${e(g.label)}　${format(g.value)}${e(g.unit)}　${badge(g.status)}</p>`).join('')}</details>` : ''}</div>`
+        : ''
+    }
+    </section>`
+}
+
+function taskRows(ctx, c) {
+  const { person, user } = ctx
+  const p = c.progress
+  const tasks = p?.tasks || c.definition.tasks
+  return tasks
+    .map((t, i) => {
+      const buttons = [],
+        mine = t.owner === user.id && user.role === 'fde'
+      const active = c.state === 'active'
+      const review = active && user.id === t.reviewer && user.role === 'approver' && t.state === 'submitted'
+      const sign = t.kind === 'signoff'
+      if (active && mine && ['returned', 'ready'].includes(t.state))
+        buttons.push(button('submit:' + t.id, sign ? '登记客户签收' : '提交凭据', 'primary'))
+      if (review)
+        buttons.push(
+          button('accept:' + t.id, sign ? '核实签收' : '验收通过', 'primary'),
+          button('reject:' + t.id, '退回', 'ghost'),
+        )
+      if (active && (mine || (user.id === c.owner && user.role === 'fde')) && t.claim)
+        buttons.push(button('withdraw:' + t.id, '撤回凭据', 'ghost'))
+      const proof = t.claim?.proof
+      return `<article class="dl-task ${t.state === 'accepted' ? 'is-done' : ''}" data-task-row="${e(t.id)}">
+      <div class="dl-index">${t.state === 'accepted' ? '✓' : String(i + 1).padStart(2, '0')}</div>
+      <div><div class="dl-tools"><b>${e(t.name)}</b>${t.state ? badge(t.state) : tag(kinds[t.kind])}${t.overdue ? tag('逾期', 'bad') : ''}</div>
+      <p>${e(t.deliverable)}</p>
+      <small>${e(person(t.owner))} 执行 → ${e(person(t.reviewer))} 验收　·　${e(t.due)} 截止</small>
+      <small>${e(t.id)} · ${t.depends.length ? '前置 ' + e(t.depends.join('、')) : '无前置'} · 条款 ${e(t.clauses.join('、'))} · ${e(proofKinds[t.evidence])}</small>
+      ${t.blocker || t.returned ? `<p class="dl-risk">${e(t.blocker || t.returned)}</p>` : ''}
+      ${
+        proof
+          ? `<details ${review ? 'open' : ''}><summary>${e(proofKinds[proof.kind])} · ${e(proof.reference)}</summary>
+        <p>${e(proof.note)}</p><small>由 ${e(person(t.claim.actor))} 提交 · ${when(t.claim.at)}</small>
+        ${proof.signer ? `<p>签收人 ${e(proof.signer)} · ${e(proof.received)}</p>` : ''}
+        ${t.claim.accepted ? `<p>${e(person(t.claim.accepted.actor))} · ${e(t.claim.accepted.note)}</p>` : ''}
+        </details>`
+          : ''
+      }</div>
+      <div class="dl-right"><strong>${t.weight}%</strong><div class="dl-tools">${buttons.join('')}</div></div>
+    </article>`
+    })
+    .join('')
+}
+
+function exportProgress(c, person) {
+  const p = c.progress
+  const plain = (x) => String(x ?? '').replace(/[\r\n|<>`\[\]!*_\\]/g, ' ')
+  const rows = [
+    ['#', plain(c.title), '·', plain(c.number), 'v' + c.version].join(' '),
+    '',
+    [plain(c.customer), plain(c.project), c.start + ' 至 ' + c.end, status[c.state], status[p.status]].join(
+      ' · ',
+    ),
+    '负责人 ' +
+      plain(person(c.owner)) +
+      ' · 版本修订 ' +
+      c.revision +
+      ' · 导出时间 ' +
+      new Date().toISOString(),
+    ...(p.report.demo ? ['演练数据，仅供验证流程，未计入正式履约。'] : []),
+    ...(c.state === 'archived' ? ['历史版本，按归档时的进度展示。'] : []),
+    '',
+    '执行 ' +
+      p.submitted +
+      '/' +
+      p.total +
+      '　验收 ' +
+      p.weight +
+      '%　计划应验收 ' +
+      p.planned +
+      '%　逾期 ' +
+      p.overdue +
+      ' 项',
+    '',
+    p.report.blocker || '全期指标满足约定',
+    '已验收 ' + p.accepted + ' 项 · 阻塞 ' + p.blocked + ' 项 · 下一步 ' + (p.next.join('、') || '无'),
+    ...(p.report.cycle
+      ? [
+          '新增复测 ' +
+            plain(p.report.cycle.id) +
+            ' · ' +
+            plain(status[p.report.cycle.status]) +
+            '，与全期指标分列。',
+        ]
+      : []),
+    '',
+    '## 全期指标',
+    '',
+    ...p.report.items.map(
+      (x) =>
+        '- ' +
+        [
+          x.label,
+          format(x.value) + x.unit,
+          '阈值 ' + (x.op === 'gte' ? '≥' : '≤') + x.threshold + x.unit,
+          '可判 ' + x.known + '/' + x.total,
+          '至少 ' + x.minimum + ' · 最低覆盖率 ' + x.coverage + '%',
+          x.complete ? '已覆盖期末' : '期末待核对',
+          status[x.status],
+          x.reference,
+        ]
+          .filter(Boolean)
+          .map(plain)
+          .join(' · '),
+    ),
+    '',
+    '## 任务与依据',
+    '',
+    ...p.tasks.map(
+      (t) =>
+        '- ' +
+        [
+          t.id,
+          t.name,
+          t.weight + '%',
+          status[t.state],
+          '执行 ' + person(t.owner),
+          '验收 ' + person(t.reviewer),
+          t.state === 'accepted' ? '核验完成' : '下一步 ' + person(t.next_owner),
+          t.due,
+          t.blocker || t.returned || t.claim?.proof?.reference || t.deliverable,
+        ]
+          .map(plain)
+          .join(' · '),
+    ),
+    '',
+    '## 交付记录',
+    '',
+    ...c.events.map(
+      (x) =>
+        '- ' +
+        [
+          x.at,
+          person(x.actor),
+          x.detail.task,
+          x.detail.reference || x.detail.claim?.proof?.reference || x.detail.note || x.action,
+        ]
+          .map(plain)
+          .join(' · '),
+    ),
+    '',
+    '外部回执由经办人登记。请以客户原始凭据为准。',
+  ]
+  download(rows.join('\n'), 'FDG-' + c.id + '-v' + c.version + '.md')
+}
+
+function evidenceDialog(ctx, c, t, perform) {
+  const sign = t.kind === 'signoff'
+  const choices = Object.entries(proofKinds).filter(
+    ([k]) =>
+      k !== 'any' &&
+      (k !== 'voice_job' || c.definition.voice) &&
+      (ctx.user.mode === 'full' || !['voice_job', 'date', 'mapping', 'promotion'].includes(k)) &&
+      (sign ? k === 'document' : t.evidence === 'any' || t.evidence === k),
+  )
+  const body = `<p>${e(t.deliverable)}</p>${select('kind', '来源类型', choices, sign ? 'document' : t.evidence)}
+    <div data-available hidden></div>
+    ${input('reference', sign ? '客户签收凭据编号' : '凭据编号或来源 ID', '', 'text', 'required maxlength="500"')}
+    ${sign ? grid(input('signer', '约定验收代表', c.definition.signatory, 'text', 'required readonly'), dueInput('received', '实际签收日', ctx.index.today)) : ''}
+    ${textarea('note', sign ? '核实方式和签收范围' : '交付说明')}
+    <small>${sign ? '只登记已取得的外部签收凭据，由独立验收人复核。' : '内部来源会复查授权和版本。外部凭据请填写可复核编号，不要粘贴客户资料或密钥。'}</small>`
+  let selected
+  const form = ctx.dialog(
+    sign ? '登记客户签收' : '提交交付凭据',
+    body,
+    (values) =>
+      perform({
+        action: 'submit',
+        task: t.id,
+        evidence:
+          selected && selected.reference === values.reference ? { ...values, basis: selected.basis } : values,
+      }),
+    '提交独立验收',
+  )
+  if (sign) return
+  const kind = form.elements.namedItem('kind')
+  const reference = form.elements.namedItem('reference')
+  const area = form.querySelector('[data-available]')
+  let lookup = 0
+  async function showRecent() {
+    const key = ++lookup
+    selected = undefined
+    reference.value = ''
+    area.hidden = kind.value === 'document'
+    if (area.hidden) return
+    area.innerHTML = '<small role="status">正在核对最近的记录…</small>'
+    try {
+      const { items } = await ctx.get(apiPath(c) + '/references/' + enc(t.id) + '/' + enc(kind.value))
+      if (ctx.signal.aborted || key !== lookup || !form.isConnected) return
+      if (!items.length) {
+        area.innerHTML = '<small>最近的记录中没有可选凭据，可手动填写更早的来源编号。</small>'
+        return
+      }
+      area.innerHTML =
+        '<label class="field">最近可用的凭据<select><option value="">选择一条记录或手动填写</option></select></label>'
+      const picker = area.querySelector('select')
+      for (const item of items)
+        picker.add(
+          new Option([item.label, item.reference, when(item.at)].filter(Boolean).join(' · '), item.reference),
+        )
+      picker.onchange = () => {
+        selected = items.find((x) => x.reference === picker.value)
+        reference.value = selected?.reference || ''
+      }
+    } catch (error) {
+      if (!ctx.signal.aborted && key === lookup && form.isConnected) area.textContent = error.message
+    }
+  }
+  reference.oninput = () => {
+    selected = undefined
+    const picker = area.querySelector('select')
+    if (picker) picker.value = ''
+  }
+  kind.onchange = showRecent
+  showRecent()
+}
+
+export async function contractPage(ctx) {
+  const { parts, get, send, index, person, actions, user, main, dialog, finish } = ctx
+  const [id, version] = parts
+  const c = await get('/contracts/' + enc(id) + '/' + enc(version))
+  if (ctx.signal.aborted) return
+  const spec = c.definition,
+    p = c.progress
+  const owner =
+    user.role === 'fde' &&
+    (user.id === spec.owner || !index.members.some((m) => m.id === spec.owner && m.role === 'fde'))
+  const draft = c.state === 'draft'
+  const all = index.contracts.filter((v) => v.id === id).sort((a, b) => b.version - a.version)
+  const route = enc(id) + '/' + version
+  const buttons = [href('contracts', '合同列表', 'ghost')]
+  if (p) buttons.push(button('export', '导出进度'))
+  if (draft && owner)
+    buttons.push(
+      button('discard', '废弃草稿', 'ghost'),
+      href('edit/' + route, '编辑合同与任务', ''),
+      button('activate', '启用本版', 'primary'),
+    )
+  if (c.state === 'active' && owner && !all.some((x) => x.state === 'draft'))
+    buttons.push(href('revise/' + route, '创建修订版', 'ghost'))
+  if (p?.invalid.length && c.state === 'active' && user.role !== 'auditor')
+    buttons.push(button('refresh', '核实失效凭据'))
+  const report = p?.report || c.preview
+  const weight = spec.tasks.reduce((v, t) => v + t.weight, 0)
+  main(`<section class="panel dl-stack">
+    <div class="dl-between"><div class="dl-tools">${badge(c.state === 'active' ? p.status : c.state)} <small>${e(c.number)} · v${c.version}</small></div><div class="dl-tools">${buttons.join('')}</div></div>
+    <div><h2 class="dl-title">${e(c.title)}</h2><p>${e(c.customer)}　/　${e(c.project)}</p></div>
+    <div class="dl-meta"><span>考核期 <b>${e(c.start)} 至 ${e(c.end)}</b></span><span>负责人 <b>${e(person(c.owner))}</b></span><span>客户代表 <b>${e(spec.signatory)}</b></span></div>
+    ${spec.document ? `<small>商务台账 · ${e(spec.document)}</small>` : ''}
+    ${all.length > 1 ? `<div class="dl-tools">${all.map((x) => href(path(x), 'v' + x.version + ' ' + status[x.state], x.version === c.version ? 'primary' : 'ghost')).join('')}</div>` : ''}</section>
+    ${
+      p
+        ? metrics([
+            [
+              '执行进度',
+              p.execution + '%',
+              p.submitted + ' / ' + p.total + ' 项凭据有效',
+              p.execution,
+              'blue',
+            ],
+            ['验收进度', p.weight + '%', p.accepted + ' 项通过 · 计划应验收 ' + p.planned + '%', p.weight],
+            [
+              '合同指标',
+              report.unavailable ? '待核实' : report.passed + ' / ' + report.items.length,
+              report.ready ? '全期达标' : report.blocker,
+            ],
+            [
+              '逾期任务',
+              p.overdue + ' 项',
+              '前置未满足 ' +
+                p.blocked +
+                ' 项 · ' +
+                (p.variance === 0
+                  ? '符合计划'
+                  : (p.variance > 0 ? '领先 ' : '落后 ') + Math.abs(p.variance) + ' 个百分点'),
+            ],
+          ])
+        : notice(
+            '版本说明 · ' + spec.reason + '。共 ' + spec.tasks.length + ' 项任务，权重 ' + weight + '%。',
+          )
+    }
+    ${c.state === 'archived' ? notice('历史版本保留归档时的进度，仅供追溯。') : ''}
+    ${p?.invalid.length ? notice('依据变化，已暂停计入 ' + p.invalid.join('、') + ' 的进度，请重新核实。', 'warn') : ''}
+    <section class="panel dl-stack">${head(draft ? '任务模型' : '交付任务', '所有前置任务通过后才能提交。执行人提交，指定验收人独立核验。', draft && owner ? href('edit/' + route, '编辑任务', 'ghost') : '')}
+    ${taskRows(ctx, c)}</section>
+    ${report ? summaryPanel(ctx, c, report, c.state === 'active' && owner) : ''}
+    ${draft && spec.clauses.length ? `<section class="panel dl-stack"><h2>条款口径</h2>${spec.clauses.map((x) => `<div><b>${e(x.title)} · ${e(x.metric)} ${x.op === 'gte' ? '≥' : '≤'} ${x.threshold}%</b><p>${e(x.scope)} · 最少 ${x.minimum} ${e(x.unit)} · 覆盖率 ≥ ${x.coverage}%</p></div>`).join('')}</section>` : ''}
+    <details class="panel"><summary>进度记录 · ${c.events.length} 条</summary>${timeline(c.events, person)}</details>`)
+  const focus = parts[2]
+  if (focus && !ctx.signal.aborted) {
+    const item = [...ctx.root.querySelectorAll('[data-task-row]')].find(
+      (node) => node.dataset.taskRow === focus,
+    )
+    if (item) {
+      item.tabIndex = -1
+      item.focus({ preventScroll: true })
+      item.scrollIntoView({ block: 'center' })
+    }
+  }
+  async function perform(values) {
+    await send(apiPath(c), { revision: c.revision, ...values })
+    finish('交付回执已登记')
+  }
+  actions.export = () => exportProgress(c, person)
+  actions.activate = () =>
+    dialog(
+      '启用交付合同',
+      `<p>确认冻结 ${e(c.number)} v${c.version} 的 ${spec.tasks.length} 项任务与 ${weight}% 权重。启用后原版将归档，新版须重新提交全部凭据。</p>`,
+      () => perform({ action: 'activate' }),
+      '确认启用',
+    )
+  actions.discard = () =>
+    dialog('废弃当前草稿', note(), (v) => perform({ action: 'discard', ...v }), '确认废弃')
+  actions.refresh = () => perform({ action: 'refresh' })
+  actions.submit = (id) =>
+    evidenceDialog(
+      ctx,
+      c,
+      p.tasks.find((x) => x.id === id),
+      perform,
+    )
+  for (const [action, label] of [
+    ['accept', '验收通过'],
+    ['reject', '退回任务'],
+    ['withdraw', '撤回交付凭据'],
+  ]) {
+    actions[action] = (id) => {
+      const task = p.tasks.find((x) => x.id === id)
+      dialog(
+        label,
+        `<p>${e(task.name)} · ${e(task.claim.proof.reference)}</p><p>${e(task.claim.proof.note)}</p>${action === 'withdraw' ? notice('依赖此凭据的后续任务将同时退回重验，历史记录保留。', 'warn') : ''}${note()}`,
+        (v) => perform({ action, task: id, ...v }),
+        label,
+      )
+    }
+  }
+  actions.retract = (clause) =>
+    dialog(
+      '撤回条款统计',
+      notice('复测及签收结果将重新核实。', 'warn') + note(),
+      (v) => perform({ action: 'retract', clause, ...v }),
+      '撤回',
+    )
+  actions.measure = (id) => {
+    const x = spec.clauses.find((row) => row.id === id)
+    const m = c.measures[id] || {}
+    dialog(
+      '登记全期累计统计',
+      `<p>${e(x.title)} · ${e(x.metric)} · ${e(x.scope)}</p>
+      ${grid(number('total', '总量（' + x.unit + '）', m.total), number('known', '可判量', m.known), number('numerator', '符合指标条件的数量', m.numerator))}
+      ${dueInput('through', '自考核期起累计至', c.end < index.today ? c.end : index.today)}${input('reference', '统计凭据编号')}
+      <small>系统按分子除以可判量计算，重新登记将触发复测与签收重验。</small>`,
+      (v) =>
+        perform({
+          action: 'measure',
+          clause: id,
+          measure: { ...v, total: +v.total, known: +v.known, numerator: +v.numerator },
+        }),
+      '登记并核对',
+    )
+  }
+}

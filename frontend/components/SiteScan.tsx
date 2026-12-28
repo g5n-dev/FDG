@@ -444,6 +444,11 @@ function RegisteredSites({
                 ))}
             </>
           )}
+          {saved && !busy && !running && (
+            <a className="btn" href="#delivery/mappings">
+              核对租户业务口径
+            </a>
+          )}
           {saved && !stored && !busy && !running && (
             <details key={site.url} className={s.previous}>
               <summary>

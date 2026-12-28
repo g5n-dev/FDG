@@ -1,11 +1,14 @@
 import {editor,workflowLog} from './opt_editor.js';
-import {intentSummary, verifiedRun, dateObjective, dateNote, successNote, dateTitle, successTitle} from './opt_intent.js';
+import {dispositionLabel, intentSummary, verifiedRun, dateObjective, dateNote, successNote, dateTitle, successTitle} from './opt_intent.js';
 import {apiBase,labels,observed,status,actions,arms,verdicts,pct,when,badge,state,button,jump,help,tile,optionNum,policyLabel,table,setup,sampleOptions,progress,automationNotice,log,gate,playback,optimize,historical,sourceSummary} from './opt_views.js';
 
 // Keep the stored run state intact so a missing receipt never hides stop/recovery.
 const unverified=r=>r.state==='running'&&r.traffic_verified!==true;
+const eligible=r=>r.state==='approval'&&r.eligibility==='current';
+const reviewLabels={expired:'审批已过期',stale:'审批依据变化',unverified:'审批待核实',superseded:'已生成后继快照'};
+const observationLabels={generated:'本地模拟 · 仅演练',imported:'逐笔导入 · 隔离复算',mixed:'历史来源混合，暂停结论',unverified:'来源待核实，暂停结论',unbound:'首批锁定来源，禁止混用'};
 const experimentScopes={
-  waiting:{name:'待审批任务',empty:'当前没有待审批任务',matches:r=>r.state==='approval'},
+  waiting:{name:'待审批任务',empty:'当前没有待审批任务',matches:eligible},
   active:{name:'已核实分流',empty:'当前没有已核实的分流实验',matches:r=>r.state==='running'&&r.traffic_verified===true},
   traffic_pending:{name:'回执待核对',empty:'当前没有待核对的分流回执',matches:unverified}
 };
@@ -33,7 +36,7 @@ function experiment(ctx,r){
   const armKeys=Object.keys(arms);
   const obs=armKeys.filter(x=>r.metrics[x]);
   const action={
-    approval:approver?`<label class="field">审批意见<input name="opt-note" maxlength="300" placeholder="记录核验依据或需补充的材料"></label>
+    approval:r.eligibility==='superseded'?help('已从该计划生成后继快照，旧计划不再接受审批。')+(fde?jump('delivery/work/'+r.id,'查看交接记录'):''):!eligible(r)?help((reviewLabels[r.eligibility]||'审批待核实')+'，原计划保留，请发起人核对后重建。')+(fde?jump('delivery/work/'+r.id,'核对与重建'):''):approver?`<label class="field">审批意见<input name="opt-note" maxlength="300" placeholder="记录核验依据或需补充的材料"></label>
       <div class="row">${button('approve','批准本地实验','primary')}${button('reject','驳回','danger')}</div>`:
       help('等待另一名业务审批人确认本次候选和分流计划。发起者不能自行批准。'),
     approved:fde?button('stage','零流量暂存','primary'):help('等待 FDE 暂存已批准的版本。'),
@@ -55,17 +58,20 @@ function experiment(ctx,r){
       <small>${r.approval?`由 ${e(r.approval.actor)} 于 ${when(r.approval.at)} ${actions[r.approval.decision]} · ${e(r.approval.note||'未附意见')}`:
        `审批有效期至 ${when(r.approval_deadline)}`}</small>
     </div>
+    <p data-observation-source>观测来源 · ${observationLabels[r.observation_source||c.observation_source]||observationLabels.unbound}。本地实验不代表线上生效或合同履约。</p>
     ${r.stage&&r.state!=='running'?`<div class="opt-stack"><small>操作回执　${r.stage.operation_id.slice(0,24)} · ${when(r.stage.accepted)}</small>
       <b>${final?'已核实基线 R-17 v18 · 候选流量归零':selected?'目标实际候选比例 '+r.target.pct+'% · 租约至 '+when(r.target.expires):'等待核实目标回执'}</b></div>`:''}
     ${historical(ctx,r)}
     ${action?`<div class="opt-actions">${action}</div>`:''}
   </section>
   ${r.state==='running'&&!unverified(r)&&fde?`<section class="panel opt-stack">
-    <div class="opt-between"><h2>向隔离目标发送测试请求</h2>${badge('本地合成 · 无真实用户','warn')}</div>
+    ${r.observation_source==='imported'?`<h2>向隔离目标导入逐笔观测</h2>
+    <form class="opt-stack" data-feed><label class="field">脱敏 JSON 数组（最多 500 条）<textarea required name="items" rows="4" maxlength="500000" placeholder='[{"request_id":"订单01","user_id":"顾客A","status":"CONFIRMED"}]'></textarea></label>
+    <small>使用匿名标识，状态支持 CONFIRMED、PENDING、REJECTED 或 null。仅在本地隔离目标复算。</small><button class="btn primary" type="submit">导入并统计</button></form>`:`<div class="opt-between"><h2>向隔离目标发送测试请求</h2>${badge('本地合成 · 无真实用户','warn')}</div>
     <p class="muted">每条请求实际经过分组和规则判断。按用户稳定分组，最小人数满足后逐批检查保护条件。缺证率用于验证止流路径。</p>
     <form class="opt-inputs opt-feed" data-feed>${optionNum('count','本批请求数',2000,1,5000)}
        ${optionNum('missing_pct','测试缺证比例（%）',0,0,100)}
-       <button class="btn primary" type="submit">发送并统计</button></form></section>`:''}
+       <button class="btn primary" type="submit">发送并统计</button></form>`}</section>`:''}
   ${result||obs.length?`<section class="panel opt-stack"><div class="opt-between"><h2>实验观测</h2>
     ${result?badge(result,r.outcome==='improved'?'good':'warn'):unverified(r)?badge('历史观测 · 回执待核对','warn'):badge('观察中')}</div>
     ${r.last_batch?.source?`<p class="muted" data-batch>最近一批 · v${e(r.last_batch.version)} · ${r.last_batch.source==='imported'?'逐笔导入':'本地生成'} · 新增 ${e(r.last_batch.new)} 条 · 重复 ${e(r.last_batch.duplicates)} 条 · ${when(r.last_batch.at)}</p>`:''}
@@ -73,7 +79,7 @@ function experiment(ctx,r){
       const m=r.metrics[k];return [arms[k],m.users,m.total,pct(m.coverage),m.false_claims+' / '+m.known+' · '+pct(m.false_claim_rate),
         pct(m.handoff_rate),button('obs:'+k+':0','查看明细','ghost')]})):r.excluded_observations?e(r.excluded_observations)+' 条观测未计入改善结论，原始记录已保留。':'当前未采集请求。'}
     <div data-observations></div>
-    ${help(r.proposal?'已生成独立复核提案，未全量发布。这里只比较合成流量的误报比例，不能推断实际履约改善。':
+    ${help(dispositionLabel(r)?dispositionLabel(r)+'。这里只记录业务决定与外部回执，系统不会执行发布。':r.proposal?'已生成独立复核提案，未全量发布。这里只比较隔离目标的误报比例，不能推断实际履约改善。':
       '仅对照与候选两组参与比较。此处未接入真实履约事件，不能判断客户实际完成率。')}
   </section>`:''}
   ${gate(r)}`;
@@ -170,7 +176,7 @@ export async function render(ctx){
   const hasDraft=draft||!!savedOperation;
   const list=data.runs.filter(x=>scope?scope.matches(x):!exp||['approval','approved','staged','running','restored','pending_promotion','reconcile','rejected'].includes(x.state));
   const selected=(scope?list:data.runs).find(x=>x.id===requested)||(!hasDraft&&!requested?
-    list.find(x=>x.state===(user.role==='approver'?'approval':'running'))||list[0]:null);
+    list.find(x=>user.role==='approver'?eligible(x):x.state==='running')||list[0]:null);
   const selectedId=selected?.id;
   let run=selectedId?await api(apiBase+'/'+selectedId):null;
   if(run&&run.id!==selectedId)throw Error('运行回执不匹配，请重新读取。');
@@ -186,8 +192,9 @@ export async function render(ctx){
     feedOperation=operation;
     try{if(feedKey)sessionStorage.setItem(feedKey,operation)}catch{/* memory only */}
   }
+  const latestSource=()=>run?.observation_source==='imported'?'imported':'generated';
   function matchesFeed(batch,version){
-    return batch?.operation===feedOperation&&batch.source==='generated'&&
+    return batch?.operation===feedOperation&&batch.source===(feedDraft?.items?'imported':feedDraft?'generated':latestSource())&&
       Number.isSafeInteger(batch.version)&&batch.version>0&&batch.version<=version&&
       Number.isSafeInteger(batch.new)&&batch.new>=0&&Number.isSafeInteger(batch.duplicates)&&batch.duplicates>=0;
   }
@@ -207,7 +214,7 @@ export async function render(ctx){
       const batch=checked.feed_receipt;
       if(batch===null)feedNotice='未查到本次观测回执。最近一批可能来自另一页，请核对后再操作。';
       else if(matchesFeed(batch,checked.version)&&(!feedDraft||
-        (batch.version===feedDraft.version+1&&batch.new+batch.duplicates===feedDraft.count))){
+        (batch.version===feedDraft.version+1&&batch.new+batch.duplicates===(feedDraft.items?.length??feedDraft.count)))){
         feedDraft=null;
         feedNotice='本次观测 · v'+batch.version+' · 新增 '+batch.new+' 条 · 重复 '+batch.duplicates+' 条';
       }
@@ -256,7 +263,7 @@ export async function render(ctx){
     const summary=current?run.intent_check:item.intent_summary;
     const warning=!exp&&summary?.flagged?' · '+intentSummary(summary):'';
     const record=current?run:item;
-    const status=unverified(record)?'回执待核对':labels[record.state];
+    const status=unverified(record)?'回执待核对':reviewLabels[record.eligibility]||dispositionLabel(record)||labels[record.state];
     return e(item.name+' · '+item.id.slice(-6)+' · '+status+warning);
   }
   function paint(){
@@ -296,12 +303,17 @@ export async function render(ctx){
      ${isNew?setup(ctx,data,requested==='case'?data.issue.sample_id:requested==='new'&&source?decodeURIComponent(source):null,copy):
        run?`<section class="panel opt-stack">
          <div class="opt-between"><div><div class="opt-kicker">${e(run.id)} · v${run.version}</div>
-           <h2>${e(run.config.name)}</h2></div><div class="row">${unverified(run)?badge('回执待核对','warn'):state(run.state)}
+           <h2>${e(run.config.name)}</h2></div><div class="row">${unverified(run)?badge('回执待核对','warn'):reviewLabels[run.eligibility]?badge(reviewLabels[run.eligibility],'warn'):dispositionLabel(run)?badge(dispositionLabel(run),'warn'):state(run.state)}
            ${canStop?button('stop',run.restore&&!run.restore.verified?'重新核实恢复回执':run.stage?'立即止流并恢复':'停止任务','danger'):''}</div></div>
          ${exp?trafficReceipt(ctx,run):''}
          ${!run.restricted&&run.state!=='handoff'?progress(run):''}
          ${sourceSummary(ctx,run)}
          ${automationNotice(ctx,run)}
+         ${run.storage_retry?help('存储暂不可用，已保留本轮预算。第 '+run.storage_retry.attempts+' 次重试时间 '+when(run.storage_retry.next_at)):''}
+         ${!run.restricted&&run.predecessor&&fde?jump('optimization/'+encodeURIComponent(run.predecessor.run_id),'核对前序快照'):''}
+         ${!run.restricted&&run.proposal?jump('delivery/proposal/'+encodeURIComponent(run.id),'提案处置与外部回执'):''}
+         ${!run.restricted&&run.field===dateObjective&&user.mode==='full'?jump('delivery/date/'+encodeURIComponent(run.id),'日期继承复验'):''}
+         ${!run.restricted&&fde&&!run.config.compare_only&&(run.evidence_requests?.length||['review','handoff','reconcile'].includes(run.state)||reviewLabels[run.eligibility])?jump('delivery/work/'+encodeURIComponent(run.id),'查看交付待办'):''}
          ${run.reason?help(e(run.reason)):''}
        </section>${run.restricted?help(user.mode==='full'?'当前无法查看运行数据。请核对来源授权和样本留出范围，再使用可见样本新建任务。':'当前只允许查看会话，已隐藏历史回放和检测结果。'):exp?experiment(ctx,run):optimize(ctx,run)}${run.config.compare_only?'':workflowLog(ctx,run)}${log(ctx,run)}`:
        `<section class="panel opt-stack"><h2>暂无可显示的任务</h2><p class="muted">${exp?'通过历史复核和独立验收后，任务会进入这里。':'当前租户下没有匹配的运行。'}</p>
@@ -311,7 +323,8 @@ export async function render(ctx){
       const host=root.querySelector('[data-batch]')||root.querySelector('[data-feed]')||root.querySelector('[data-opt-error]');
       host.insertAdjacentHTML('beforebegin','<div class="opt-stack" data-feed-receipt role="status"><b>'+e(feedNotice)+'</b><div>'+button('read-receipt','重新读取本次观测回执','ghost')+'</div></div>');
       const inputs=root.querySelector('[data-feed]');
-      if(feedDraft&&inputs){
+      if(feedDraft?.items&&inputs?.elements.namedItem('items'))inputs.elements.namedItem('items').value=JSON.stringify(feedDraft.items);
+      else if(feedDraft&&inputs?.elements.namedItem('count')){
         inputs.elements.namedItem('count').value=feedDraft.count;
         inputs.elements.namedItem('missing_pct').value=feedDraft.missing_pct;
       }
@@ -493,7 +506,7 @@ export async function render(ctx){
     ev.preventDefault();
     const form=ev.target;
     const body=Object.fromEntries(new FormData(form));
-    for(const k in body)if(!['name','strategy','sample_ids','objective'].includes(k))body[k]=Number(body[k]);
+    for(const k in body)if(!['name','strategy','sample_ids','objective','observation_source','items'].includes(k))body[k]=Number(body[k]);
     safe(async()=>{
       if(form.matches('[data-plan]')){
         if(field('[data-plan] button[type=submit]').disabled)return;
@@ -501,9 +514,13 @@ export async function render(ctx){
         if(issueRef)body.issue=issueRef;
         await createRun(compare?{name:body.name,sample_ids:checked('sample_ids'),compare_only:true,objective:'reply.success.condition'}:{...body,sample_ids:checked('sample_ids'),workflow_id:body.objective===dateObjective?null:workflowId||null});
       }else if(form.matches('[data-feed]')){
+        if('items' in body){
+          try{body.items=JSON.parse(body.items)}catch{throw Error('请提供有效的 JSON 数组。')}
+          if(!Array.isArray(body.items)||!body.items.length||body.items.length>500)throw Error('请提供 1 至 500 条脱敏观测。');
+        }
+        rememberFeed(crypto.randomUUID());
+        feedDraft={version:run.version,...body};
         try{
-          rememberFeed(crypto.randomUUID());
-          feedDraft={version:run.version,...body};
           await send(apiBase+'/'+run.id+'/feed',{...feedDraft,feed_operation:feedOperation});
         }catch(error){
           if(error.status&&error.status!==408&&error.status!==409&&error.status<500)throw error;
@@ -556,7 +573,7 @@ export async function render(ctx){
         return;
       }
       const note=field('[name=opt-note]')?.value||'';
-      const was=run.state;
+      const was=eligible(run);
       try{
         run=await send(path+'/'+op,{version:run.version,note});
       }catch(error){
@@ -564,7 +581,7 @@ export async function render(ctx){
           (!error.status||error.status===409||error.status>=500))return readReceipt();
         throw error;
       }
-      data.summary.waiting+=Number(run.state==='approval')-Number(was==='approval');
+      data.summary.waiting+=Number(eligible(run))-Number(was);
       paint();
       if(['stop','finish','approve','reject'].includes(op))toast(actions[op]+' · '+labels[run.state]);
     });

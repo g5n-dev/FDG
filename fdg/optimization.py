@@ -1,5 +1,6 @@
 """Tenant-scoped optimization runs. All policy changes target only the local SQLite adapter."""
 
+import logging
 import sqlite3
 from datetime import datetime
 from typing import Literal
@@ -7,13 +8,13 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import Field
 
-from .core import get_db, actor, require, audit, now, load
+from .core import get_db, actor, require, audit, now, load, membership
 from . import opt_automation as automation, opt_intent, opt_protocol
 from .opt_automation import (
     automation_worker as automation_worker,
     run_automation_once as run_automation_once,
 )
-from .opt_store import fetch, persist
+from .opt_store import fetch, persist, superseded
 from . import opt_runner as engine, opt_target as target
 from .opt_rules import BASELINE, compare, fingerprint, score
 from .opt_objective import DATE, compare_history
@@ -33,6 +34,9 @@ def init(db):
        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL,
        PRIMARY KEY(tenant,id));
      CREATE INDEX IF NOT EXISTS opt_runs_by_tenant ON opt_runs(tenant,created_at DESC);
+     CREATE INDEX IF NOT EXISTS opt_active_targets ON opt_runs(state) WHERE state IN ('running','staged');
+     CREATE INDEX IF NOT EXISTS opt_pending_approval ON opt_runs(tenant) WHERE state='approval';
+     CREATE INDEX IF NOT EXISTS opt_feed_events ON events(tenant,resource,actor,json_extract(detail,'$.version')) WHERE action='optimization.feed';
      CREATE TABLE IF NOT EXISTS opt_vectors(
        revision TEXT, id INTEGER, status TEXT, expected INTEGER, PRIMARY KEY(revision,id));
      CREATE TABLE IF NOT EXISTS opt_gates(
@@ -79,24 +83,79 @@ def _verified_traffic_id(db, tenant):
         expiry = datetime.fromisoformat(actual["expires"])
         if not accepted <= start <= datetime.fromisoformat(now()) < expiry:
             return None
-        if not engine.restricted(db, tenant, run) and experiment_current(
-            db, tenant, run
+        if (
+            not engine.restricted(db, tenant, run)
+            and experiment_current(db, tenant, run)
+            and target.batch_current(db, tenant, run)
         ):
             return run["id"]
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, AttributeError):
         # A partial legacy receipt cannot attest to current traffic.
         return None
     return None
 
 
-def _summary(db, tenant, verified_id, *, include_pending=False):
+def _deadline_status(run):
+    """Compare instants. An incomplete legacy date can prove expiry, never validity."""
+    try:
+        deadline = datetime.fromisoformat(run["approval_deadline"])
+        current = datetime.fromisoformat(now())
+        if deadline.tzinfo is None:
+            return "expired" if deadline.date() < current.date() else "unverified"
+        return "expired" if deadline <= current else "current"
+    except (KeyError, TypeError, ValueError):
+        return "unverified"
+
+
+def _eligibility(db, tenant, run):
+    """Re-use the write checks without mutating a historical approval request."""
+    try:
+        if not run or run["state"] != "approval" or run.get("approval"):
+            return "unverified"
+        if superseded(db, tenant, run["id"]):
+            return "superseded"
+        deadline = _deadline_status(run)
+        if deadline != "current":
+            return deadline
+        if engine.restricted(db, tenant, run):
+            return "unverified"
+        check_plan(db, tenant, run)
+    except HTTPException as exc:
+        return "stale" if exc.status_code == 409 else "unverified"
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return "unverified"
+    return "current"
+
+
+def approval_queue(db, tenant):
+    pending = {}
+    for rid, version, data in db.execute(
+        "SELECT id,version,data FROM opt_runs WHERE tenant=? AND state='approval'",
+        (tenant,),
+    ):
+        run = load(data, {})
+        pending[rid] = (
+            _eligibility(db, tenant, run)
+            if isinstance(run, dict) and run.get("id") == rid and run.get("version") == version
+            else "unverified"
+        )
+    return pending
+
+
+def _summary(db, tenant, verified_id, *, include_pending=False, approvals=None):
     row = db.execute(
-        """SELECT count(*) runs, count(*) FILTER (WHERE state='running') running,
-                  count(*) FILTER (WHERE state='approval') waiting FROM opt_runs WHERE tenant=?""",
+        """SELECT count(*) runs, count(*) FILTER (WHERE state='running') running
+           FROM opt_runs WHERE tenant=?""",
         (tenant,),
     ).fetchone()
+    if approvals is None:
+        approvals = approval_queue(db, tenant)
     active = int(verified_id is not None)
-    result = dict(runs=row["runs"], active=active, waiting=row["waiting"])
+    result = dict(
+        runs=row["runs"],
+        active=active,
+        waiting=sum(v == "current" for v in approvals.values()),
+    )
     if include_pending:
         result["traffic_pending"] = row["running"] - active
     return result
@@ -110,25 +169,58 @@ def dashboard_summary(db, tenant):
     return _summary(db, tenant, _verified_traffic_id(db, tenant), include_pending=True)
 
 
-def sweep(db):
-    """Expire the local deployment lease even if the client never returns."""
-    expired = list(
-        db.execute(
-            "SELECT tenant,owner_run FROM opt_targets WHERE owner_run IS NOT NULL AND (expires IS NULL OR expires<=?)",
-            (now(),),
-        )
+def _sweep_active(db, tenant, run, expired):
+    if not expired:
+        try:
+            actual = target.read_target(db, tenant, run)
+            if run["state"] == "running":
+                if (
+                    actual
+                    and _verified_traffic_id(db, tenant) == run["id"]
+                ):
+                    return False
+            elif (
+                actual and actual["pct"] == 0 and not engine.restricted(db, tenant, run)
+            ):
+                check_plan(db, tenant, run)
+                if valid_approval(run):
+                    return False
+        except (HTTPException, KeyError, ValueError, TypeError):
+            pass
+    interrupt_experiment(db, tenant, run)
+    persist(
+        db,
+        {"id": "system", "role": "system", "tenant": tenant},
+        run,
+        "expiry" if expired else "drift",
+        "租约已到期，自动止流"
+        if expired
+        else "活动实验依据或目标已变化，已请求恢复并核对回执",
     )
-    for tenant, run_id in expired:
-        r = fetch(db, tenant, run_id)
-        target.restore(db, tenant, r, "interrupted")
-        persist(
-            db,
-            {"id": "system", "role": "system", "tenant": tenant},
-            r,
-            "expiry",
-            "租约已到期，自动止流",
-        )
-    return len(expired)
+    return True
+
+
+def sweep(db):
+    """Inspect only live runs. A missing target needs reconciliation, never a fake 0%."""
+    active = db.execute(
+        """SELECT r.tenant,r.data,t.owner_run IS NOT NULL AND (t.expires IS NULL OR t.expires<=?)
+           FROM opt_runs r LEFT JOIN opt_targets t ON t.tenant=r.tenant AND t.owner_run=r.id
+           WHERE r.state IN ('running','staged')""",
+        (now(),),
+    ).fetchall()
+    changed = 0
+    for tenant, raw, expired in active:
+        db.execute("SAVEPOINT experiment_review")
+        try:
+            changed += int(_sweep_active(db, tenant, load(raw), expired))
+        except (HTTPException, KeyError, TypeError, ValueError, sqlite3.Error):
+            db.execute("ROLLBACK TO experiment_review")
+            logging.getLogger("fdg.optimization").exception(
+                "活动实验核对失败，保留原回执等待重试"
+            )
+        finally:
+            db.execute("RELEASE experiment_review")
+    return changed
 
 
 def _objective_review(db, u, run):
@@ -162,6 +254,15 @@ def _objective_review(db, u, run):
     }
 
 
+def _disposition(db, u, result):
+    """Surface the business decision separately from the frozen experiment result."""
+    from .delivery_promotion import disposition
+
+    state = disposition(db, u, result["id"])
+    if state:
+        result["disposition"] = state
+
+
 def response(db, u, r):
     tenant = u["tenant"]
     history = db.execute(
@@ -175,6 +276,16 @@ def response(db, u, r):
         "automation": automation.latest(db, tenant, r["id"]),
         "history": [dict(ev, detail=load(ev["detail"])) for ev in history],
     }
+    retry = db.execute(
+        "SELECT attempts,next_at FROM opt_retries WHERE tenant=? AND run_id=?",
+        (tenant, r["id"]),
+    ).fetchone()
+    if retry:
+        details["storage_retry"] = dict(retry)
+    if r["state"] == "approval":
+        details["eligibility"] = _eligibility(db, tenant, r)
+    if r.get("stage") or r["state"] == "approval":
+        details["observation_source"] = target.observation_source(db, tenant, r)
     if target.observation_mismatch(db, tenant, r):
         details.update(observation_mismatch=True, metrics={})
         details.pop("last_batch", None)
@@ -213,6 +324,8 @@ def response(db, u, r):
         if lost_scope:
             restricted.update(rounds=[], target=details["target"])
         return restricted
+    if details.get("proposal"):
+        _disposition(db, u, details)
     if r["state"] == "running":
         details["traffic_verified"] = r["id"] == _verified_traffic_id(db, tenant)
     details.pop("observation_snapshot", None)
@@ -238,6 +351,7 @@ def response(db, u, r):
 def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
     require(u, "fde", "approver", "auditor")
     items = []
+    approvals = approval_queue(db, u["tenant"])
     verified_id = _verified_traffic_id(db, u["tenant"])
     full = u["mode"] == "full"
     hidden, ids = engine.holdout_scope(db, u["tenant"]) if full else (set(), set())
@@ -272,6 +386,8 @@ def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
         (bool(hidden), full, u["tenant"]),
     ):
         item = dict(rec, automation=load(rec["automation"]))
+        if item["id"] in approvals:
+            item["eligibility"] = approvals[item["id"]]
         if item["state"] == "running":
             item["traffic_verified"] = item["id"] == verified_id
         basis = item.pop("observation_basis")
@@ -303,6 +419,7 @@ def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
                 run["observation_snapshot"] = snapshot
             if proposal_type is not None:
                 run["proposal"] = proposal
+            item["observation_source"] = target.observation_source(db, u["tenant"], run)
             if target.observation_mismatch(db, u["tenant"], run):
                 item.update(state="restored", outcome=None, observation_mismatch=True)
         frozen = item.pop("frozen")
@@ -319,10 +436,12 @@ def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
             or engine.touches_holdout(frozen_rows, hidden, ids)
         ):
             item["intent_summary"] = opt_intent.summary(load(rounds), failed_winner)
+            if item["state"] == "pending_promotion":
+                _disposition(db, u, item)
         items.append(item)
     return {
         "runs": items,
-        "summary": _summary(db, u["tenant"], verified_id),
+        "summary": _summary(db, u["tenant"], verified_id, approvals=approvals),
         "samples": [
             dict(row, selection_key=engine.selection_key(u, row))
             for row in engine.snapshot(db, u)
@@ -588,8 +707,31 @@ ALLOWED = {
 }
 
 
-def check_plan(db, tenant, r):
+def check_plan(db, tenant, r, *, launched=False):
+    try:
+        _verify_plan(db, tenant, r, launched)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(409, "审批依据不完整，请核实计划后重新发起。") from exc
+
+
+def _verify_plan(db, tenant, r, launched):
+    if not launched and superseded(db, tenant, r["id"]):
+        raise HTTPException(409, "已建立后继快照，旧计划不再允许审批或启动。")
+    if r.get("approval"):
+        reviewer = membership(db, r["approval"].get("actor"), tenant)
+        if not reviewer or reviewer["role"] != "approver":
+            raise HTTPException(409, "审批人授权已变化，须重新核实。")
+    requester = membership(db, r["created_by"], tenant)
+    if not requester or requester["role"] != "fde" or requester["mode"] != "full":
+        raise HTTPException(409, "发起人授权或租户接入范围已变化")
+    opt_protocol.verify_binding(db, tenant, r)
     engine.verify_source(db, tenant, r)
+    gate = db.execute(
+        "SELECT candidate_digest,report FROM opt_gates WHERE tenant=? AND run_id=?",
+        (tenant, r["id"]),
+    ).fetchone()
+    if not gate or gate[0] != r["winner"]["digest"] or load(gate[1]) != r["gate"]:
+        raise HTTPException(409, "独立验收回执已变化，请重新核验。")
     proof = compare_history(r["snapshot"], r["winner"]["allow"])
     if (
         not proof["passed"]
@@ -598,7 +740,7 @@ def check_plan(db, tenant, r):
     ):
         raise HTTPException(409, "缺少可追溯的历史修复依据，请重新核验。")
     if (
-        r["approval_deadline"] <= now()
+        (not launched and _deadline_status(r) != "current")
         or r["plan_digest"] != engine.signature(tenant, r)
         or r["winner"]["digest"] != fingerprint(r["winner"]["allow"])
         or r["snapshot_digest"] != fingerprint(r["snapshot"])
@@ -608,23 +750,29 @@ def check_plan(db, tenant, r):
         raise HTTPException(409, "审批过期或范围发生变化，请终止后重新发起")
 
 
-def experiment_current(db, tenant, run):
-    """Recheck the frozen evidence independently of the pre-launch approval deadline."""
-    try:
-        engine.verify_source(db, tenant, run)
-        opt_protocol.verify_binding(db, tenant, run)
-    except HTTPException:
-        return False
+def valid_approval(run):
     review = run.get("approval") or {}
-    verified = run.get("verified") or {}
-    lease = target.target(db, tenant)
     return (
-        run.get("plan_digest") == engine.signature(tenant, run)
-        and review.get("plan_digest") == run["plan_digest"]
+        review.get("plan_digest") == run["plan_digest"]
         and review.get("decision") == "approve"
         and bool(review.get("actor"))
         and review["actor"] == run.get("approved_by")
         and review["actor"] != run["created_by"]
+    )
+
+
+def experiment_current(db, tenant, run):
+    """Launched experiments use the lease clock, not the pre-launch deadline."""
+    try:
+        check_plan(db, tenant, run, launched=True)
+        if engine.restricted(db, tenant, run):
+            return False
+    except HTTPException:
+        return False
+    verified = run.get("verified") or {}
+    lease = target.target(db, tenant)
+    return (
+        valid_approval(run)
         and verified.get("digest") == run["winner"]["digest"]
         and bool(verified.get("expires"))
         and verified["expires"] == lease["expires"]
@@ -677,11 +825,17 @@ def advance(
         raise HTTPException(403, "只读租户不能启动策略变更与实验")
     if cmd.feed_operation and feed_receipt(db, u, run_id, cmd.feed_operation):
         raise HTTPException(409, "本次观测已有回执，请核对原批次，勿重复发送。")
-    if action in ("step", "search", "gate", "approve", "stage", "verify"):
+    if action in ("step", "search", "gate"):
         engine.verify_issue(db, tenant, r["config"])
         opt_protocol.verify_binding(db, tenant, r)
     if action in ("approve", "stage", "verify"):
         check_plan(db, tenant, r)
+        if action == "approve" and (
+            r.get("approval") or _eligibility(db, tenant, r) != "current"
+        ):
+            raise HTTPException(409, "审批依据不可核实，请重新发起")
+        if action != "approve" and not valid_approval(r):
+            raise HTTPException(409, "审批回执不一致，请重新核对")
     if action in ("step", "search"):
         engine.verify_source(db, tenant, r)
         engine.search(r, action == "search")

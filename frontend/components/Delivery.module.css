@@ -1,0 +1,65 @@
+.filters,
+.action {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.filters button {
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.filters [aria-pressed='true'] {
+  background: var(--dl-tint);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.agenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.agenda li {
+  border-top: 1px solid var(--line);
+}
+.agenda a {
+  display: grid;
+  grid-template-columns: 108px minmax(160px, 2fr) minmax(110px, 1fr) auto;
+  gap: 14px;
+  padding: 14px 6px;
+  align-items: center;
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.agenda a:hover,
+.agenda a:focus-visible {
+  background: var(--dl-muted);
+}
+.agenda small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.agenda time {
+  font-size: 14px;
+  font-weight: 600;
+}
+.action {
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 840px) {
+  .agenda a {
+    grid-template-columns: minmax(87px, 1fr) minmax(120px, 2fr);
+    gap: 10px;
+    padding: 14px 0;
+  }
+}
+@media (max-width: 380px) {
+  .agenda a {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

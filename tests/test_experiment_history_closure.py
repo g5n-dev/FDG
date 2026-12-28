@@ -58,11 +58,21 @@ def test_empty_or_mixed_history_never_generates_synthetic_observations(
         ).fetchone()[0]
     current = ok(c.get(path))
     assert (response.status_code, rows, current["version"]) == (422, 60, run["version"])
-    assert "last_batch" not in current
-    assert not [x for x in current["history"] if x["action"] == "feed"]
-    generated = act(c, run, "feed", count=3, missing_pct=0)
-    assert generated["last_batch"]["new"] == 3
-    assert generated["last_batch"]["source"] == "generated"
+    assert current["last_batch"] == run["last_batch"]
+    assert [x for x in current["history"] if x["action"] == "feed"] == [
+        run["history"][0]
+    ]
+    assert (
+        c.post(
+            path + "/feed", json=dict(version=run["version"], count=3, missing_pct=0)
+        ).status_code
+        == 409
+    )
+    imported = act(c, run, "feed", items=[control_request(run, i) for i in range(3)])
+    assert (
+        imported["last_batch"]["new"] == 3
+        and imported["last_batch"]["source"] == "imported"
+    )
 
 
 def test_history_duplicates_and_group_pages_bind_the_same_run_version(historical_run):

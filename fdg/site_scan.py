@@ -424,6 +424,9 @@ def save(job_id: str, body: Save, request: Request, u=U, db=DB):
            revision=excluded.revision,job=excluded.job,report=excluded.report,created_at=excluded.created_at""",
         (*grant.scope, revision, job_id, row["report"], now()),
     )
+    from . import delivery_site
+
+    delivery_site.on_save(db, u, grant, revision, report)
     if grant.site.template_group:
         # Pin the first complete structural baseline. A customized installation
         # cannot silently replace the standard for the rest of the group.

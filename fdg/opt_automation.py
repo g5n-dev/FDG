@@ -23,8 +23,11 @@ log = logging.getLogger("fdg.optimization")
 ACTIVE = ("queued", "running")
 OPERATION = r"^[a-zA-Z0-9_-]{8,120}$"
 # A non-null checkpoint is the digest of the exact state authorized to run next.
-NEXT = """SELECT tenant,run_id,version,payload,checkpoint FROM opt_automations
-          WHERE checkpoint IS NOT NULL ORDER BY updated_at, rowid LIMIT 1"""
+NEXT = """SELECT a.tenant,a.run_id,a.version,a.payload,a.checkpoint,coalesce(r.attempts,0) attempts
+          FROM opt_automations a LEFT JOIN opt_retries r USING (tenant,run_id,version)
+          WHERE a.checkpoint IS NOT NULL AND (r.next_at IS NULL OR r.next_at<=?)
+          ORDER BY a.updated_at, a.rowid LIMIT 1"""
+MAX_FAILURES = 4
 
 
 class Create(engine.Strict):
@@ -51,6 +54,11 @@ def init(db):
         updated_at TEXT NOT NULL, payload TEXT NOT NULL, checkpoint TEXT,
         PRIMARY KEY (tenant, run_id, version),
         FOREIGN KEY (tenant, run_id) REFERENCES opt_runs(tenant, id)
+      );
+      CREATE TABLE IF NOT EXISTS opt_retries (
+        tenant TEXT, run_id TEXT, version INTEGER, attempts INTEGER NOT NULL, next_at TEXT NOT NULL,
+        PRIMARY KEY (tenant,run_id,version),
+        FOREIGN KEY (tenant,run_id,version) REFERENCES opt_automations(tenant,run_id,version)
       );
       CREATE UNIQUE INDEX IF NOT EXISTS opt_one_pending ON opt_automations(tenant, run_id)
         WHERE checkpoint IS NOT NULL;
@@ -177,6 +185,10 @@ def enqueue(db, u, run, request):
 
 def _save(db, tenant, run_id, job, checkpoint=None):
     db.execute(
+        "DELETE FROM opt_retries WHERE tenant=? AND run_id=? AND version=?",
+        (tenant, run_id, job["version"]),
+    )
+    db.execute(
         """UPDATE opt_automations SET updated_at=?, payload=?, checkpoint=?
            WHERE tenant=? AND run_id=? AND version=?""",
         (job["updated_at"], dump(job), checkpoint, tenant, run_id, job["version"]),
@@ -234,40 +246,75 @@ def run_automation_once(connect):
     # Polling an empty queue must not compete with API writers. Re-select under
     # BEGIN IMMEDIATE to handle concurrent workers and intervening stop requests.
     with connect() as db:
-        if db.execute(NEXT).fetchone() is None:
+        if db.execute(NEXT, (now(),)).fetchone() is None:
             return False
     with connect(write=True) as db:
-        row = db.execute(NEXT).fetchone()
+        row = db.execute(NEXT, (now(),)).fetchone()
         if not row:
             return False
-        tenant, run_id = row["tenant"], row["run_id"]
-        job = load(row["payload"])
-        run = fetch(db, tenant, run_id)
+        # Roll back all writes from the failed attempt, including receipts. The
+        # retry schedule is durable but outside the signed execution checkpoint.
         db.execute("SAVEPOINT automation_step")
         try:
-            action, status, message = _advance(db, tenant, run, job, row["checkpoint"])
+            _step(db, row)
         except sqlite3.OperationalError:
-            # Let the whole transaction roll back on storage errors.
-            raise
-        except Exception as exc:
             db.execute("ROLLBACK TO automation_step")
-            run = fetch(db, tenant, run_id)
-            action, status = "auto_failed", "failed"
-            if isinstance(exc, HTTPException):
-                message = exc.detail
-            else:
-                log.error(
-                    "自动调优执行失败 run=%s error=%s", run_id, type(exc).__name__
+            failures = row["attempts"] + 1
+            if failures >= MAX_FAILURES:
+                _fail(
+                    db,
+                    row,
+                    "连续存储故障，已暂停本任务。请核对存储和最后一次成功回执后重建。",
                 )
-                message = "自动执行异常，已撤销本步变更，请核查运行记录后重新建任务"
-            engine.review(run, message)
+            else:
+                db.execute(
+                    "INSERT OR REPLACE INTO opt_retries VALUES (?,?,?,?,?)",
+                    (
+                        row["tenant"],
+                        row["run_id"],
+                        row["version"],
+                        failures,
+                        deadline(0.5 * 2 ** (failures - 1)),
+                    ),
+                )
+            log.warning("调优任务存储异常 run=%s attempt=%s", row["run_id"], failures)
         db.execute("RELEASE automation_step")
-        job.update(status=status, updated_at=now(), message=message)
-        system = {"tenant": tenant, "id": "system", "role": "system"}
-        persist(db, system, run, action, message, automation=job)
-        checkpoint = fingerprint([tenant, run, job]) if status in ACTIVE else None
-        _save(db, tenant, run_id, job, checkpoint)
         return True
+
+
+def _step(db, row):
+    tenant, run_id = row["tenant"], row["run_id"]
+    job = load(row["payload"])
+    run = fetch(db, tenant, run_id)
+    try:
+        action, status, message = _advance(db, tenant, run, job, row["checkpoint"])
+    except sqlite3.OperationalError:
+        raise
+    except Exception as exc:
+        db.execute("ROLLBACK TO automation_step")
+        if isinstance(exc, HTTPException):
+            message = exc.detail
+        else:
+            log.error("自动调优执行失败 run=%s error=%s", run_id, type(exc).__name__)
+            message = "自动执行异常，已撤销本步变更，请核查运行记录后重新建任务"
+        return _fail(db, row, message)
+    _record(db, tenant, run, job, action, status, message)
+
+
+def _fail(db, row, message):
+    run = fetch(db, row["tenant"], row["run_id"])
+    engine.review(run, message)
+    _record(
+        db, row["tenant"], run, load(row["payload"]), "auto_failed", "failed", message
+    )
+
+
+def _record(db, tenant, run, job, action, status, message):
+    job.update(status=status, updated_at=now(), message=message)
+    system = {"tenant": tenant, "id": "system", "role": "system"}
+    persist(db, system, run, action, message, automation=job)
+    checkpoint = fingerprint([tenant, run, job]) if status in ACTIVE else None
+    _save(db, tenant, run["id"], job, checkpoint)
 
 
 async def automation_worker(connect):

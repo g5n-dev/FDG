@@ -81,7 +81,7 @@ def test_missing_batch_receipt_recovers_without_repeating_the_write(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=width)
     rid = run["id"]
     open_run(page, fdg_url, rid)
@@ -114,7 +114,7 @@ def test_missing_batch_receipt_recovers_without_repeating_the_write(
     saved = request(page, fdg_url, "/" + rid).json()
     assert writes == [saved["version"]] == [run["version"] + 1]
     assert sum(row["total"] for row in saved["metrics"].values()) == 64
-    assert len([x for x in saved["history"] if x["action"] == "feed"]) == 1
+    assert len([x for x in saved["history"] if x["action"] == "feed"]) == 2
     with app.state.connect() as db:
         assert (
             db.execute(

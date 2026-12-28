@@ -45,6 +45,7 @@ const icons={
  dashboard:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
  guide:'M4 4h16v16H4z M8 8h8M8 12h5M8 16h3',
  samples:'M3 5c0-4 18-4 18 0s-18 4-18 0v14c0 4 18 4 18 0V5 M3 12c0 4 18 4 18 0',
+ delivery:'M5 4h14v17H5z M9 2h6v4H9z M8 11l3 3 5-6 M8 17h8',
  cases:'M4 4h16v16H4z M12 8v5m0 3v.2',reviews:'M8 4H5v17h14V4h-3M8 3h8v4H8zM8 14l3 3 5-6',
  tasks:'M4 12l5 5L20 6', insights:'M4 3v17h17M9 15v-3m5 3V6m5 9V9',
  optimization:'M4 19v-4M4 11V5M12 19v-8m0-4V5M20 19v-1m0-4V5M1 11h6v4H1zM9 7h6v4H9zM17 14h6v4h-6z',
@@ -60,12 +61,12 @@ const icons={
 };
 const icon=k=>`<svg class="wb-icon" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]||icons.guide}"/></svg>`;
 const brand='<div class="wb-brand"><img alt="" src="/assets/mark.svg">FDG<small>企业级 FDE 治理工具</small></div>';
-const names={summary:'问卷汇总',dashboard:'FDE 大盘',modeling:'业务建模',guide:'流程指引',samples:'数据与变异点',reviews:'标注与问卷',tasks:'我的任务',cases:'问题跟进',insights:'评测与分析',rubrics:'金标规则',optimization:'规则与沙盒',experiments:'实验与审批',workspace:'租户与成员',connections:'数据接入与工具',ontology:'本体与图谱',models:'模型与额度',ai:'AI 委托',audit:'操作审计',account:'账户设置',invite:'受邀作答',service:'服务反馈'};
+const names={delivery:'项目交付',summary:'问卷汇总',dashboard:'FDE 大盘',modeling:'业务建模',guide:'流程指引',samples:'数据与变异点',reviews:'标注与问卷',tasks:'我的任务',cases:'问题跟进',insights:'评测与分析',rubrics:'金标规则',optimization:'规则与沙盒',experiments:'实验与审批',workspace:'租户与成员',connections:'数据接入与工具',ontology:'本体与图谱',models:'模型与额度',ai:'AI 委托',audit:'操作审计',account:'账户设置',invite:'受邀作答',service:'服务反馈'};
 const menus={
  fde_summary:[['汇总工作台','summary']],
- fde:[['工作台','dashboard','modeling','guide'],['质量治理','samples','reviews','cases','insights','rubrics'],['持续调优','optimization','experiments'],['平台能力','connections','ontology','models','ai','workspace','audit']],
- admin:[['租户管理','workspace','connections','models','audit']], expert:[['独立评审','tasks']],arbiter:[['独立仲裁','tasks']],owner:[['金标复核','tasks','rubrics']],approver:[['变更控制','experiments']],auditor:[['审计','audit']]};
-const moduleByView={summary:'reviews',reviews:'reviews',tasks:'reviews',invite:'reviews',optimization:'optimization',experiments:'optimization',connections:'capabilities',ontology:'capabilities',models:'capabilities',ai:'assistant',samples:'evidence',insights:'evidence',cases:'evidence',service:'evidence',rubrics:'evidence'};
+ fde:[['工作台','dashboard','delivery','modeling','guide'],['质量治理','samples','reviews','cases','insights','rubrics'],['持续调优','optimization','experiments'],['平台能力','connections','ontology','models','ai','workspace','audit']],
+ admin:[['租户管理','workspace','connections','models','audit']], expert:[['独立评审','tasks']],arbiter:[['独立仲裁','tasks']],owner:[['金标复核','tasks','rubrics']],approver:[['变更控制','experiments','delivery']],auditor:[['审计','audit','delivery']]};
+const moduleByView={delivery:'delivery',summary:'reviews',reviews:'reviews',tasks:'reviews',invite:'reviews',optimization:'optimization',experiments:'optimization',connections:'capabilities',ontology:'capabilities',models:'capabilities',ai:'assistant',samples:'evidence',insights:'evidence',cases:'evidence',service:'evidence',rubrics:'evidence'};
 function toast(message,type='info'){
  const p=document.createElement('div');p.className='toast '+(type==='error'?'error':'');p.textContent=message;
  document.getElementById('notice').replaceChildren(p);setTimeout(()=>p.remove(),4300);

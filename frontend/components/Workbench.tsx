@@ -33,6 +33,7 @@ function Loading() {
     </div>
   )
 }
+const Delivery = dynamic(() => import('./Delivery'), { loading: Loading })
 const Dashboard = dynamic(() => import('./Dashboard'), { loading: Loading })
 const Modeling = dynamic(() => import('./Modeling'), { loading: Loading })
 const Voice = dynamic(() => import('./voice'), { loading: Loading })
@@ -284,19 +285,21 @@ export default function Workbench() {
     const Component =
       active === 'dashboard' || active === 'guide'
         ? Dashboard
-        : active === 'modeling'
-          ? Modeling
-          : active === 'voice'
-            ? Voice
-            : active === 'automation'
-              ? Automation
-              : active === 'cases'
-                ? Followup
-                : ['workspace', 'audit', 'account'].includes(active)
-                  ? Administration
-                  : ['samples', 'rubrics', 'insights'].includes(active)
-                    ? Evidence
-                    : ModulePage
+        : active === 'delivery'
+          ? Delivery
+          : active === 'modeling'
+            ? Modeling
+            : active === 'voice'
+              ? Voice
+              : active === 'automation'
+                ? Automation
+                : active === 'cases'
+                  ? Followup
+                  : ['workspace', 'audit', 'account'].includes(active)
+                    ? Administration
+                    : ['samples', 'rubrics', 'insights'].includes(active)
+                      ? Evidence
+                      : ModulePage
     return (
       <Shell {...props} locked={busy !== null}>
         <Component key={key} {...props} />

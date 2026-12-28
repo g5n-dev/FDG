@@ -18,7 +18,16 @@ import {
 import type { PageProps } from '../lib/types'
 import { ApiError, describe } from '../lib/api'
 import { Pending, time } from './evidence/shared'
-import { active, actions, base, label, statuses, trafficStatus, type Run } from './automation/model'
+import {
+  active,
+  actions,
+  approvalIssue,
+  base,
+  label,
+  statuses,
+  trafficStatus,
+  type Run,
+} from './automation/model'
 import {
   intentOutcome,
   intentRepair,
@@ -26,6 +35,7 @@ import {
   dateObjective,
   dateNote,
   dateVerdict,
+  dispositionLabel,
   verifiedRun,
   historicalLabel,
   historicalSummary,
@@ -487,12 +497,17 @@ function Monitor({ id, api }: PageProps & { id: string }) {
             <span
               role="status"
               className={
-                'badge ' + (inProgress ? '' : r.state === 'approval' && verifiedRun(r) ? 'good' : 'gray')
+                'badge ' +
+                (inProgress
+                  ? ''
+                  : r.state === 'approval' && !approvalIssue(r) && verifiedRun(r)
+                    ? 'good'
+                    : 'gray')
               }
             >
               {inProgress ? (
                 <LoaderCircle size={14} className="spin" />
-              ) : r.state === 'approval' && verifiedRun(r) ? (
+              ) : r.state === 'approval' && !approvalIssue(r) && verifiedRun(r) ? (
                 <CircleCheck size={14} />
               ) : (
                 <Clock3 size={14} />
@@ -538,9 +553,14 @@ function Monitor({ id, api }: PageProps & { id: string }) {
             <div className={s.message}>
               <div>
                 <b>
-                  {r.state === 'approval' && verifiedRun(r)
+                  {r.state === 'approval' && !approvalIssue(r) && verifiedRun(r)
                     ? '独立验收通过，等待业务审批人确认'
-                    : trafficStatus(r)?.message ||
+                    : approvalIssue(r) ||
+                      dispositionLabel(r) ||
+                      (r.storage_retry &&
+                        '本轮存储失败，已保留预算。下次重试时间 ' +
+                          new Date(r.storage_retry.next_at).toLocaleString('zh-CN')) ||
+                      trafficStatus(r)?.message ||
                       r.reason ||
                       (inProgress || ['ready', 'candidate', 'review'].includes(r.state)
                         ? r.automation?.message
@@ -548,10 +568,23 @@ function Monitor({ id, api }: PageProps & { id: string }) {
                       label(r)}
                 </b>
                 {inProgress && <small>由服务端继续执行。可以离开此页，稍后从最近任务查看结果。</small>}
-                {r.state === 'approval' && verifiedRun(r) && (
+                {r.state === 'approval' && !approvalIssue(r) && verifiedRun(r) && (
                   <small>当前没有自动分流，审批人须在独立账号下核对计划。</small>
                 )}
               </div>
+              {!r.config.compare_only &&
+                (approvalIssue(r) ||
+                  r.evidence_requests?.length > 0 ||
+                  ['handoff', 'review', 'reconcile'].includes(r.state)) && (
+                  <a className="btn" href={'#delivery/work/' + encodeURIComponent(r.id)}>
+                    查看交付待办
+                  </a>
+                )}
+              {r.state === 'pending_promotion' && (
+                <a className="btn" href={'#delivery/proposal/' + encodeURIComponent(r.id)}>
+                  提案处置与外部回执
+                </a>
+              )}
               {verifiedRun(r) && (
                 <a className="btn primary" href={'#experiments/' + r.id}>
                   查看审批与实验

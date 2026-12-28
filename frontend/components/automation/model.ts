@@ -1,3 +1,5 @@
+import { dispositionLabel } from '../../../web/opt_intent.js'
+
 export const base = '/api/optimization'
 export const states: Record<string, string> = {
   ready: '待搜索',
@@ -32,6 +34,7 @@ export const actions: Record<string, string> = {
   feed: '接收实验请求',
   finish: '结束观察',
   expiry: '租约到期',
+  drift: '实验依据变化止流',
 }
 type Status = keyof typeof statuses
 type Job = {
@@ -75,6 +78,9 @@ export type Summary = {
   name: string
   state: string
   traffic_verified?: boolean
+  eligibility?: 'current' | 'expired' | 'stale' | 'unverified' | 'superseded'
+  disposition?: string
+  storage_retry?: { attempts: number; next_at: string }
   updated_at: string
   automation: Job | null
   intent_summary?: IntentSummary
@@ -168,7 +174,18 @@ export function trafficStatus(r: Summary | Run) {
     : { label: '回执待核对', message: '无法确认当前分流，请在审批与实验页重新核对目标。' }
 }
 
+export function approvalIssue(r: Summary | Run) {
+  if (r.state !== 'approval' || r.eligibility === 'current') return
+  if (r.eligibility === 'superseded') return '已生成后继快照'
+  return r.eligibility === 'expired'
+    ? '审批已过期'
+    : r.eligibility === 'stale'
+      ? '审批依据变化'
+      : '审批待核实'
+}
+
 export function label(r: Summary | Run) {
+  if (r.storage_retry) return '等待重试'
   if (active(r)) return r.automation?.status === 'queued' ? '已排队' : '后台运行中'
-  return trafficStatus(r)?.label ?? states[r.state] ?? r.state
+  return approvalIssue(r) ?? dispositionLabel(r) ?? trafficStatus(r)?.label ?? states[r.state] ?? r.state
 }

@@ -23,7 +23,7 @@ def test_lost_feed_identifies_own_batch_after_another_tab_writes(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        initial = past_observations(app, c)
+        initial = past_observations(app, c, source="generated")
         rid = initial["id"]
         page = logged_page(width=width)
         open_run(page, fdg_url, rid)
@@ -46,7 +46,7 @@ def test_lost_feed_identifies_own_batch_after_another_tab_writes(
         latest = page.locator("[data-batch]")
         expect(latest).to_contain_text("新增 7 条" if recorded else "新增 4 条")
         notice = page.locator("[data-feed-receipt]")
-        expected = "本次观测 · v4 · 新增 4 条" if recorded else "未查到本次观测回执"
+        expected = "本次观测 · v5 · 新增 4 条" if recorded else "未查到本次观测回执"
         expect(notice).to_contain_text(expected, timeout=1500)
         page.reload()
         expect(notice).to_contain_text(expected)
@@ -73,7 +73,7 @@ def test_lost_feed_identifies_own_batch_after_another_tab_writes(
                 "SELECT count(*) FROM events WHERE tenant='jc' AND action='optimization.feed' AND resource=?",
                 (rid,),
             ).fetchone()[0]
-            assert audits == 1 + int(recorded)
+            assert audits == 2 + int(recorded)
         fits(page)
         notice.scroll_into_view_if_needed()
         dest = (
@@ -107,7 +107,7 @@ def test_incomplete_batch_lookup_requires_read_only_recovery(
 ):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
-        run = past_observations(app, c)
+        run = past_observations(app, c, source="generated")
     page = logged_page(width=390)
     open_run(page, fdg_url, run["id"])
     path = "**/api/optimization/" + run["id"]
@@ -136,6 +136,6 @@ def test_incomplete_batch_lookup_requires_read_only_recovery(
     expect(page.locator("[data-feed], [data-opt=finish]")).to_have_count(0)
     expect(page.locator("[data-opt=stop]")).to_be_visible()
     notice.get_by_role("button").click()
-    expect(notice).to_contain_text("本次观测 · v4 · 新增 4 条")
+    expect(notice).to_contain_text("本次观测 · v5 · 新增 4 条")
     expect(page.locator("[data-feed]")).to_be_visible()
     assert writes == [run["version"] + 1]
