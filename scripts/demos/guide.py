@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 MENU = {
     "项目": {
         "README.md": "项目首页",
-        "docs/delivery-dsl.md": "交付 DSL 与验收",
+        "docs/delivery-dsl.md": "指标契约与评测",
         "docs/demos.md": "交互演示",
         "docs/first-run.md": "首次上手",
         "docs/principles.md": "设计理念",
@@ -23,6 +23,7 @@ MENU = {
     "技术": {
         "docs/architecture.md": "架构设计",
         "docs/runtime.md": "运行实现",
+        "manual/05-performance.md": "后端性能与并发",
         "docs/voice-agent-assessments.md": "语音与 Agent 评测",
         "manual/site-scan.md": "原站扫描与建模",
         "docs/extensions.md": "扩展开发",
@@ -178,10 +179,12 @@ def build(proofs, mermaid):
         raise ValueError("首页演示与录制清单不一致")
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     delivery = json.loads(Path("examples/delivery.json").read_text(encoding="utf-8"))
+    outcomes = json.loads(Path("examples/outcomes.json").read_text(encoding="utf-8"))
     result = (
         template.replace("<!--menu-->", nav)
         .replace('src="web/mark.svg"', 'src="' + blob(Path("web/mark.svg")) + '"')
         .replace("/*delivery*/", as_js(delivery))
+        .replace("/*outcomes*/", as_js(outcomes))
         .replace("/*media*/", as_js(media))
         .replace("/*pages*/", as_js(pages))
     )

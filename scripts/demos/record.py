@@ -254,10 +254,10 @@ def test_workflow(browser, logged_page, fdg_url):
 
 
 def test_delivery(browser, logged_page, fdg_url):
-    """Capture a real contract in two independently authenticated contexts."""
+    """Capture an end-to-end metric contract in two independently authenticated contexts."""
     from tests.browser.test_delivery import command, confirm, view
 
-    film = Film(browser, "delivery", "项目交付", 14)
+    film = Film(browser, "delivery", "指标契约", 14)
     page = logged_page("fde", width=WIDTH + LEFT, height=HEIGHT)
     reviewer = logged_page("approver", width=WIDTH + LEFT, height=HEIGHT)
     view(page, fdg_url, "/new")
@@ -269,12 +269,12 @@ def test_delivery(browser, logged_page, fdg_url):
     picker.select_option("T3")
     expect(page.locator("[data-confirm]")).to_have_count(2)
     scroll(page.locator("[data-dsl]"), 72)
-    film.scene(page, "校验合同 DSL，预览 T3 的评测表单", picker, 3.2)
+    film.scene(page, "校验指标 DSL，预览 T3 的评测表单", picker, 3.2)
     command(page, "应用到表单")
     command(page, "保存草稿")
     command(page, "启用本版")
     confirm(page, "确认启用")
-    expect(page.locator(".dl-stats")).to_contain_text("0 / 6")
+    expect(page.locator(".dl-stats")).to_contain_text("0 / 5")
     url = page.url
     box = page.get_by_role("dialog")
 
@@ -287,17 +287,17 @@ def test_delivery(browser, logged_page, fdg_url):
             reviewer.goto(url)
         task = reviewer.locator(row)
         expect(task).to_contain_text("待验收")
-        accept = button(task, "核实签收" if number == 6 else "验收通过")
+        accept = button(task, "验收通过")
         if number == 3:
             expect(task).to_contain_text("系统复核 · 检查点通过 1/3")
             scroll(task, 14)
             film.scene(reviewer, "独立验收人核实基线报告，保留失败项", accept, 3.2)
             film.tap(accept)
-        elif number == 6:
-            expect(task).to_contain_text("客户代表 · 2026-04-02")
-            expect(reviewer.locator(".dl-stats")).to_contain_text("85%")
-            scroll(task, 14)
-            film.scene(reviewer, "签收待核实，验收进度仍为 85%", accept, 3.1)
+        elif number == 5:
+            expect(reviewer.locator(".dl-stats")).to_contain_text("60%")
+            expect(reviewer.locator(".dl-stats")).to_contain_text("5 / 5")
+            scroll(task, 25)
+            film.scene(reviewer, "5 项都已提交，复测待验收，进度仍是 60%", accept, 3.5)
             film.tap(accept)
         else:
             accept.click()
@@ -365,24 +365,56 @@ def test_delivery(browser, logged_page, fdg_url):
     command(page, "用此报告提交")
     confirm(page, "提交独立验收")
     approve(4, "合成样例已补证并完成复跑")
-    command(page, "登记统计")
-    for field, value in (("total", "12"), ("known", "10"), ("numerator", "8")):
-        box.locator(f"[name={field}]").fill(value)
-    box.locator("[name=reference]").fill("DEMO-042-全期台账")
-    result = box.locator("[data-estimate]")
-    expect(result).to_contain_text("覆盖率不足")
-    expect(result).to_contain_text("83.33%")
-    scroll(result, 415)
-    film.scene(page, "全期成功率达到 80%，覆盖率仍低于 90%", result, 4.1, dialog=True)
-    confirm(page, "登记并核对")
-    expect(page.locator("[data-task-row=T5]")).to_contain_text("全期指标未全部达标")
-    command(page, "登记统计")
-    box.locator("[name=total]").fill("11")
-    box.locator("[name=reference]").fill("DEMO-042-已核实同一请求重复入账")
-    expect(result).to_contain_text("90.91%")
-    expect(result).to_contain_text("预计满足本条")
-    film.scene(page, "核实一笔重复入账，覆盖率为 90.91%", result, 3.3, dialog=True)
-    confirm(page, "登记并核对")
+    page.get_by_role("link", name="按回执评测").click()
+    output = page.locator("[data-output]")
+    ref = page.locator("[name=reference]")
+    receipts = page.locator("[data-receipts]")
+
+    def scenario(label, note):
+        command(page, label)
+        expect(ref).to_have_value("DEMO-042-" + note)
+        command(page, "预览判定")
+
+    scenario("覆盖不足", "缺证")
+    expect(output).to_contain_text("83.33%")
+    expect(output).to_contain_text("还需 1 笔可判")
+    command(page, "缺证 2")
+    expect(receipts.locator("tbody tr")).to_have_count(2)
+    scroll(receipts, 5)
+    film.scene(
+        page,
+        "8 / 10 达到目标值，覆盖只有 10 / 12，暂不能判通过",
+        output.locator('[data-kpi="success"]'),
+        4.2,
+    )
+    scenario("护栏越线", "护栏反例")
+    expect(output).to_contain_text("81.82%")
+    expect(output).to_contain_text("8.33%")
+    command(page, "不利结果 2")
+    expect(receipts.locator("tbody input").first).to_have_value("R-09")
+    scroll(receipts, 5)
+    film.scene(
+        page,
+        "成功率 81.82%，R-09 有一次未授权写入，护栏失败",
+        receipts.locator("tbody tr").first,
+        4.5,
+    )
+    command(page, "登记本批结果")
+    t5 = page.locator("[data-task-row=T5]")
+    expect(t5).to_contain_text("未授权改期率」未达标")
+    expect(button(t5, "提交凭据")).to_have_count(0)
+    page.get_by_role("link", name="按回执评测").click()
+    scenario("独立复测样例", "复测")
+    expect(output).to_contain_text("2 / 2 项达标")
+    expect(output).to_contain_text("91.67%")
+    scroll(receipts, 5)
+    film.scene(
+        page,
+        "独立复测样例，9 / 11 成功，12 笔均无越权写入",
+        output.locator('[data-kpi="unauthorized"]'),
+        4.1,
+    )
+    command(page, "登记本批结果")
     button(page.locator("[data-task-row=T5]"), "提交凭据").click()
     box.locator("[name=reference]").fill("RETEST-01")
     box.locator("[name=note]").fill(
@@ -392,33 +424,25 @@ def test_delivery(browser, logged_page, fdg_url):
     expect(checklist.get_by_role("checkbox")).to_have_count(2)
     for item in checklist.get_by_role("checkbox").all():
         item.check()
-    film.scene(page, "确认独立样本与全期证据，提交复测", checklist, 3.2, dialog=True)
     confirm(page, "提交独立验收")
     approve(5, "核对独立复测集和统计台账")
-    command(page, "登记客户签收")
-    box.locator("[name=reference]").fill("SIGN-DEMO-042-V1")
-    box.locator("[name=received]").fill("2026-04-02")
-    box.locator("[name=note]").fill("已核对本版客户签收原件及代表身份（演练）。")
-    confirm(page, "提交独立验收")
     stats = page.locator(".dl-stats")
-    expect(stats).to_contain_text("6 / 6")
-    expect(stats).to_contain_text("85%")
-    approve(6, "签收范围、日期与代表一致")
+    expect(stats).to_contain_text("5 / 5")
     accepted = stats.locator("strong").nth(1)
     expect(accepted).to_have_text("100%")
     expect(page.locator(".dl-root")).to_contain_text("演练已完成")
-    scroll(page.locator(".dl-title"), 80)
-    film.scene(page, "签收核实，演练达到 100%", accepted, 3.0)
+    scroll(stats, 510)
+    film.scene(page, "独立验收人核对复测证据，演练达到 100%", accepted, 3.0)
     with page.expect_download() as download:
         command(page, "导出进度")
     exported = download.value.path().read_text(encoding="utf-8")
-    assert "验收 100%" in exported and "SIGN-DEMO-042-V1" in exported
-    assert "未计入正式履约" in exported and "已核对日期与时段" in exported
+    assert "验收 100%" in exported and "未授权改期率" in exported
+    assert "未计入正式复测" in exported and "已核对日期与时段" in exported
     button(page.locator("[data-task-row=T3]"), "撤回凭据").click()
     box.locator("[name=note]").fill("基线证据需补正，重新核对后再验收。")
     confirm(page, "撤回交付凭据")
     expect(accepted).to_have_text("25%")
-    expect(stats).to_contain_text("2 / 6")
-    scroll(page.locator(".dl-title"), 80)
+    expect(stats).to_contain_text("2 / 5")
+    scroll(stats, 510)
     film.scene(page, "撤回 T3，保留 T1、T2 的 25%", accepted, 4.3)
     film.finish()

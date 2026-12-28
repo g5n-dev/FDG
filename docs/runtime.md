@@ -48,7 +48,7 @@ flowchart TB
 | [数据接入](../fdg/capabilities.py) · [时点对齐](../fdg/cap_alignment.py) | 文件、目标实例和可见时间形成样本与证据关系，按批次和业务键查询 |
 | [评审](../fdg/reviews.py) · [样本与跟进](../fdg/workbench.py) | 分派、独立提交、仲裁、冻结金标、正式评测、客户续办与问题状态 |
 | [优化路由](../fdg/optimization.py) · [后台执行](../fdg/opt_automation.py) | 校验状态转换、调度本地搜索与一次性验收，审批、暂存、分流和恢复各有独立动作 |
-| [项目交付](../fdg/delivery.py) · [交付 DSL](../fdg/delivery_dsl.py) · [模块渲染](../web/delivery-modules.js) | [交付定义](delivery-dsl.md)把合同条款、任务依赖、页面模块与凭据关联起来。任务内评测复用原来的金标和调试接口，提交与验收时重新核对来源 |
+| [项目交付](../fdg/delivery.py) · [交付 DSL](../fdg/delivery_dsl.py) · [模块渲染](../web/delivery-modules.js) | [交付定义](delivery-dsl.md)把北极星、护栏、任务依赖、页面模块与凭据关联起来。[回执评测](../web/delivery-metrics.js)按去重业务请求核对各自的分子、可判量和覆盖率。任务内评测复用原来的金标和调试接口，提交与验收时重新核对来源 |
 | [语音入口](../fdg/voice.py) · [委托接口](../fdg/assistant_api.py) | 语音按合同版本计算指标。委托接口只开放明示工具，不能代替业务审批人 |
 
 本地启动后可以从 [OpenAPI 描述](http://127.0.0.1:8417/api/openapi.json)查看当前路由与请求模型。浏览器使用的 `/#voice`、`/#samples` 等路径是客户端路由，脚本集成应调用相应 API。
