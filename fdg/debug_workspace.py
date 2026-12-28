@@ -101,11 +101,25 @@ def _valid(row, targets):
     return targets.get(row["target"], {}).get("binding") == row["binding"]
 
 
+def _remember_input_shape(body, cases):
+    # Expanding integer IDs into strings or missing columns into explicit nulls
+    # can push a valid batch past 3 MiB. Record only how to render mapped fields.
+    mapping = body.mapping.model_dump()
+    for record, row in zip(body.records, cases, strict=True):
+        if type(record[mapping["case_id"]]) is int:
+            row["integer_id"] = True
+        omitted = [key for key, name in mapping.items() if name not in record]
+        if omitted:
+            row["omitted"] = omitted
+
+
 def _present(meta, cases):
     # JSON.parse collapses 1.0 to 1. Preserve the original numeric type when
     # displaying and resubmitting a frozen baseline from the browser.
     for row in cases:
         literals = {k: dump(v) for k, v in row.items() if type(v) is float}
+        if row.pop("integer_id", False):
+            literals["case_id"] = row["case_id"]
         if literals:
             row["literals"] = literals
     return dict(**meta, rows=cases)
@@ -308,6 +322,7 @@ def compare(body: Run, u=U, db=DB):
     )
     # Keep the original evidence and run ID independent of the presentation.
     # History stores only counts, never a second copy of the parent's outputs.
+    _remember_input_shape(body, cases)
     meta, rows = _with_parent(db, u, targets, meta, cases)
     db.execute(
         "INSERT INTO debug_runs VALUES(?,?,?,?,?,?,?,?,?,?)",

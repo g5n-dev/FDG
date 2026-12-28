@@ -1,5 +1,6 @@
 """Compare two bound systems and carry a decision across without copying evidence."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -90,7 +91,9 @@ def test_custom_system_mapping_recovery_and_retest(logged_page, fdg_url):
     page.get_by_label("候选版本", exact=True).fill("engine-b")
     data = page.locator("textarea[name=records]")
     page.get_by_label("数据格式", exact=True).select_option("csv")
-    data.fill("批号,预期,原版,新版\nMAT1,退回,退回,通过\nMAT2,通过,退回,通过")
+    data.fill(
+        "批号,预期,原版,新版,备注\nMAT1,退回,退回,通过,仅供核对\nMAT2,通过,退回,通过,"
+    )
     button(page, "识别字段").click()
     page.get_by_label("业务编号", exact=True).select_option("批号")
     button(page, "运行对照").click()
@@ -99,6 +102,15 @@ def test_custom_system_mapping_recovery_and_retest(logged_page, fdg_url):
     button(page, "继续调试").click()
     expect(target).to_be_disabled()
     expect(data).to_have_value(re.compile("MAT1"))
+    assert json.loads(data.input_value())[0] == {
+        "批号": "MAT1",
+        "预期": "退回",
+        "原版": "退回",
+        "新版": "通过",
+    }
+    with page.expect_response("**/api/debug/inspect"):
+        button(page, "识别字段").click()
+    expect(page.get_by_label("业务编号", exact=True)).to_have_value("批号")
     page.get_by_label("候选版本", exact=True).fill("engine-c")
     data.fill(
         '[{"case_id":"MAT2","expected":"通过","baseline":"退回","candidate":"通过"}]'
@@ -350,6 +362,59 @@ def test_followup_compares_both_candidates_and_keeps_the_full_batch(
     expect(report).to_contain_text("可比较 4 / 4")
     expect(button(page, "较上轮修复 1")).to_be_visible()
     fits(page)
+
+
+def test_followup_keeps_a_full_utf8_batch_within_the_import_limit(logged_page, fdg_url):
+    # Both changing the field names and adding just a newline per row would
+    # push this valid batch over the wire limit, even for a same-size edit.
+    rows = [
+        {"id": f"批-{i}", "gold": "验" * 690, "before": "退" * 690, "after": "待" * 690}
+        for i in range(500)
+    ]
+    rows[0]["id"] = 7
+    rows[1]["id"] = "007"
+    del rows[0]["after"]
+
+    def encode():
+        return json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()
+
+    limit = 3 * 1024 * 1024
+    fill, remainder = divmod(limit - len(encode()), len(rows) - 1)
+    for i, row in enumerate(rows[:-1]):
+        row["before"] += "x" * (fill + (i < remainder))
+    raw = encode()
+    assert len(raw) == limit
+
+    page = logged_page()
+    page.set_default_timeout(20000)
+    go(page, fdg_url, "connections/debug", "通用调试")
+    page.get_by_label("目标系统", exact=True).select_option("service")
+    page.get_by_label("原版本", exact=True).fill("v1")
+    page.get_by_label("候选版本", exact=True).fill("v2")
+    page.get_by_label("读取本地文件", exact=True).set_input_files(
+        {"name": "batch.json", "mimeType": "application/json", "buffer": raw}
+    )
+    button(page, "运行对照").click()
+    button(page, "继续调试").click()
+    page.get_by_label("候选版本", exact=True).fill("v3")
+    records = page.get_by_label("对照数据")
+    restored = json.loads(records.input_value())
+    assert restored[0]["id"] == 7 and restored[1]["id"] == "007"
+    assert "after" not in restored[0]
+    page.get_by_label("批-499 的候选输出", exact=True).fill(
+        '"' + rows[-1]["gold"] + '"'
+    )
+    edited_size = len(records.input_value().encode())
+    assert edited_size == limit
+    # A supplied output for an omitted field must be included on the next run.
+    page.get_by_label("批-2 的候选输出", exact=True).fill('"待"')
+    page.get_by_label("7 的候选输出", exact=True).fill('"待"')
+    with page.expect_response("**/api/debug/runs") as run:
+        button(page, "运行对照").click()
+    assert run.value.ok
+    delta = run.value.json()["vs_parent"]
+    assert delta["paired"] == 499 and delta["gained"] == 1 and delta["fixed"] == 1
+    expect(button(page, "较上轮修复 1")).to_be_visible(timeout=20000)
 
 
 def test_no_common_evidence_is_not_a_fix_or_a_regression(logged_page, fdg_url):

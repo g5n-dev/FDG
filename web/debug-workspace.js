@@ -193,11 +193,26 @@ function connectEditors(form, report) {
   const wrap = form.querySelector('[data-candidates]')
   // Only one candidate changes per keystroke. Keep the frozen JSON literals
   // (including 1.0) and other rows intact while updating the full export.
-  const line = (row, value) =>
-    `{"case_id":${literal(row, 'case_id')},"expected":${literal(row, 'expected')},"baseline":${literal(row, 'baseline')},"candidate":${value}}`
+  const columns = Object.keys(fields).map((key) => [key, JSON.stringify(report.mapping[key])])
+  const line = (row, value) => {
+    const pairs = []
+    for (const [key, name] of columns) {
+      const text = key === 'candidate' ? value : literal(row, key)
+      if (text === 'null' && row.omitted?.includes(key)) continue
+      pairs.push(name + ':' + text)
+    }
+    return '{' + pairs.join(',') + '}'
+  }
   const rows = report.rows.map((row) => line(row, literal(row, 'candidate')))
+  // A valid import near 3 MiB can overflow just from expanded column names
+  // or pretty-printing. Keep the mapped names and count UTF-8 bytes per row.
+  const encoder = new TextEncoder()
+  const size = (text) => encoder.encode(text).length
+  let prettyBytes = rows.reduce((n, row) => n + size(row) + 2, 2)
   const render = () => {
-    form.elements.records.value = '[\n' + rows.join(',\n') + '\n]'
+    form.elements.records.value = prettyBytes <= 3 * 1024 * 1024
+      ? '[\n' + rows.join(',\n') + '\n]'
+      : '[' + rows.join(',') + ']'
   }
   wrap.oninput = (e) => {
     const input = e.target
@@ -210,7 +225,9 @@ function connectEditors(form, report) {
       input.setCustomValidity('请输入 JSON 文本、数字、布尔值或 null。')
     }
     const index = Number(input.dataset.edit)
-    rows[index] = line(report.rows[index], input.value)
+    const next = line(report.rows[index], input.value)
+    prettyBytes += size(next) - size(rows[index])
+    rows[index] = next
     render()
   }
   render()
@@ -223,7 +240,7 @@ function editor(data, selected, parent, focus) {
   return `<form class="cap-stack" id="dbg-form">
     <section class="panel cap-stack">
       <div class="cap-header"><h2>1　系统与样本</h2>${parent ? button('新建对照', 'new') : button('填入合成示例', 'example')}</div>
-      ${parent ? tip(`沿用 ${version(parent)} 的原版与预期。请填写新候选版本，只改每笔 candidate 的输出。`) : ''}
+      ${parent ? tip(`沿用 ${version(parent)} 的原版与预期。请填写新候选版本，只改每笔候选输出。`) : ''}
       <label class="field">目标系统<select name="target" aria-label="目标系统" required ${parent ? 'disabled' : ''}>${opts([['', '请选择已绑定的系统'], ...choices], selected)}</select></label>
       <div class="cap-form">${input('原版本', 'baseline_version', parent?.baseline_version)}${input('候选版本', 'candidate_version')}</div>
       ${caseEditor(parent, focus)}
@@ -404,6 +421,7 @@ export async function debugWorkspace(ctx, body, params) {
   const requestMapping = async () => {
     setMapping(null)
     const info = await post('/inspect', { format: controls.format.value, content: controls.records.value })
+    if (form.querySelector('[data-candidates]')) info.mapping = report.mapping
     setMapping(info)
   }
   function clearInput() {
@@ -426,8 +444,8 @@ export async function debugWorkspace(ctx, body, params) {
     if (follow) {
       connectEditors(form, report)
       setMapping({
-        columns: Object.keys(fields),
-        mapping: Object.fromEntries(Object.keys(fields).map((k) => [k, k])),
+        columns: Object.values(report.mapping),
+        mapping: report.mapping,
         total: report.rows.length,
       })
     }

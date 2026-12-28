@@ -219,6 +219,27 @@ def test_followup_surfaces_a_lost_fix_even_when_the_baseline_improves(app):
         assert again["vs_parent"]["fixed"] == 1
 
 
+def test_editor_keeps_integer_ids_and_absent_fields_outside_evidence_identity(app):
+    with client_for(app) as c:
+        records = [
+            {"单号": 7, "标准": 1.0, "原版": 1},
+            {"单号": "007", "标准": 1, "原版": 1, "新版": None},
+        ]
+        payload = dict(batch(c), records=records)
+        run = ok(c.post(RUNS, json=payload))
+        first, second = run["rows"]
+        assert first["case_id"] == "7" and second["case_id"] == "007"
+        assert first["literals"] == {"case_id": "7", "expected": "1.0"}
+        assert first["omitted"] == ["candidate"] and "omitted" not in second
+        assert "literals" not in second
+        assert ok(c.get(RUNS + "/" + run["id"])) == run
+        # Canonical IDs and scoring intentionally equate 7 with "7", and an
+        # absent value with null. A retry must keep the first saved layout.
+        retry = [dict(records[0], 单号="7", 新版=None), records[1]]
+        assert ok(c.post(RUNS, json=dict(payload, records=retry))) == run
+        assert len(ok(c.get(API))["runs"]) == 1
+
+
 def test_rounds_count_changed_coverage_separately_and_read_old_reports(app):
     with client_for(app) as c:
         base = batch(c)
