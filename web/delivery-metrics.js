@@ -316,30 +316,42 @@ export function outcomesPage(ctx, c) {
       }
     } else showFilters()
   }
+  function invalidateSource(edited) {
+    for (const button of root.querySelectorAll('[data-dl^="tryBatch:"]'))
+      button.setAttribute('aria-pressed', 'false')
+    reset(edited)
+  }
   function replace(batch) {
     const prepared = batch?.rows
     if (
       !Array.isArray(prepared) ||
       typeof batch.reference !== 'string' ||
+      batch.reference.length > 500 ||
+      /[\r\n]/.test(batch.reference) ||
       typeof batch.through !== 'string' ||
       Object.keys(batch).length !== 3 ||
       !prepared.length ||
-      prepared.length > 5000 ||
-      prepared.some(
-        (row) =>
-          typeof row?.id !== 'string' ||
-          row.id.length > 128 ||
-          !row.observed ||
-          typeof row.observed !== 'object' ||
-          Array.isArray(row.observed) ||
-          Object.keys(row.observed).length !== targets.length ||
-          Object.keys(row).length !== 2 ||
-          targets.some(
-            (g) => !Object.hasOwn(row.observed, g.id) || ![true, false, null].includes(row.observed[g.id]),
-          ),
-      )
+      prepared.length > 5000
     )
-      throw Error('请按下载模板填写，每笔包含 id 和所有指标的 observed。取值为 true、false 或 null。')
+      throw Error('请按模板提供 through、单行来源编号 reference 和 1–5,000 笔 rows。')
+    const bad = prepared.findIndex(
+      (row) =>
+        typeof row?.id !== 'string' ||
+        row.id.length > 128 ||
+        /[\r\n]/.test(row.id) ||
+        !row.observed ||
+        typeof row.observed !== 'object' ||
+        Array.isArray(row.observed) ||
+        Object.keys(row.observed).length !== targets.length ||
+        Object.keys(row).length !== 2 ||
+        targets.some(
+          (g) => !Object.hasOwn(row.observed, g.id) || ![true, false, null].includes(row.observed[g.id]),
+        ),
+    )
+    if (bad >= 0)
+      throw Error(
+        `导入失败，第 ${bad + 1} 笔须含单行业务编号 id 和全部指标的 observed。取值为 true、false 或 null。`,
+      )
     rows = prepared
     reference.value = batch.reference || ''
     through.value = batch.through || ''
@@ -349,6 +361,7 @@ export function outcomesPage(ctx, c) {
   }
   actions.tryBatch = async (variant) => {
     if (!demo) return
+    invalidateSource()
     const ticket = generation
     const batch = await ctx.get('/example/outcomes')
     if (signal.aborted || ticket !== generation) return
@@ -377,7 +390,7 @@ export function outcomesPage(ctx, c) {
   }
   actions.appendRow = () => {
     if (rows.length >= 5000) throw Error('每批最多 5,000 笔。')
-    reset()
+    invalidateSource()
     rows.push(empty())
     page = Math.floor((rows.length - 1) / perPage)
     paint()
@@ -386,7 +399,7 @@ export function outcomesPage(ctx, c) {
   actions.removeRow = (index) => {
     if (rows.length === 1) throw Error('请保留至少一笔请求。')
     rows.splice(Number(index), 1)
-    reset()
+    invalidateSource()
     paint()
   }
   actions.templateRows = () =>
@@ -401,6 +414,7 @@ export function outcomesPage(ctx, c) {
     file.value = ''
     if (!selected) return
     ctx.safe(async () => {
+      invalidateSource()
       if (selected.size > 12 * 1024 * 1024) throw Error('文件超过 12 MB，请只导入脱敏编号和判定字段。')
       const ticket = generation,
         text = await selected.text()
@@ -420,32 +434,40 @@ export function outcomesPage(ctx, c) {
     if (field === file) return
     if (field.hasAttribute('data-index')) {
       const row = rows[Number(field.dataset.index)]
-      if (field.tagName === 'INPUT') row.id = field.value
-      else {
+      if (field.tagName === 'INPUT') {
+        row.id = field.value
+        for (const input of body.querySelectorAll('input:invalid')) input.setCustomValidity('')
+      } else {
         const g = targets[Number(field.dataset.col)],
           v = JSON.parse(field.value)
         row.observed[g.id] = v
         field.dataset.flag = v === null ? 'missing' : v !== (g.op === 'gte') ? 'adverse' : 'good'
       }
     }
-    for (const button of root.querySelectorAll('[data-dl^="tryBatch:"]'))
-      button.setAttribute('aria-pressed', 'false')
-    reset(field)
+    invalidateSource(field)
   }
   actions.previewRows = async () => {
     if (!form.reportValidity()) return
     reset()
     const ticket = generation
     const outcomes = { through: through.value, reference: reference.value.trim(), rows }
-    const invalid = rows.findIndex((row) => !row.id.trim())
-    if (invalid >= 0) {
-      page = Math.floor(invalid / perPage)
-      paint()
-      body.querySelector(`input[data-index="${invalid}"]`).focus()
-      throw Error('请填写第 ' + (invalid + 1) + ' 笔的业务编号。')
+    const first = new Map()
+    for (const [i, row] of rows.entries()) {
+      const id = row.id.trim()
+      if (!id || first.has(id)) {
+        page = Math.floor(i / perPage)
+        paint()
+        const field = body.querySelector(`input[data-index="${i}"]`)
+        field.setCustomValidity(
+          id
+            ? `第 ${i + 1} 笔与第 ${first.get(id)} 笔业务编号重复，请核对最终回执。`
+            : `请填写第 ${i + 1} 笔的业务编号。`,
+        )
+        field.reportValidity()
+        return
+      }
+      first.set(id, i + 1)
     }
-    if (new Set(rows.map((row) => row.id.trim())).size !== rows.length)
-      throw Error('业务编号重复，请核对同一请求的最终回执。')
     const response = await ctx.api('/api/delivery' + url + '/outcomes/preview', {
       method: 'POST',
       body: { revision: c.revision, outcomes },

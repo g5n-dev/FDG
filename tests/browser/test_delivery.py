@@ -845,3 +845,76 @@ def test_metric_form_generates_review_and_displays_exact_boundaries(
     confirm(page, "登记并核对")
     expect(page.locator("#dl-measures")).to_contain_text("90.91%")
     fits(page)
+
+
+def test_metric_receipt_import_resets_old_preview_and_locates_duplicates(
+    fdg_url, logged_page, tmp_path
+):
+    import json
+    from tests.test_delivery_contracts import act, blueprint, outcomes
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde:
+        c = act(fde, post(fde, URL, definition=blueprint()["definition"]), "activate")
+        batch = outcomes(fde)
+
+    page = logged_page(width=390)
+    view(page, fdg_url, "/outcomes/" + c["id"] + "/1")
+    save = page.get_by_role("button", name="登记本批结果")
+    with page.expect_download() as dl:
+        command(page, "下载模板")
+    template = json.loads(dl.value.path().read_text(encoding="utf-8"))
+    assert template["rows"] == [
+        dict(id="", observed=dict(success=None, unauthorized=None))
+    ]
+    command(page, "独立复测样例")
+    expect(page.locator("[name=reference]")).to_have_value(batch["reference"])
+    command(page, "预览判定")
+    expect(save).to_be_enabled()
+
+    def upload(data):
+        with page.expect_file_chooser() as chooser:
+            command(page, "导入 JSON")
+        chooser.value.set_files(
+            dict(
+                name="outcomes.json",
+                mimeType="application/json",
+                buffer=json.dumps(data).encode(),
+            )
+        )
+
+    batch["reference"] = "SYNTH-13"
+    batch["rows"].append(dict(id=" R-01 ", observed={"success": True}))
+    upload(batch)
+    expect(page.locator("[data-dl-error]")).to_contain_text("导入失败，第 13 笔")
+    expect(page.locator("[name=reference]")).to_have_value("DEMO-042-复测")
+    expect(save).to_be_disabled()
+    expect(page.locator("[data-output]")).not_to_contain_text("2 / 2 项达标")
+    expect(page.get_by_role("button", name="独立复测样例")).to_have_attribute(
+        "aria-pressed", "false"
+    )
+
+    batch["rows"][-1]["observed"]["unauthorized"] = False
+    upload(batch)
+    expect(page.locator("[name=reference]")).to_have_value("SYNTH-13")
+    expect(page.locator("[data-steps]")).to_contain_text("1 / 2 页")
+    command(page, "预览判定")
+    last = page.get_by_label("第 13 笔业务编号")
+    expect(last).to_be_focused()
+    assert "第 13 笔与第 1 笔" in last.evaluate("el => el.validationMessage")
+    expect(save).to_be_disabled()
+    last.fill("R-13")
+    command(page, "预览判定")
+    out = page.locator("[data-output]")
+    expect(out).to_contain_text("2 / 2 项达标")
+    expect(out).to_contain_text("10 / 12 可判")
+    expect(out).to_contain_text("共 13 笔")
+    command(page, "上一页")
+    expect(page.locator("[data-request-rows] tr")).to_have_count(12)
+    expect(save).to_be_enabled()
+    command(page, "缺证 1")
+    expect(page.locator("[data-request-rows] input")).to_have_value("R-12")
+    save.click()
+    expect(page.locator("#dl-measures")).to_contain_text("共 13 笔")
+    expect(page.locator("#dl-measures")).to_contain_text("SYNTH-13")
+    fits(page)
