@@ -74,6 +74,19 @@ export const eventLabels = {
   structure: '结构变化',
   incomplete: '未覆盖原指标',
 }
+// Keep the detail screen and its downloaded history on the same source identifiers.
+export function eventReferences(detail) {
+  return [
+    detail.claim?.proof?.reference || detail.reference || detail.measure?.reference,
+    detail.measures && Object.values(detail.measures)[0]?.reference,
+  ].filter(Boolean)
+}
+
+export function eventRecheck(detail) {
+  const tasks = detail.expired || detail.invalidated
+  return tasks?.length ? '需复验 ' + tasks.join('、') : ''
+}
+
 export function timeline(events = [], name = (x) => x) {
   return `<ol class="dl-timeline">${events
     .map((row) => {
@@ -82,13 +95,12 @@ export function timeline(events = [], name = (x) => x) {
         d.task,
         d.clause,
         d.version,
-        d.claim?.proof?.reference || d.reference || d.measure?.reference,
-        d.measures && Object.values(d.measures)[0]?.reference,
+        ...eventReferences(d),
         d.verdict && status[d.verdict],
         d.note || d.reason,
         d.claim?.proof?.note,
         d.successor,
-        (d.expired || d.invalidated)?.length ? '需复验 ' + (d.expired || d.invalidated).join('、') : '',
+        eventRecheck(d),
       ].filter(Boolean)
       return `<li><div class="dl-between"><b>${e(eventLabels[row.action] || row.action)} · ${e(name(row.actor))}</b><small>${when(row.at)}</small></div>${notes.length ? `<p>${notes.map(e).join(' · ')}</p>` : ''}</li>`
     })

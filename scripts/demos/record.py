@@ -445,4 +445,11 @@ def test_delivery(browser, logged_page, fdg_url):
     expect(stats).to_contain_text("2 / 5")
     scroll(stats, 510)
     film.scene(page, "撤回 T3，保留 T1、T2 的 25%", accepted, 4.3)
+    with page.expect_download() as after:
+        command(page, "导出进度")
+    reopened = after.value.path().read_text(encoding="utf-8")
+    assert "验收 25%" in reopened and "需复验 T3、T4、T5" in reopened
+    for prefix in ("eval_", "dbg_"):
+        ident = re.search(rf"`({prefix}[^`]+)`", exported)
+        assert ident and ident[0] in reopened
     film.finish()

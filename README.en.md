@@ -181,6 +181,8 @@ Reopen 按回执评测, choose 独立复测样例 or import [outcomes.json](exam
 
 **Task progress and metric results are independent.** T3 diagnoses one trace. T4 compares four development requests. T5 checks the full observation period and evidence from a separate retest. Submitting all five tasks leaves **60%** accepted. Independent approval raises demo progress to **100%**. Withdrawing T3 invalidates its dependents and leaves the **25%** from T1 and T2.
 
+**Hand off the evidence.** Choose 导出进度 on the contract page. Use the `eval_` and `dbg_` references to find the original reports. Under 交付记录, compare the batch that breached the guardrail with the retest that passed. After withdrawal, export again to see which tasks need a fresh review.
+
 Synthetic results count only toward the demo. Live projects can assess one shared batch, report totals for separate populations or reuse a voice project’s metric version. [Metric rules and API](docs/delivery-dsl.md) · [Revisions and troubleshooting](manual/11-delivery.md)
 
 ## Watch the workflow

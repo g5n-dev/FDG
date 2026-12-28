@@ -562,6 +562,7 @@ def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
     command(page, "用此报告提交")
     box = page.get_by_role("dialog")
     expect(box.locator("[name=reference]")).to_have_value(re.compile("^eval_"))
+    baseline_id = box.locator("[name=reference]").input_value()
     expect(box.locator("[name=reference]")).not_to_be_editable()
     box.locator("[name=note]").fill("已核对，说明由执行人填写")
     for check in box.get_by_role("checkbox").all():
@@ -609,6 +610,7 @@ def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
     fits(page)
     command(page, "用此报告提交")
     expect(box.locator("[name=reference]")).to_have_value(re.compile("^dbg_"))
+    comparison_id = box.locator("[name=reference]").input_value()
     confirm(page, "提交独立验收")
     expect(page.locator("[data-task-row=T4]")).to_contain_text("待验收")
     expect(page.locator("[data-task-row=T5]")).to_contain_text("等待前置任务 T4")
@@ -681,7 +683,9 @@ def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
     expect(page.locator("[data-task-row]")).to_have_count(5)
     expect(page.locator("#dl-measures")).to_contain_text("91.67%")
     t5.get_by_role("button", name="提交凭据").click()
-    box.locator("[name=reference]").fill("INDEPENDENT-01")
+    # A literal reference may contain Markdown punctuation. It must round trip.
+    review_id = "INDEPENDENT_01[Q2]`A`"
+    box.locator("[name=reference]").fill(review_id)
     box.locator("[name=note]").fill("已复核独立样本和业务回执")
     for check in box.get_by_role("checkbox").all():
         check.check()
@@ -702,7 +706,13 @@ def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
     assert (
         "北极星" in exported and "未授权改期率" in exported and "R-09" not in exported
     )
-    assert "签收" not in exported
+    assert "签收" not in exported and "客户" not in exported
+    for identifier in (baseline_id, comparison_id):
+        assert exported.count(f"`{identifier}`") == 2  # task and history
+    assert exported.count(f"`` {review_id} ``") == 2
+    assert "核算业务回执 · `DEMO-042-护栏反例` · 未达标" in exported
+    assert "核算业务回执 · `DEMO-042-复测` · 达标" in exported
+    assert "覆盖 91.667%" in exported and "已核对 已核对" not in exported
     fits(page)
     assert not errors
 

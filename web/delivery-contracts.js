@@ -18,6 +18,9 @@ import {
   when,
   format,
   timeline,
+  eventLabels,
+  eventReferences,
+  eventRecheck,
   keys,
   path,
   day,
@@ -548,111 +551,135 @@ function taskRows(ctx, c) {
     .join('')
 }
 
+// Render report identifiers as literal Markdown code. A longer delimiter keeps
+// embedded backticks intact, including an identifier which starts or ends in one.
+function referenceSpan(value) {
+  if (!value) return ''
+  const line = String(value).replace(/[\r\n]+/g, ' ')
+  const width = (line.match(/`+/g) || []).reduce((n, run) => Math.max(n, run.length + 1), 1)
+  const fence = '`'.repeat(width)
+  const pad = /^`|`$/.test(line) ? ' ' : ''
+  return fence + pad + line + pad + fence
+}
+
 function exportProgress(c, person) {
   const p = c.progress
-  const plain = (x) => String(x ?? '').replace(/[\r\n|<>`\[\]!*_\\]/g, ' ')
+  const plain = (x) =>
+    String(x ?? '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/[\\|<>`[\]!*_~#&]/g, '\\$&')
+  const line = (...items) => items.filter(Boolean).join(' · ')
   const rows = [
-    ['#', plain(c.title), '·', plain(c.number), 'v' + c.version].join(' '),
+    ['#', plain(c.title), '·', referenceSpan(c.number), 'v' + c.version].join(' '),
     '',
-    [plain(c.customer), plain(c.project), c.start + ' 至 ' + c.end, status[c.state], status[p.status]]
-      .filter(Boolean)
-      .join(' · '),
-    '负责人 ' +
-      plain(person(c.owner)) +
-      ' · 版本修订 ' +
-      c.revision +
-      ' · 导出时间 ' +
-      new Date().toISOString(),
+    line(
+      plain(c.customer),
+      plain(c.project),
+      c.start + ' 至 ' + c.end,
+      c.state === 'active' ? '生效版本' : status[c.state],
+      status[p.status],
+    ),
+    '',
+    line(
+      '负责人 ' + plain(person(c.owner)),
+      '版本修订 ' + c.revision,
+      '导出时间 ' + new Date().toISOString(),
+    ),
     ...(p.report.demo
-      ? [c.metric_contract ? '演练数据，未计入正式复测。' : '演练数据，仅供验证流程，未计入正式履约。']
+      ? ['', c.metric_contract ? '演练数据，未计入正式复测。' : '演练数据，仅供验证流程，未计入正式履约。']
       : []),
-    ...(c.state === 'archived' ? ['历史版本，按归档时的进度展示。'] : []),
+    ...(c.state === 'archived' ? ['', '历史版本，按归档时的进度展示。'] : []),
     '',
-    '执行 ' +
-      p.submitted +
-      '/' +
-      p.total +
-      '　验收 ' +
-      p.weight +
-      '%　计划应验收 ' +
-      p.planned +
-      '%　逾期 ' +
-      p.overdue +
-      ' 项',
+    `执行 ${p.submitted}/${p.total}　验收 ${p.weight}%　计划应验收 ${p.planned}%　逾期 ${p.overdue} 项`,
     '',
-    plain(p.report.blocker || '全期指标满足约定'),
-    '已验收 ' + p.accepted + ' 项 · 阻塞 ' + p.blocked + ' 项 · 下一步 ' + (p.next.join('、') || '无'),
-    ...(p.report.cycle
-      ? [
-          '新增复测 ' +
-            plain(p.report.cycle.id) +
-            ' · ' +
-            plain(status[p.report.cycle.status]) +
-            '，与全期指标分列。',
-        ]
-      : []),
+    line(
+      '已验收 ' + p.accepted + ' 项',
+      '阻塞 ' + p.blocked + ' 项',
+      p.next.length && '下一步 ' + plain(p.next.join('、')),
+    ),
     '',
     '## 全期指标',
     '',
-    ...p.report.items.map(
-      (x) =>
-        '- ' +
-        [
-          x.role === 'north_star' ? '北极星' : x.role === 'guard' ? '护栏' : '',
-          x.label,
-          displayValue(x.value, x.threshold, 3) + x.unit,
-          x.numerator != null ? '分子 ' + x.numerator : '',
-          '阈值 ' + (x.op === 'gte' ? '≥' : '≤') + x.threshold + x.unit,
-          '可判 ' + x.known + '/' + x.total,
-          '至少 ' + x.minimum + ' · 最低覆盖率 ' + x.coverage + '%',
-          x.complete ? '已覆盖期末' : '期末待核对',
-          status[x.status],
-          x.reference,
-        ]
-          .filter(Boolean)
-          .map(plain)
-          .join(' · '),
-    ),
+    plain(p.report.blocker || '全期指标满足约定'),
     '',
-    '## 任务与依据',
-    '',
-    ...p.tasks.map(
-      (t) =>
-        '- ' +
-        [
-          t.id,
-          t.name,
-          t.weight + '%',
-          status[t.state],
-          '执行 ' + person(t.owner),
-          '验收 ' + person(t.reviewer),
-          t.state === 'accepted' ? '核验完成' : '下一步 ' + person(t.next_owner),
-          t.due,
-          t.blocker || t.returned || t.claim?.proof?.reference || t.deliverable,
-          ...(t.claim?.assessment ? [assessmentText(t.claim.assessment)] : []),
-          ...(t.claim?.proof?.checks || []).map((item) => '已核对 ' + item),
-        ]
-          .map(plain)
-          .join(' · '),
-    ),
-    '',
-    '## 交付记录',
-    '',
-    ...c.events.map(
-      (x) =>
-        '- ' +
-        [
-          x.at,
-          person(x.actor),
-          x.detail.task,
-          x.detail.reference || x.detail.claim?.proof?.reference || x.detail.note || x.action,
-        ]
-          .map(plain)
-          .join(' · '),
-    ),
-    '',
-    '外部回执由经办人登记。请以客户原始凭据为准。',
   ]
+  if (p.report.cycle)
+    rows.push(
+      line('新增复测', referenceSpan(p.report.cycle.id), status[p.report.cycle.status]) +
+        '，与全期指标分列。',
+      '',
+    )
+  for (const x of p.report.items) {
+    const role = x.role === 'north_star' ? '北极星' : x.role === 'guard' ? '护栏' : ''
+    const value = x.value == null ? '不可计算' : displayValue(x.value, x.threshold, 3) + plain(x.unit)
+    const coverage = x.total ? displayValue((x.known * 100) / x.total, x.coverage, 3) + '%' : '—'
+    rows.push(
+      '- ' +
+        line(
+          role,
+          plain(x.label),
+          value,
+          status[x.status],
+          '阈值 ' + (x.op === 'gte' ? '≥' : '≤') + x.threshold + plain(x.unit),
+        ),
+      '  - ' +
+        line(
+          x.numerator != null && '分子 ' + x.numerator,
+          '可判 ' + x.known + '/' + x.total,
+          '覆盖 ' + coverage,
+          '至少 ' + x.minimum,
+          '最低覆盖率 ' + x.coverage + '%',
+        ),
+      '  - ' +
+        line(
+          x.complete ? '已覆盖期末' : '期末待核对',
+          x.through && '截至 ' + x.through,
+          referenceSpan(x.reference),
+        ),
+    )
+  }
+  rows.push('', '## 任务与依据', '')
+  for (const t of p.tasks) {
+    const proof = t.claim?.proof
+    rows.push(
+      '- ' + line(plain(t.id), plain(t.name), t.weight + '%', status[t.state]),
+      '  - ' +
+        line(
+          '执行 ' + plain(person(t.owner)),
+          '验收 ' + plain(person(t.reviewer)),
+          '截止 ' + t.due,
+          p.next.includes(t.id) && '下一步 ' + plain(person(t.next_owner)),
+        ),
+    )
+    const reason = t.blocker || t.returned || (!proof && t.deliverable)
+    if (reason) rows.push('  - ' + plain(reason))
+    if (proof) rows.push('  - 凭据 ' + referenceSpan(proof.reference))
+    if (t.claim?.assessment) rows.push('  - ' + plain(assessmentText(t.claim.assessment)))
+    for (const check of proof?.checks || []) rows.push('  - ☑ ' + plain(check))
+  }
+  rows.push('', '## 交付记录', '')
+  for (const { at, actor, action, detail } of c.events) {
+    rows.push(
+      '- ' +
+        line(
+          at,
+          plain(person(actor)),
+          eventLabels[action] || plain(action),
+          plain(detail.task),
+          plain(detail.clause),
+          ...eventReferences(detail).map(referenceSpan),
+          status[detail.verdict],
+          plain(detail.note),
+          plain(eventRecheck(detail)),
+        ),
+    )
+  }
+  rows.push(
+    '',
+    c.metric_contract
+      ? '请按凭据编号复核原始报告和业务回执。任务验收进度与指标判定分别计算。'
+      : '外部回执由经办人登记。请以客户原始凭据为准。',
+  )
   download(rows.join('\n'), 'FDG-' + c.id + '-v' + c.version + '.md')
 }
 
