@@ -4,10 +4,11 @@ import hashlib
 import json
 import secrets
 import sqlite3
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from anyio import CancelScope, CapacityLimiter
@@ -96,30 +97,31 @@ def _snapshot_matches(mapping, *target):
     )
 
 
-@contextmanager
-def connect(path: Path, write=False):
+def _open(path):
     db = sqlite3.connect(
         path, timeout=15, check_same_thread=False, isolation_level=None
     )
-    db.row_factory = sqlite3.Row
-    db.create_function(
-        "fdg_snapshot_scope",
-        2,
-        lru_cache(maxsize=16)(snapshot_scope),
-        deterministic=True,
-    )
-    db.create_function("fdg_snapshot_quality", 4, snapshot_quality, deterministic=True)
-    # A batch can contain thousands of requests. Cache only within this connection
-    # and key by the full current binding and original mapping, never just an ID.
-    db.create_function(
-        "fdg_snapshot_matches",
-        7,
-        lru_cache(maxsize=64)(_snapshot_matches),
-        deterministic=True,
-    )
     try:
+        db.row_factory = sqlite3.Row
+        db.create_function(
+            "fdg_snapshot_quality", 4, snapshot_quality, deterministic=True
+        )
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
+    except BaseException:
+        db.close()
+        raise
+    return db
+
+
+@contextmanager
+def _snapshot(db, write):
+    # Never retain an import, target binding or authorization across transactions.
+    scope = lru_cache(maxsize=16)(snapshot_scope)
+    matches = lru_cache(maxsize=64)(_snapshot_matches)
+    try:
+        db.create_function("fdg_snapshot_scope", 2, scope, deterministic=True)
+        db.create_function("fdg_snapshot_matches", 7, matches, deterministic=True)
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield db
         db.commit()
@@ -127,7 +129,67 @@ def connect(path: Path, write=False):
         db.rollback()
         raise
     finally:
+        scope.cache_clear()
+        matches.cache_clear()
+
+
+@contextmanager
+def connect(path: Path, write=False):
+    with closing(_open(path)) as db, _snapshot(db, write):
+        yield db
+
+
+class ReadPool:
+    """Reuse SQLite schema pages only on explicitly read-only HTTP paths.
+
+    Owned by one ASGI lifespan. Each checkout is exclusive and starts a new
+    transaction. Writers and background workers always use separate handles.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.identity = path.stat()
+        self.lock = Lock()
+        self.idle: list[sqlite3.Connection] = []
+        self.closed = False
+
+    @contextmanager
+    def read(self):
+        # A restored workspace must be reopened, never serve the old inode.
+        try:
+            current = self.path.stat()
+        except OSError:
+            current = None
+        if not current or (current.st_dev, current.st_ino) != (
+            self.identity.st_dev,
+            self.identity.st_ino,
+        ):
+            raise HTTPException(503, "数据文件已变化，请核对工作区并重启服务。")
+        with self.lock:
+            if self.closed:
+                raise HTTPException(503, "工作区已关闭。")
+            db = self.idle.pop() if self.idle else None
+        if db is None:
+            db = _open(self.path)
+        try:
+            db.execute("PRAGMA query_only=ON")
+            with _snapshot(db, False):
+                yield db
+        except BaseException:
+            db.close()
+            raise
+        with self.lock:
+            if not self.closed and len(self.idle) < 4:
+                self.idle.append(db)
+                return
         db.close()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            idle, self.idle = self.idle, []
+        for db in idle:
+            db.close()
 
 
 def concurrency_limit(name: str, capacity: int):
@@ -149,6 +211,12 @@ def concurrency_limit(name: str, capacity: int):
 async def read_only(request: Request):
     """Allow a lookup with a POST body to use a read transaction."""
     request.state.read_only = True
+
+
+async def pooled_read(request: Request):
+    """Opt in only for handlers without connection-local user state."""
+    await read_only(request)
+    request.state.reader = getattr(request.state, "fdg_readers", None)
 
 
 async def transaction_slot(request: Request):
@@ -186,8 +254,10 @@ def _transaction(request: Request, write=Depends(transaction_slot, scope="functi
 def request_transaction(request: Request, write: bool):
     """Open a request transaction after its read or write slot was acquired."""
     try:
-        with request.app.state.connect(write=write) as db:
-            if getattr(request.state, "read_only", False):
+        pool = getattr(request.state, "reader", None) if not write else None
+        source = pool.read() if pool else request.app.state.connect(write=write)
+        with source as db:
+            if not pool and getattr(request.state, "read_only", False):
                 db.execute("PRAGMA query_only=ON")
             yield db
     except HTTPException as exc:

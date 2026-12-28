@@ -373,7 +373,18 @@ def metrics(db, tenant, definition, runtime):
     )
 
 
-def progress(db, u, contract, *, report=None):
+def progress(db, u, contract, *, report=None, people=None):
+    # The same actor can sign thousands of receipts. Deduplicate role lookups
+    # only within this authorized SQLite snapshot, never across a request/write.
+    if people is None:
+        people = {}
+
+    def authorized(ident, role):
+        key = u["tenant"], ident, role
+        if key not in people:
+            people[key] = person(db, *key)
+        return people[key]
+
     definition = contract["definition"]
     runtime = contract["runtime"]
     current = today()
@@ -392,7 +403,7 @@ def progress(db, u, contract, *, report=None):
             blocker = report["blocker"]
         if claim and not blocker:
             try:
-                user = person(db, u["tenant"], claim["actor"], "fde")
+                user = authorized(claim["actor"], "fde")
                 if (
                     claim["actor"] != task["owner"]
                     or resolve(db, user, claim["proof"], definition, task)
@@ -402,7 +413,7 @@ def progress(db, u, contract, *, report=None):
                 if task["kind"] != "work" and claim.get("measurement") != stamp(report):
                     blocker = "复测依据已更新，须重新验收"
                 if claim.get("accepted"):
-                    person(db, u["tenant"], claim["accepted"]["actor"], "approver")
+                    authorized(claim["accepted"]["actor"], "approver")
             except (
                 HTTPException,
                 ValueError,

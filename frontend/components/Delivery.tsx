@@ -4,7 +4,7 @@ import type { User, WorkspaceProps } from '../lib/types'
 import { describe } from '../lib/api'
 import { dialog, scopedApi } from '../lib/compatibility'
 import { PageHeader } from './ui/PageHeader'
-import { currentPage, pageLabels, render } from '../../web/delivery.js'
+import { currentPage, loadDelivery, pageLabels, render } from '../../web/delivery.js'
 import styles from './Delivery.module.css'
 
 type Task = {
@@ -22,15 +22,16 @@ type Contract = {
   number: string
   customer: string
   version: number
-  state: 'draft' | 'active' | 'archived' | 'discarded'
   agenda?: Task[]
 }
 type Directory = {
   today: string
   members: { id: string; name: string }[]
   contracts: Contract[]
+  next?: { after: string; version: number } | null
 }
-type Resources = [Directory, { open: number }]
+type Resources = { index: Directory; queue: { open: number } }
+type View = { data?: Resources; error?: string; agenda?: Directory; agendaError?: string }
 type Filter = 'mine' | 'overdue' | 'all'
 const filters: [Filter, string][] = [
   ['mine', '由我处理'],
@@ -124,7 +125,7 @@ function Agenda({ index, user }: { index: Directory; user: User }) {
 // The two workbenches share forms, version checks and command receipts. React
 // owns the route, navigation and agenda. Form state stays inside this host.
 export default function Delivery({ api, user, hash, go, toast, refresh }: WorkspaceProps) {
-  const [state, setState] = useState<{ data?: Resources; error?: string }>({})
+  const [state, setState] = useState<View>({})
   const host = useRef<HTMLDivElement>(null)
   const route = hash.split('/')[1] || 'home'
   const active = currentPage(route)
@@ -136,10 +137,7 @@ export default function Delivery({ api, user, hash, go, toast, refresh }: Worksp
     const root = document.createElement('div')
     host.current!.replaceChildren(root)
     async function load() {
-      const resources: Resources = await Promise.all([
-        request<Directory>('/api/delivery'),
-        request<{ open: number }>('/api/delivery/work'),
-      ])
+      const resources: Resources = await loadDelivery(request, hash)
       signal.throwIfAborted()
       await render({
         root,
@@ -154,7 +152,17 @@ export default function Delivery({ api, user, hash, go, toast, refresh }: Worksp
         dialog,
         automationEnabled: true,
       })
-      if (!signal.aborted) setState({ data: resources })
+      signal.throwIfAborted()
+      setState({ data: resources })
+      if (route === 'tasks' && resources.index.next) {
+        // The first page is usable while the server verifies the full agenda.
+        try {
+          const agenda = await request<Directory>('/api/delivery?section=agenda')
+          if (!signal.aborted) setState({ data: resources, agenda })
+        } catch (error) {
+          if (!signal.aborted) setState({ data: resources, agendaError: describe(error) })
+        }
+      }
     }
     load().catch((error) => {
       if (!signal.aborted) setState({ error: describe(error) })
@@ -163,8 +171,9 @@ export default function Delivery({ api, user, hash, go, toast, refresh }: Worksp
       controller.abort()
       root.remove()
     }
-  }, [api, user, hash, go, toast, refresh])
-  const [index, queue] = state.data ?? []
+  }, [api, user, hash, route, go, toast, refresh])
+  const { index, queue } = state.data ?? {}
+  const agenda = index?.next ? state.agenda : index
   return (
     <div className="dl-root dl-stack">
       <PageHeader
@@ -201,7 +210,22 @@ export default function Delivery({ api, user, hash, go, toast, refresh }: Worksp
           正在核对项目交付记录…
         </p>
       ) : null}
-      {index && route === 'tasks' && <Agenda index={index} user={user} />}
+      {index &&
+        route === 'tasks' &&
+        (agenda ? (
+          <Agenda index={agenda} user={user} />
+        ) : state.agendaError ? (
+          <div className="panel dl-between" role="alert">
+            <span>交付日程暂不可用。{state.agendaError}</span>
+            <button className="ghost" type="button" onClick={refresh}>
+              重新核对
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="muted">
+            正在核对全部生效合同的交付日程…
+          </p>
+        ))}
       <div ref={host} />
       <dialog id="promptBox" />
     </div>

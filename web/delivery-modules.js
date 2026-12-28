@@ -184,13 +184,14 @@ const catalog = {
   },
 }
 
-export function taskPage(c, task, allowed) {
+export function taskPage(c, task, allowed, role) {
   const active = allowed.includes('submit')
   const buttons = [],
     summary = []
   for (const block of task.modules) {
     const renderer = catalog[block.type]
     if (renderer.summary) summary.push(renderer.summary(c.definition, task, block, active))
+    if (role === 'auditor') continue
     if (block.type === 'criteria' && task.kind === 'review' && c.state === 'active')
       summary.push(button('jumpToMeasures', '核对全期指标', 'ghost'))
     if (renderer.launch && active)

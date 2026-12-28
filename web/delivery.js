@@ -24,39 +24,32 @@ export const currentPage = (route) => (Object.hasOwn(selectedPage, route) ? sele
 const done = new Set(['linked', 'resolved', 'dismissed'])
 const stage = (c) => (c.state === 'active' ? c.progress.status : c.state)
 
+function counters({ totals, today }) {
+  return metrics([
+    ['生效合同', totals?.active ?? '…', totals ? '另有 ' + totals.drafts + ' 份草案' : '正在核对全部合同…'],
+    ['我的下一步', totals?.pending ?? '…', '当前可提交或待我验收的任务'],
+    ['逾期任务', totals?.overdue ?? '…', '按上海时间统计 · ' + today],
+    ['签收已核验', totals?.signed ?? '…', '仅统计正式生效版本'],
+  ])
+}
+
 function overview(ctx) {
   const { index, user, queue, root, route } = ctx
-  const { contracts } = index,
-    isFde = user.role === 'fde'
-  const active = contracts.filter((c) => c.state === 'active')
-  const drafts = contracts.filter((c) => c.state === 'draft')
-  const signed = active.filter((c) => c.progress.fulfilled).length
-  const overdue = active.reduce((n, c) => n + c.progress.overdue, 0)
-  const pending = active.reduce((n, c) => n + c.mine, 0)
-  const current = contracts.filter((c) => ['active', 'draft'].includes(c.state))
+  const isFde = user.role === 'fde'
   const mode = route === 'home' ? '交付进度' : pageLabels[route]
   const fresh = isFde ? href('new', '＋ 新建合同', 'primary') : ''
   const empty = `<div class="dl-empty"><svg width="54" height="54" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="7" y="4" width="29" height="38" rx="4"/><path d="M14 14h14m-14 7h11m-11 7h6"/><circle cx="34" cy="33" r="10" fill="var(--surface,#fff)"/><path d="m29 33 3 3 6-6"/></svg>
     <h2>${isFde ? '从第一份交付合同开始' : '暂无可查看的交付合同'}</h2>
     <p>${isFde ? '登记客户、考核期和验收条款，生成六项可编辑的交付任务。' : '合同负责人登记项目后，可在此核对进度和验收记录。'}</p>
     ${fresh}</div>`
-  const list = route === 'contracts' ? contracts : current
+  const list = index.contracts
   const attention = queue.items.filter((x) => !done.has(x.status)).slice(0, 4)
-  ctx.main(`${
-    route === 'home'
-      ? metrics([
-          ['生效合同', active.length, '另有 ' + drafts.length + ' 份草案'],
-          ['我的下一步', pending, '当前可提交或待我验收的任务'],
-          ['逾期任务', overdue, '按上海时间统计 · ' + index.today],
-          ['签收已核验', signed, '仅统计正式生效版本'],
-        ])
-      : ''
-  }
+  ctx.main(`${route === 'home' ? `<div data-dl-counts aria-live="polite">${counters(index)}</div>` : ''}
     <section class="panel dl-stack">
     ${head(mode, route === 'tasks' ? '从合同草案编辑任务依赖、责任人、交付物和验收权重。' : route === 'contracts' ? '项目可关联多份合同，历史版本保留原交付凭据。' : '按每份合同的当前版本计算，验收权重在启用后冻结。', list.length ? fresh : '')}
     ${
       list.length
-        ? `<div class="dl-filters"><input type="search" placeholder="搜索合同编号、客户或项目" aria-label="搜索合同" data-search>
+        ? `<div class="dl-filters"><input type="search" maxlength="600" placeholder="搜索合同编号、客户或项目" aria-label="搜索合同" data-search>
       <select data-filter aria-label="合同状态">${[
         ['', '全部状态'],
         ['active', '已生效'],
@@ -72,7 +65,12 @@ function overview(ctx) {
       ]
         .map(([v, l]) => `<option value="${v}">${l}</option>`)
         .join('')}</select></div>
-      <div class="dl-contracts" data-contracts></div>`
+      <div class="dl-contracts" data-contracts></div>
+      <nav class="dl-between" aria-label="合同分页" data-pages hidden>
+        <button type="button" class="ghost" data-prev>上一页</button>
+        <small role="status" data-range></small>
+        <button type="button" class="ghost" data-next>下一页</button>
+      </nav>`
         : empty
     }</section>
     ${
@@ -81,19 +79,24 @@ function overview(ctx) {
     ${attention.map((x) => `<div class="dl-line">${badge(x.status)}<div>${href('work/item/' + enc(x.id), x.reason)}<small>${e(ctx.person(x.owner))} · ${e(x.due)}</small></div>${x.overdue ? tag('已逾期', 'bad') : ''}</div>`).join('')}</section>`
         : ''
     }`)
+  if (route === 'home' && !index.totals) {
+    const counts = root.querySelector('[data-dl-counts]')
+    ctx.actions.recount = async () => {
+      counts.innerHTML = counters(index)
+      try {
+        const result = await ctx.get('?section=overview')
+        if (!ctx.signal.aborted) counts.innerHTML = counters(result)
+      } catch (error) {
+        if (ctx.signal.aborted) return
+        counts.innerHTML = notice(error.message, 'warn') + button('recount', '重试汇总')
+      }
+    }
+    void ctx.actions.recount()
+  }
   if (!list.length) return
-  function filter() {
-    const query = root.querySelector('[data-search]').value.trim().toLocaleLowerCase(),
-      state = root.querySelector('[data-filter]').value
-    const rows = list.filter(
-      (c) =>
-        [c.title, c.number, c.customer, c.project].join(' ').toLocaleLowerCase().includes(query) &&
-        (!state ||
-          c.state === state ||
-          (state === 'mine' && c.mine) ||
-          (state === 'late' && c.progress?.overdue)),
-    )
-    root.querySelector('[data-contracts]').innerHTML =
+  const cards = root.querySelector('[data-contracts]')
+  function paint(rows) {
+    cards.innerHTML =
       rows
         .map((c) => {
           const p = c.progress
@@ -115,9 +118,115 @@ function overview(ctx) {
         })
         .join('') || notice('没有匹配的合同，请调整筛选条件。')
   }
-  root.querySelector('[data-search]').oninput = filter
-  root.querySelector('[data-filter]').onchange = filter
-  filter()
+  browse(ctx, list, cards, paint)
+}
+
+function browse({ root, index, api, signal, actions, route }, list, cards, paint) {
+  const search = root.querySelector('[data-search]')
+  const filter = root.querySelector('[data-filter]')
+  const pager = root.querySelector('[data-pages]')
+  const prev = pager.querySelector('[data-prev]')
+  const next = pager.querySelector('[data-next]')
+  const remote = !!index.next
+  const cursors = [{}]
+  let page = 0,
+    timer,
+    pending
+
+  function show(number, rows, following, focus) {
+    page = number
+    cursors[number + 1] = following
+    paint(rows)
+    cards.removeAttribute('aria-busy')
+    pager.hidden = !page && !following
+    prev.disabled = !page
+    next.disabled = !following
+    pager.querySelector('[data-range]').textContent = `第 ${page + 1} 页 · ${rows.length} 份`
+    if (focus) {
+      cards.querySelector('a')?.focus({ preventScroll: true })
+      search.scrollIntoView({ block: 'start' })
+    }
+  }
+
+  function cancel() {
+    clearTimeout(timer)
+    pending?.abort()
+  }
+  function read(number, focus = false, delay = 0) {
+    cancel()
+    const q = search.value.trim().toLocaleLowerCase(),
+      state = filter.value
+    if (!remote) {
+      // Small directories are already complete. Keep their filters instant.
+      const rows = list.filter(
+        (c) =>
+          [c.title, c.number, c.customer, c.project].join(' ').toLocaleLowerCase().includes(q) &&
+          (!state ||
+            c.state === state ||
+            (state === 'mine' && c.mine) ||
+            (state === 'late' && c.progress?.overdue)),
+      )
+      const start = number * 24
+      show(number, rows.slice(start, start + 24), rows.length > start + 24, focus)
+      return
+    }
+    const controller = new AbortController()
+    pending = controller
+    cards.setAttribute('aria-busy', 'true')
+    cards.innerHTML = notice('正在查询合同…')
+    pager.hidden = true
+    timer = setTimeout(async () => {
+      const params = new URLSearchParams({ ...cursors[number], q, state })
+      if (route !== 'contracts') params.set('current', 'true')
+      try {
+        const result = await api(base + '/contracts?' + params, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        index.members = result.members
+        show(number, result.contracts, result.next, focus)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        cards.removeAttribute('aria-busy')
+        actions.retryList = () => read(0)
+        cards.innerHTML = notice(error.message, 'warn') + button('retryList', '重新查询')
+      }
+    }, delay)
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  prev.onclick = () => read(page - 1, true)
+  next.onclick = () => read(page + 1, true)
+  filter.onchange = () => read(0)
+  search.oninput = (event) => {
+    if (!event.isComposing) read(0, false, 200)
+  }
+  search.oncompositionend = () => read(0, false, 200)
+  if (remote) show(0, list, index.next, false)
+  else read(0)
+}
+
+// A detail page needs only the current contract, its version tabs and the
+// authorized navigation counts. Both hosts use this exact request plan.
+export async function loadDelivery(api, hash) {
+  const [, route, id, version] = hash.split('/')
+  if (route === 'contract' || route === 'evaluate') {
+    const key = [id, version].map((value) => enc(decodeURIComponent(value))).join('/')
+    const { contract, versions, members, today, open } = await api(
+      base + '/contracts/' + key + '/workspace',
+    )
+    return { index: { members, today, contracts: [] }, queue: { open }, contract, versions }
+  }
+  let directory = '?section=navigation'
+  if (!route || ['home', 'tasks'].includes(route)) directory = '/contracts?current=true'
+  if (route === 'contracts') directory = '/contracts'
+  if (['new', 'edit', 'revise'].includes(route)) {
+    directory = '?section=editor'
+    if (route === 'new' && id) directory += '&voice_project=' + enc(decodeURIComponent(id))
+  }
+  const work = route === 'work' && id !== 'item'
+  const [index, queue] = await Promise.all([
+    api(base + directory),
+    api(base + '/work' + (work ? '' : '?summary=true')),
+  ])
+  return { index, queue }
 }
 
 export async function render(ctx) {
@@ -127,7 +236,7 @@ export async function render(ctx) {
   const active = currentPage(route)
   const full = user.role === 'fde' && user.mode === 'full'
   const get = (path) => api(base + path)
-  const [index, queue] = ctx.resources || (await Promise.all([get(''), get('/work')]))
+  const { index, queue, contract, versions } = ctx.resources || (await loadDelivery(api, hash))
   if (signal.aborted) return
   const person = (id) => index.members.find((x) => x.id === id)?.name || id
   const main = (body) => {
@@ -214,6 +323,8 @@ export async function render(ctx) {
     parts: parts.map(decodeURIComponent),
     index,
     queue,
+    contract,
+    versions,
     person,
     get,
     main,

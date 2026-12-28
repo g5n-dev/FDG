@@ -130,6 +130,59 @@ def test_contract_editor_signoff_and_cascade(fdg_url, logged_page, width):
     assert not errors
 
 
+def test_contract_search_covers_later_pages_and_resets_the_cursor(
+    fdg_url, logged_page, tmp_path
+):
+    from tests.test_delivery_contracts import act, same_time_editions
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde:
+        current = act(fde, post(fde, URL, definition=definition()), "activate")
+        same_time_editions(app, current, 28)
+    page = logged_page(width=390)
+    view(page, fdg_url, "/contracts")
+    rows = page.locator("[data-contracts] article")
+    pager = page.get_by_role("navigation", name="合同分页")
+    expect(rows).to_have_count(24)
+    expect(pager).to_contain_text("第 1 页")
+    pager.get_by_role("button", name="下一页").click()
+    expect(rows).to_have_count(4)
+    expect(rows.last).to_contain_text("PERF-00001")
+    fits(page)
+    pager.get_by_role("button", name="上一页").click()
+    expect(rows).to_have_count(24)
+    search = page.get_by_role("searchbox", name="搜索合同")
+    search.fill("perf-00001")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("PERF-00001")
+    expect(pager).not_to_be_visible()
+    state = page.get_by_role("combobox", name="合同状态")
+    state.select_option("draft")
+    expect(page.locator("[data-contracts]")).to_contain_text("没有匹配的合同")
+    search.clear()
+    state.select_option("mine")
+    expect(rows).to_have_count(24)
+    expect(pager.get_by_role("button", name="上一页")).to_be_disabled()
+    fits(page)
+
+    # A slow aggregate must neither block the first page nor present its
+    # 24 editions as a complete tenant count.
+    pending = []
+    page.route("**/api/delivery?section=overview", lambda route: pending.append(route))
+    view(page, fdg_url, "")
+    counts = page.locator("[data-dl-counts]")
+    expect(counts).to_contain_text("正在核对全部合同")
+    expect(rows).to_have_count(24)
+    expect(counts.locator("strong").first).to_have_text("…")
+    pager.get_by_role("button", name="下一页").click()
+    expect(rows).to_have_count(4)
+    assert len(pending) == 1
+    pending.pop().continue_()
+    expect(counts.locator("strong").first).to_have_text("28")
+    expect(rows).to_have_count(4)
+    fits(page)
+
+
 def test_date_and_worklist_follow_immutable_run(fdg_url, logged_page, tmp_path):
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
     with client_for(app) as c:
@@ -468,10 +521,19 @@ def test_fde_runs_frozen_checks_and_pairs_then_hands_off(
     page = logged_page(width=width, height=1150)
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
+    reads = []
+
+    def observe(request):
+        if request.method == "GET" and "/api/delivery" in request.url:
+            reads.append(request.url.split("/api/delivery", 1)[1])
+
+    page.on("request", observe)
     path = "/contract/" + current["id"] + "/1"
     view(page, fdg_url, path)
     page.get_by_role("link", name="开始评测").click()
     command(page, "预览判定")
+    assert reads == [f"/contracts/{current['id']}/1/workspace"] * 2
+    page.remove_listener("request", observe)
     panel = page.get_by_role("region", name="评测结果")
     expect(panel).to_contain_text("第 2 轮的「保存状态」")
     expect(panel).to_contain_text("第 4 轮恢复")

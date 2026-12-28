@@ -228,7 +228,7 @@ _RECENT = {
     "case": """SELECT id, title || ' · v' || version, updated_at
         FROM cases WHERE tenant=:tenant ORDER BY updated_at DESC, rowid DESC""",
     "evaluation": """SELECT id, sample_id || ' · 样本 v' || revision || ' · 金标 v' || gold_version, created_at
-        FROM evaluations WHERE tenant=:tenant ORDER BY rowid DESC""",
+        FROM evaluations WHERE tenant=:tenant ORDER BY created_at DESC,rowid DESC""",
     "work": """SELECT id,reason,updated_at FROM delivery_work
         WHERE tenant=:tenant AND status='resolved' ORDER BY updated_at DESC, rowid DESC""",
     "debug": """SELECT id,target,created_at FROM debug_runs
@@ -260,6 +260,19 @@ def recent(db, user, definition, task, kind):
         project=voice.get("project_id"),
         version=voice.get("version"),
     )
+    if kind == "evaluation" and (plan := dsl.find(task, "evaluation")):
+        # Use eval_history(tenant, sample_id, created_at) before applying the
+        # candidate limit. Busy unrelated samples must not hide this report.
+        query = """SELECT id, sample_id || ' · 样本 v' || revision || ' · 金标 v' || gold_version, created_at
+            FROM evaluations WHERE tenant=:tenant AND sample_id=:sample
+              AND revision=:sample_revision AND gold_version=:gold_version
+              AND CASE WHEN json_valid(report) THEN
+                    json_extract(report,'$.mode')=:mode
+                    AND NOT coalesce(json_extract(report,'$.partial'),0) END
+            ORDER BY created_at DESC,rowid DESC"""
+        params.update(
+            {k: plan[k] for k in ("sample", "sample_revision", "gold_version", "mode")}
+        )
     result = []
     # Some evidence readers register SQLite functions on this connection.
     # Finish the outer query before invoking any of them.

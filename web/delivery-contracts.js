@@ -435,7 +435,7 @@ function taskRows(ctx, c) {
       // Older active and archived progress rows predate the module catalog.
       const task = t.modules ? t : { ...t, modules: definitions.get(t.id).modules }
       const allowed = Object.hasOwn(c.task_actions, t.id) ? c.task_actions[t.id] : []
-      const { buttons, summary } = taskPage(c, task, allowed)
+      const { buttons, summary } = taskPage(c, task, allowed, ctx.user.role)
       const review = allowed.includes('accept')
       const proof = t.claim?.proof
       return `<article class="dl-task ${t.state === 'accepted' ? 'is-done' : ''}" data-task-row="${e(t.id)}">
@@ -633,9 +633,20 @@ function evidenceDialog(ctx, c, t, perform, report) {
 }
 
 export async function contractPage(ctx) {
-  const { parts, get, send, index, person, actions, user, main, dialog, finish } = ctx
-  const [id, version] = parts
-  const c = await get('/contracts/' + enc(id) + '/' + enc(version))
+  const {
+    parts,
+    send,
+    index,
+    person,
+    actions,
+    user,
+    main,
+    dialog,
+    finish,
+    contract: c,
+    versions: all,
+  } = ctx
+  const { id, version } = c
   if (ctx.signal.aborted) return
   const spec = c.definition,
     p = c.progress
@@ -646,7 +657,6 @@ export async function contractPage(ctx) {
     user.role === 'fde' &&
     (user.id === spec.owner || !index.members.some((m) => m.id === spec.owner && m.role === 'fde'))
   const draft = c.state === 'draft'
-  const all = index.contracts.filter((v) => v.id === id).sort((a, b) => b.version - a.version)
   const route = enc(id) + '/' + version
   const buttons = [href('contracts', '合同列表', 'ghost')]
   if (user.role === 'fde') buttons.push(button('exportDsl', '导出 DSL'))

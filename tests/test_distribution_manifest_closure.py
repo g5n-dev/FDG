@@ -305,6 +305,7 @@ ENTRYPOINTS = [
     "scripts/check_tenant_collision.py",
     "scripts/verify_recovery.py",
     "scripts/benchmark.py",
+    "scripts/benchmark_delivery.py",
     "scripts/benchmark_voice.py",
     "tests/support.py",
     "examples/booking-optimization.flow.yaml",

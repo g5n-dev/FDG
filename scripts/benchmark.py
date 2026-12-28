@@ -50,7 +50,8 @@ async def client_for(app, driver: str):
             yield client
         return
     # Bind before starting Uvicorn to avoid port races. Never use a user's live service.
-    with socket.socket() as sock:
+    # Match the CLI's TCP listener, including asyncio's TCP_NODELAY behavior.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP) as sock:
         sock.bind(("127.0.0.1", 0))
         address = f"http://127.0.0.1:{sock.getsockname()[1]}"
         config = uvicorn.Config(

@@ -283,6 +283,7 @@ REQUIRED = {
     "frontend/scripts/test-model-config.mjs",
     "frontend/tsconfig.json",
     "scripts/benchmark.py",
+    "scripts/benchmark_delivery.py",
     "scripts/benchmark_voice.py",
     "scripts/check_tenant_collision.py",
     "scripts/dev.py",

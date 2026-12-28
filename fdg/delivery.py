@@ -1,9 +1,10 @@
 """Tenant project delivery, immutable contract editions and versioned task receipts."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import Field
 
 from . import (
@@ -17,7 +18,7 @@ from . import (
 )
 from . import delivery_store as store
 from . import delivery_tasks as model
-from .core import dump, load, now, uid
+from .core import dump, load, now, pooled_read, uid
 from .delivery_store import (
     DB,
     Command,
@@ -60,6 +61,8 @@ def init(db):
     CREATE UNIQUE INDEX IF NOT EXISTS delivery_current_version ON delivery_contracts(tenant,id,state)
       WHERE state IN ('active','draft');
     CREATE INDEX IF NOT EXISTS delivery_number ON delivery_contracts(tenant,number);
+    CREATE INDEX IF NOT EXISTS delivery_recent
+      ON delivery_contracts(tenant,updated_at DESC,version DESC,id DESC);
     CREATE TABLE IF NOT EXISTS delivery_signatures(
         tenant TEXT,receipt TEXT,contract TEXT,version INTEGER,
         PRIMARY KEY(tenant,receipt));
@@ -171,7 +174,7 @@ def _receipt(c):
     return {k: c[k] for k in ("id", "version", "revision")}
 
 
-def _view(db, u, c, *, summary=False):
+def _view(db, u, c, *, summary=False, people=None):
     allowed = (
         "id",
         "version",
@@ -188,7 +191,7 @@ def _view(db, u, c, *, summary=False):
         {k: spec[k] for k in ("title", "customer", "project", "owner", "start", "end")}
     )
     if c["state"] in ("active", "archived"):
-        progress = c["runtime"].get("frozen") or model.progress(db, u, c)
+        progress = c["runtime"].get("frozen") or model.progress(db, u, c, people=people)
         if summary:
             result["progress"] = {
                 k: v
@@ -242,19 +245,115 @@ def _members(db, tenant):
     ]
 
 
-@router.get("")
-def index(u=U, db=DB):
-    human(u, "fde", "approver", "auditor")
-    contracts = [
-        _view(db, u, _read(row), summary=True)
-        for row in db.execute(
-            """SELECT * FROM delivery_contracts
-       WHERE tenant=? AND (mode='io' OR mode=?) ORDER BY updated_at DESC,version DESC""",
-            (u["tenant"], u["mode"]),
+_LIST = "SELECT * FROM delivery_contracts WHERE tenant=? AND (mode='io' OR mode=?)"
+_ORDER = " ORDER BY updated_at DESC,version DESC,id DESC"
+_CURRENT = " AND state IN ('active','draft')"
+_PAGE_SIZE = 24
+
+
+def _summaries(db, u, query, args, *, cursor=None, batch_size=128):
+    """Keep live checks in the same snapshot without loading every stored proof."""
+    people: dict = {}
+    while True:
+        where = " AND (updated_at,version,id) < (?,?,?)" if cursor else ""
+        boundary = (
+            [cursor[k] for k in ("updated_at", "version", "id")] if cursor else []
+        )
+        # Finish the outer query before evidence readers register SQLite functions.
+        batch = db.execute(
+            query + where + _ORDER + " LIMIT ?", [*args, *boundary, batch_size]
         ).fetchall()
-    ]
-    voice = []
-    if u["mode"] == "full" and u["role"] == "fde":
+        for row in batch:
+            yield _view(db, u, _read(row), summary=True, people=people)
+        if len(batch) < batch_size:
+            return
+        cursor = batch[-1]
+
+
+def _totals(contracts):
+    totals = dict(active=0, drafts=0, pending=0, overdue=0, signed=0)
+    for item in contracts:
+        if item["state"] == "draft":
+            totals["drafts"] += 1
+        elif item["state"] == "active":
+            totals["active"] += 1
+            totals["pending"] += item["mine"]
+            totals["overdue"] += item["progress"]["overdue"]
+            totals["signed"] += int(item["progress"]["fulfilled"])
+    return totals
+
+
+@router.get("/contracts", dependencies=[Depends(pooled_read)])
+def directory(
+    u=U,
+    db=DB,
+    *,
+    q: Annotated[str, Query(max_length=600)] = "",
+    state: Literal["", "draft", "active", "archived", "discarded", "mine", "late"] = "",
+    current: bool = False,
+    after: Key | None = None,
+    version: Version | None = None,
+):
+    """Seek by the last authorized edition. Always search before limiting the page."""
+    human(u, "fde", "approver", "auditor")
+    if (after is None) != (version is None):
+        raise HTTPException(422, "请同时提供上一页末尾的合同与版本。")
+    cursor = _get(db, u, after, version) if after else None
+    query = _LIST + (_CURRENT if current else "")
+    args = [u["tenant"], u["mode"]]
+    if q.strip():
+        # SQLite's built-in lower() only covers ASCII. Treat % and _ literally.
+        db.create_function("fdg_fold", 1, str.casefold, deterministic=True)
+        query += """ AND instr(fdg_fold(json_extract(definition,'$.title') || ' ' ||
+            number || ' ' || json_extract(definition,'$.customer') || ' ' ||
+            json_extract(definition,'$.project')), ?) > 0"""
+        args.append(q.strip().casefold())
+    if state in ("draft", "active", "archived", "discarded"):
+        query += " AND state=?"
+        args.append(state)
+    elif state == "mine":
+        query += " AND state='active'"
+    elif state == "late":
+        query += " AND state IN ('active','archived')"
+
+    items: list[dict] = []
+    for item in _summaries(
+        db, u, query, args, cursor=cursor, batch_size=_PAGE_SIZE + 1
+    ):
+        if state == "mine" and not item["mine"]:
+            continue
+        if state == "late" and not item["progress"]["overdue"]:
+            continue
+        items.append(item)
+        if len(items) > _PAGE_SIZE:
+            break
+    page = items[:_PAGE_SIZE]
+    following = None
+    if len(items) > _PAGE_SIZE:
+        following = dict(after=page[-1]["id"], version=page[-1]["version"])
+    result = dict(
+        contracts=page,
+        next=following,
+        today=today(),
+        members=_members(db, u["tenant"]),
+    )
+    # Only a complete, unfiltered set can be used for the dashboard counters.
+    if current and not (following or after or q.strip() or state):
+        result["totals"] = _totals(page)
+    return JSONResponse(result)
+
+
+@router.get("", dependencies=[Depends(pooled_read)])
+def index(
+    u=U,
+    db=DB,
+    *,
+    section: Literal["all", "overview", "agenda", "editor", "navigation"] = "all",
+    voice_project: Key | None = None,
+):
+    human(u, "fde", "approver", "auditor")
+    voice: list[dict] = []
+    if section in ("all", "editor") and u["mode"] == "full" and u["role"] == "fde":
         for row in db.execute(
             """SELECT payload FROM voice_contracts v WHERE tenant=? AND version=(
             SELECT max(version) FROM voice_contracts x WHERE x.tenant=v.tenant AND x.project_id=v.project_id)
@@ -277,21 +376,85 @@ def index(u=U, db=DB):
                     )
                 }
             )
-    return dict(
-        today=today(),
-        members=_members(db, u["tenant"]),
-        voice=voice,
-        contracts=contracts,
+    contracts: list[dict] = []
+    args = (u["tenant"], u["mode"])
+    if section == "overview":
+        totals = _totals(_summaries(db, u, _LIST + _CURRENT, args))
+        return JSONResponse(dict(totals=totals, today=today()))
+    if section == "agenda":
+        keys = ("id", "version", "title", "number", "customer", "agenda")
+        contracts = [
+            {k: item[k] for k in keys}
+            for item in _summaries(db, u, _LIST + " AND state='active'", args)
+            if item["agenda"]
+        ]
+    elif section == "all":
+        contracts = list(_summaries(db, u, _LIST, args))
+    elif section == "editor" and voice_project:
+        # Use delivery_number for the selected voice contract. The editor
+        # needs only links to existing editions, never their evidence.
+        selected = next((v for v in voice if v["project_id"] == voice_project), None)
+        if selected:
+            contracts = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT id,version,state,number,json_extract(definition,'$.title') title,
+                       json_extract(definition,'$.customer') customer,
+                       json_extract(definition,'$.project') project
+                       FROM delivery_contracts WHERE tenant=? AND number=? AND (mode='io' OR mode=?)"""
+                    + _CURRENT
+                    + _ORDER,
+                    (u["tenant"], selected["contract_no"], u["mode"]),
+                )
+            ]
+    return JSONResponse(
+        dict(
+            today=today(),
+            members=_members(db, u["tenant"]),
+            voice=voice,
+            contracts=contracts,
+        )
     )
 
 
-@router.get("/contracts/{ident}/{version}")
+@router.get("/contracts/{ident}/{version}", dependencies=[Depends(pooled_read)])
 def detail(ident: str, version: Version, u=U, db=DB):
     human(u, "fde", "approver", "auditor")
     return _view(db, u, _get(db, u, ident, version))
 
 
-@router.get("/contracts/{ident}/{version}/references/{task_id}/{kind}")
+@router.get(
+    "/contracts/{ident}/{version}/workspace", dependencies=[Depends(pooled_read)]
+)
+def workspace(ident: str, version: Version, u=U, db=DB):
+    """One authorized snapshot for a single contract page or evaluation."""
+    contract = detail(ident, version, u, db)
+    # The primary key already covers this lookup and the version ordering.
+    # Never evaluate sibling contracts or read their evidence to build tabs.
+    versions = [
+        dict(row)
+        for row in db.execute(
+            """SELECT id,version,state FROM delivery_contracts
+               WHERE tenant=? AND id=? AND (mode='io' OR mode=?)
+               ORDER BY version DESC""",
+            (u["tenant"], ident, u["mode"]),
+        )
+    ]
+    return JSONResponse(
+        dict(
+            contract=contract,
+            versions=versions,
+            today=today(),
+            members=_members(db, u["tenant"]),
+            open=delivery_work.open_summary(db, u)["open"],
+        )
+    )
+
+
+@router.get(
+    "/contracts/{ident}/{version}/references/{task_id}/{kind}",
+    dependencies=[Depends(pooled_read)],
+)
 def references(
     ident: str,
     version: Version,
@@ -371,7 +534,7 @@ def comparison_example(u=U):
     return dict(baseline_version="v1", records=dsl.EXAMPLE_CASES)
 
 
-@router.post("/preview")
+@router.post("/preview", dependencies=[Depends(pooled_read)])
 def preview(body: Blueprint, u=U, db=DB):
     """Check a definition without creating a project, revision, or operation."""
     human(u, "fde")

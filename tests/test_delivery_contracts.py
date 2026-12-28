@@ -170,8 +170,21 @@ def test_independent_signoff_cascade_and_revise(team):
         assert (
             peer.get(path(c2)).status_code == 404 and not ok(peer.get(API))["contracts"]
         )
+        assert peer.get(path(c2) + "/workspace").status_code == 404
     with client_for(app, "auditor") as audit:
         assert len(ok(audit.get(API))["contracts"]) == 2
+        current = ok(audit.get(URL + "?current=true"))
+        assert [row["version"] for row in current["contracts"]] == [2]
+        assert current["totals"]["active"] == 1
+        assert current["totals"] == ok(audit.get(API + "?section=overview"))["totals"]
+        assert not ok(audit.get(URL + "?current=true&state=archived"))["contracts"]
+        assert "totals" not in ok(audit.get(URL + "?current=true&state=active"))
+        snapshot = ok(audit.get(path(c) + "/workspace"))
+        assert snapshot["versions"] == [
+            dict(id=c["id"], version=2, state="active"),
+            dict(id=c["id"], version=1, state="archived"),
+        ]
+        assert snapshot["contract"] == ok(audit.get(path(c)))
         submit(audit, c2, 1, 403)
 
 
@@ -238,6 +251,11 @@ def test_voice_reuses_period_never_substitutes_cycle(team):
     )
     d = post(fde, URL, definition=definition_v)
     c = act(fde, d, "activate")
+    assert not ok(fde.get(API + "?section=editor"))["contracts"]
+    editor = dict(section="editor", voice_project=v["project_id"])
+    (link,) = ok(fde.get(API, params=editor))["contracts"]
+    assert link["id"] == c["id"] and "progress" not in link
+    assert not ok(ap.get(API, params=editor))["contracts"]
     report = c["progress"]["report"]
     assert report["demo"] and len(report["items"]) == 5
     assert (
@@ -427,8 +445,104 @@ def test_editing_after_a_scope_upgrade_does_not_downgrade_full_receipts(team):
     assert c.get(path(other)).status_code == 200
     switch("io")
     assert c.get(path(draft)).status_code == 404
+    assert c.get(path(draft) + "/workspace").status_code == 404
     remaining = ok(c.get(API))["contracts"]
     assert [x["id"] for x in remaining] == [other["id"]]
+
+
+def same_time_editions(app, c, count):
+    # Intentionally tie the timestamps to exercise the paging tiebreaker.
+    with app.state.connect(write=True) as db:
+        db.executemany(
+            """INSERT INTO delivery_contracts
+               SELECT tenant,?,version,revision,state,?,project_id,mode,
+                      json_set(definition,'$.number',?),runtime,created_at,updated_at
+               FROM delivery_contracts WHERE tenant='jc' AND id=? AND version=1""",
+            (
+                (f"c{i}", f"PERF-{i:05}", f"PERF-{i:05}", c["id"])
+                for i in range(1, count)
+            ),
+        )
+
+
+def test_contract_pages_search_before_limiting_and_skip_ineligible_batches(team):
+    app, fde, ap = team
+    oldest = definition(number="EARLY", customer="Équipe_100%")
+    ready = act(fde, post(fde, URL, definition=oldest), "activate")
+    assigned = act(fde, post(fde, URL, definition=definition()), "activate")
+    same_time_editions(app, submit(fde, assigned, 1), 30)
+    # The 30 newest editions have identical timestamps. None is due to the FDE.
+    first = ok(fde.get(URL))
+    assert len(first["contracts"]) == 24
+    rest = ok(fde.get(URL, params=first["next"]))
+    assert not rest["next"] and len(rest["contracts"]) == 7
+    assert first["contracts"] + rest["contracts"] == ok(fde.get(API))["contracts"]
+    assert "totals" not in ok(fde.get(URL + "?current=true"))
+    assert "totals" not in ok(fde.get(URL, params=dict(first["next"], current=True)))
+    dashboard = ok(fde.get(API + "?section=overview"))
+    assert set(dashboard) == {"totals", "today"}
+    assert dashboard["totals"]["active"] == 31
+    assert dashboard["totals"]["pending"] == 1
+    assert ok(ap.get(API + "?section=overview"))["totals"]["pending"] == 30
+    agenda = ok(fde.get(API + "?section=agenda"))["contracts"]
+    assert len(agenda) == 31 and agenda[-1]["id"] == ready["id"]
+    assert all(
+        set(row) == {"id", "number", "title", "customer", "agenda", "version"}
+        for row in agenda
+    )
+    for params in ({"state": "mine"}, {"q": "équipe_100%"}, {"q": "_"}, {"q": "%"}):
+        page = ok(fde.get(URL, params=params))
+        assert not page["next"] and [x["id"] for x in page["contracts"]] == [
+            ready["id"]
+        ]
+    assert len(ok(ap.get(URL + "?state=mine"))["contracts"]) == 24
+    assert ok(fde.get(URL + "?state=late"))["next"] == first["next"]
+    assert not ok(fde.get(URL + "?state=draft"))["contracts"]
+    assert fde.get(URL + "?after=other").status_code == 422
+    with client_for(app, tenant="hl") as other:
+        assert not ok(other.get(URL))["contracts"]
+        assert not ok(other.get(API + "?section=agenda"))["contracts"]
+        assert ok(other.get(API + "?section=overview"))["totals"]["active"] == 0
+        assert other.get(URL, params=first["next"]).status_code == 404
+
+
+def test_workspace_rechecks_only_the_open_contract(team, monkeypatch):
+    from fdg import delivery_tasks
+
+    app, fde, ap = team
+    for number in ("CT-A", "CT-B"):
+        c = act(fde, post(fde, URL, definition=definition(number=number)), "activate")
+        c = accept(ap, submit(fde, c, 1), 1)
+    url = path(c) + "/workspace"
+    progress, person = delivery_tasks.progress, delivery_tasks.person
+    seen, roles = [], []
+
+    def track(db, u, contract, **kwargs):
+        seen.append(contract["id"])
+        return progress(db, u, contract, **kwargs)
+
+    def check(db, tenant, ident, role):
+        roles.append((ident, role))
+        return person(db, tenant, ident, role)
+
+    monkeypatch.setattr(delivery_tasks, "progress", track)
+    monkeypatch.setattr(delivery_tasks, "person", check)
+    directory = ok(fde.get(API))
+    assert len(seen) == 2 and len(roles) == 2
+    seen.clear()
+    slim = ok(fde.get(API + "?section=navigation"))
+    assert slim == {**directory, "contracts": []} and seen == []
+    result = ok(fde.get(url))
+    assert seen == [c["id"]]
+    assert result["contract"] == ok(fde.get(path(c)))
+    assert result["members"] == directory["members"]
+    assert result["versions"] == [dict(id=c["id"], version=1, state="active")]
+    assert result["open"] == 0
+    # Neither a successful receipt nor an old response caches authorization.
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE users SET active=0 WHERE id='approver'")
+    assert ok(fde.get(url))["contract"]["progress"]["invalid"] == ["T1"]
+    assert all(x["progress"]["weight"] == 0 for x in ok(fde.get(API))["contracts"])
 
 
 def blueprint():
@@ -467,7 +581,17 @@ def test_preview_validates_the_same_contract_without_persisting(team):
         {"type": "signoff"},
         {"type": "approval"},
     ]
-    doc = ok(fde.post(url, json=raw))
+    # A valid preview must not queue behind an unrelated WAL writer.
+    with app.state.connect(write=True):
+        doc = ok(fde.post(url, json=raw))
+        preview = ok(
+            fde.post(
+                "/api/samples/MC-01/evaluate/preview",
+                json=dict(sample_revision=1, gold_version=1, mode="full"),
+            )
+        )
+        assert preview["draft"] and preview["report"]["known"] == 3
+    assert fde.post(url, json=raw, headers={"X-CSRF-Token": ""}).status_code == 403
     assert doc == ok(fde.post(url, json=doc))
     assert doc["definition"]["tasks"][1]["modules"][-2]["type"] == "evidence"
     for i, j, change, code in [
@@ -548,6 +672,11 @@ def test_dsl_example_checks_actions_and_evidence_cascade(team):
         attach(3, "evaluation", run, 422, missing)
     for other in (evaluate(mode="io"), evaluate(fields=["日期"])):
         attach(3, "evaluation", other, 409, items)
+    # Newer reports with a different scope must not consume all 16 candidates.
+    for _ in range(16):
+        evaluate(mode="io")
+    recent = ok(fde.get(path(c) + "/references/T3/evaluation"))
+    assert [choice["reference"] for choice in recent["items"]] == [run]
     submit(fde, c, 3, 422, checks=items)
     c = attach(3, "evaluation", run, checks=items)
     assert c["task_actions"]["T3"] == ["withdraw"]
@@ -618,9 +747,21 @@ def test_dsl_example_checks_actions_and_evidence_cascade(team):
     assert c["progress"]["status"] == "demo" and not c["progress"]["fulfilled"]
     c = act(fde, c, "withdraw", task="T3", note="重新检查样本")
     assert c["progress"]["weight"] == 25
+    recent_url = path(c) + "/references/T3/evaluation"
+    assert ok(fde.get(recent_url))["items"][0]["reference"] == run
     v2 = post(fde, URL, definition=spec, **keys(c), revise=True)
-    act(fde, v2, "activate")
+    v2 = act(fde, v2, "activate")
     assert not any(ok(fde.get(path(c)))["task_actions"].values())
+    for i in (1, 2):
+        v2 = accept(ap, submit(fde, v2, i), i)
+    recent_url = path(v2) + "/references/T3/evaluation"
+    assert ok(fde.get(recent_url))["items"][0]["reference"] == run
+    with app.state.connect(write=True) as db:
+        db.execute("""INSERT INTO gold
+            SELECT 'updated-gold',tenant,sample_id,2,expectation,evidence,source,created_at
+            FROM gold WHERE tenant='jc' AND sample_id='MC-01' AND revision=1""")
+    assert not ok(fde.get(recent_url))["items"]
+    assert fde.post(API + "/preview", json=blueprint()).status_code == 409
 
 
 def test_pinned_debug_run_freezes_the_entire_local_basis(team):

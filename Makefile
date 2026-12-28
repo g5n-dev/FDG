@@ -4,7 +4,7 @@ PY := .venv/bin/python
 NPM := npm --prefix frontend
 export NEXT_TELEMETRY_DISABLED := 1
 
-.PHONY: start setup build dev verify watch benchmark
+.PHONY: start setup build dev verify watch benchmark benchmark-delivery
 
 start: build
 	FDG_FRONTEND=next $(PY) -m fdg
@@ -74,6 +74,9 @@ watch:
 
 benchmark: .venv/.fdg-ready
 	$(PY) scripts/benchmark.py --transport http --scenario mixed --samples 10000 --requests 150 --concurrency 12 --max-p95-ms 400
+
+benchmark-delivery: .venv/.fdg-ready
+	$(PY) scripts/benchmark_delivery.py
 
 .PHONY: verify-voice-asr
 verify-voice-asr: setup .venv/.fdg-browser
