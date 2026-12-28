@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="954" viewBox="0 0 640 954"
+     role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">六项交付和基线任务模块</title>
+  <desc id="desc">从合同口径到客户签收的六个阶段，基线任务由六个页面模块组成。</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2=".8">
+      <stop stop-color="#fcfefc"/><stop offset="1" stop-color="#f1f8f5"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2=".25">
+      <stop stop-color="#0b3835"/><stop offset="1" stop-color="#135548"/>
+    </linearGradient>
+  </defs>
+  <g font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif">
+    <rect x="1" y="1" width="638" height="952" rx="24" fill="url(#paper)" stroke="#d3e4de" stroke-width="2"/>
+    <rect x="33" y="27" width="6" height="34" rx="3" fill="#0b765e"/>
+    <text x="53" y="56" fill="#0e3734" font-size="34" font-weight="700" text-anchor="start">C1 · 预约改期</text>
+    <text x="117" y="106" fill="#0b765e" font-size="25" font-weight="620" text-anchor="middle">成功率 ≥ 80%</text>
+    <text x="317" y="106" fill="#0b765e" font-size="25" font-weight="620" text-anchor="middle">可判 ≥ 10 笔</text>
+    <text x="517" y="106" fill="#0b765e" font-size="25" font-weight="620" text-anchor="middle">覆盖率 ≥ 90%</text>
+    <path d="M34 133H606" fill="none" stroke="#d3e4de" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(119 201)">
+      <circle cx="0" cy="0" r="43" fill="#ffffff" stroke="#bcd7cc" stroke-width="2.6"/>
+      <path d="M-12 -20H6L17 -9V17Q17 20 14 20H-12Q-16 20 -16 16V-16Q-16 -20 -12 -20ZM5 -20V-8H17M-7 -1H7M-7 8H3" fill="none" stroke="#0b765e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0e3734" font-size="28" font-weight="700" text-anchor="middle">确认口径</text>
+      <text x="0" y="121" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T1 · 10%</text>
+    </g>
+    <path d="M178 201H259m-9 -7 9 7-9 7" fill="none" stroke="#99b9ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(320 201)">
+      <circle cx="0" cy="0" r="43" fill="#ffffff" stroke="#bcd7cc" stroke-width="2.6"/>
+      <path d="M-18 -12C-18 -22 18 -22 18 -12S-18 -2 -18 -12ZM-18 0C-18 10 18 10 18 0M-18 -12V12C-18 22 18 22 18 12V-12" fill="none" stroke="#0b765e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0e3734" font-size="28" font-weight="700" text-anchor="middle">业务建模</text>
+      <text x="0" y="121" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T2 · 15%</text>
+    </g>
+    <path d="M379 201H460m-9 -7 9 7-9 7" fill="none" stroke="#0b765e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(521 201)">
+      <circle cx="0" cy="0" r="53" fill="#dbf6e9" stroke="none" stroke-width="1"/>
+      <circle cx="0" cy="0" r="43" fill="#0b765e" stroke="#0b765e" stroke-width="2.6"/>
+      <path d="M-19 -19V18H19M-9 7V-1M1 7V-13M11 7V-6" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0b765e" font-size="28" font-weight="700" text-anchor="middle">基线评测</text>
+      <text x="0" y="121" fill="#0b765e" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T3 · 15%</text>
+    </g>
+    <g transform="translate(119 403)">
+      <circle cx="0" cy="0" r="43" fill="#ffffff" stroke="#bcd7cc" stroke-width="2.6"/>
+      <path d="M-18 -6A19 19 0 0 1 14 -13L18 -7M18 -18V-7H7M18 6A19 19 0 0 1 -14 13L-18 7M-18 18V7H-7" fill="none" stroke="#0b765e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0e3734" font-size="28" font-weight="700" text-anchor="middle">整改补证</text>
+      <text x="0" y="121" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T4 · 20%</text>
+    </g>
+    <path d="M178 403H259m-9 -7 9 7-9 7" fill="none" stroke="#99b9ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(320 403)">
+      <circle cx="0" cy="0" r="43" fill="#ffffff" stroke="#bcd7cc" stroke-width="2.6"/>
+      <path d="M12 -3A16 16 0 1 1 -20 -3A16 16 0 1 1 12 -3M8 9L19 20M-11 -3L-6 2L3 -8" fill="none" stroke="#0b765e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0e3734" font-size="28" font-weight="700" text-anchor="middle">独立复测</text>
+      <text x="0" y="121" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T5 · 25%</text>
+    </g>
+    <path d="M379 403H460m-9 -7 9 7-9 7" fill="none" stroke="#99b9ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(521 403)">
+      <circle cx="0" cy="0" r="43" fill="#ffffff" stroke="#bcd7cc" stroke-width="2.6"/>
+      <path d="M0 -20L18 -13V-1C18 10 8 18 0 21C-8 18 -18 10 -18 -1V-13ZM-8 -2L-2 5L9 -7" fill="none" stroke="#0b765e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="0" y="85" fill="#0e3734" font-size="28" font-weight="700" text-anchor="middle">客户签收</text>
+      <text x="0" y="121" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T6 · 15%</text>
+    </g>
+    <path d="M578 201H594Q609 201 609 216V330Q609 345 594 345H46Q31 345 31 360V389Q31 403 46 403H61m-8 -7 8 7-8 7" fill="none" stroke="#99b9ad" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="17" y="554" width="606" height="383" rx="19" fill="url(#jade)"/>
+    <text x="45" y="604" fill="#ffffff" font-size="29" font-weight="700" text-anchor="start">T3 · 基线评测页面</text>
+    <text x="593" y="603" fill="#b4f4d3" font-size="21" font-weight="500" text-anchor="end" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">fdg.delivery/v1</text>
+    <path d="M43 628H594" fill="none" stroke="#427c70" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="46" y="668" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">guide</text>
+    <text x="241" y="668" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">操作指引</text>
+    <text x="595" y="668" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">定位首错</text>
+    <text x="46" y="714" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">criteria</text>
+    <text x="241" y="714" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">验收条款</text>
+    <text x="595" y="714" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">查看门槛</text>
+    <text x="46" y="760" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">evaluation</text>
+    <text x="241" y="760" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">金标评测</text>
+    <text x="595" y="760" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">对照金标</text>
+    <text x="46" y="806" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">checklist</text>
+    <text x="241" y="806" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">核对清单</text>
+    <text x="595" y="806" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">逐项确认</text>
+    <text x="46" y="852" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">evidence</text>
+    <text x="241" y="852" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">交付凭据</text>
+    <text x="595" y="852" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">关联报告</text>
+    <text x="46" y="898" fill="#b4f4d3" font-size="24" font-weight="500" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">approval</text>
+    <text x="241" y="898" fill="#ffffff" font-size="25" font-weight="650" text-anchor="start">独立验收</text>
+    <text x="595" y="898" fill="#cce9de" font-size="23" font-weight="450" text-anchor="end">通过或退回</text>
+  </g>
+</svg>

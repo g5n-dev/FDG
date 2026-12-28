@@ -11,6 +11,7 @@ header{height:66px;display:flex;align-items:center;padding:0 26px;gap:19px;backg
 #caption{font-size:19px;font-weight:600;letter-spacing:.3px}
 #number{font:600 14px ui-monospace,monospace;color:#d4f4e6;margin-left:auto}
 #track{display:flex;gap:4px}#track i{width:18px;height:4px;background:#476d63;border-radius:4px}#track .on{background:#85eab8}
+#track:has(i:nth-child(10)) i{width:10px}
 main{position:relative;overflow:hidden}#screen{display:block;width:100%;height:auto}
 #frame{position:absolute;border:2px solid #007a5e;box-shadow:0 0 0 4px #17b98335;border-radius:9px}
 #pointer{position:absolute;filter:drop-shadow(0px 2px 2px #00241a75)}
@@ -27,7 +28,7 @@ const el=id=>document.getElementById(id);
 async function show([source,title,caption,n,total,rect]){
   el("screen").src=source;await el("screen").decode();
   el("part").textContent=title;el("caption").textContent=caption;
-  el("number").textContent="0"+n+" / 0"+total;
+  el("number").textContent=[n,total].map(v=>String(v).padStart(2,"0")).join(" / ");
   el("track").replaceChildren(...Array.from({length:total},(_,i)=>{
     let dot=document.createElement('i');dot.className=i<n?'on':'';return dot
   }));

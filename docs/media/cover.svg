@@ -1,82 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 380" width="1320" height="380" role="img" aria-labelledby="title desc">
-  <title id="title">FDG · AI 评测与交付</title>
-  <desc id="desc">两个版本各答对三笔中的两笔。M-01 得到修复，M-02 保持正确，M-03 出现退化。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1280 346" width="1280" height="346" role="img" aria-labelledby="title description">
+  <title id="title">FDG · AI evaluation and delivery</title>
+  <desc id="description">Three translucent layers connect a contract, a task graph and independently checked evidence.</desc>
   <defs>
-    <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".35">
-      <stop stop-color="#092f2b"/><stop offset=".53" stop-color="#082521"/><stop offset="1" stop-color="#051c1c"/>
+    <clipPath id="frame"><rect width="1280" height="346" rx="24"/></clipPath>
+    <linearGradient id="night" x2="1" y2=".25">
+      <stop stop-color="#082b2d"/><stop offset=".6" stop-color="#0c413e"/><stop offset="1" stop-color="#092e33"/>
     </linearGradient>
-    <radialGradient id="aura">
-      <stop stop-color="#14795d" stop-opacity=".45"/><stop offset="1" stop-color="#14795d" stop-opacity="0"/>
+    <radialGradient id="light">
+      <stop stop-color="#38ddaa" stop-opacity=".43"/><stop offset="1" stop-color="#38ddaa" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="1.25" fill="#8ee2bd" opacity=".23"/>
+    <linearGradient id="silk" x1="0" x2="1" y1=".2" y2="0">
+      <stop stop-color="#6de5bd" stop-opacity="0"/><stop offset=".4" stop-color="#60e6c0" stop-opacity=".37"/>
+      <stop offset=".76" stop-color="#55d9bd" stop-opacity=".12"/><stop offset="1" stop-color="#95ffde" stop-opacity=".42"/>
+    </linearGradient>
+    <linearGradient id="top" x2=".9" y2=".74">
+      <stop stop-color="#effff6"/><stop offset=".54" stop-color="#b9f9dd"/><stop offset="1" stop-color="#66dcb8"/>
+    </linearGradient>
+    <linearGradient id="mid" x2=".7" y2=".9">
+      <stop stop-color="#30a992"/><stop offset=".55" stop-color="#0e615a"/><stop offset="1" stop-color="#178774"/>
+    </linearGradient>
+    <linearGradient id="glass">
+      <stop stop-color="#358e80"/><stop offset=".48" stop-color="#0a393c"/><stop offset="1" stop-color="#236f64"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#b5fede"/><stop offset=".47" stop-color="#4fbe9e"/><stop offset=".53" stop-color="#2f8977"/><stop offset="1" stop-color="#85ebc0"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#a2f4d2" opacity=".27"/>
     </pattern>
-    <linearGradient id="fix">
-      <stop stop-color="#ffbc78"/><stop offset="1" stop-color="#76e4b4"/>
-    </linearGradient>
-    <linearGradient id="regression">
-      <stop stop-color="#76e4b4"/><stop offset="1" stop-color="#ffbc78"/>
-    </linearGradient>
-    <clipPath id="frame"><rect width="1320" height="380" rx="26"/></clipPath>
-    <g id="ok">
-      <circle r="27" fill="#0c3930" stroke="#7be8b6" stroke-width="2.5"/>
-      <path d="m-11 0 8 8 15-17" fill="none" stroke="#96f9c8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-    <g id="fail">
-      <circle r="27" fill="#3d3024" stroke="#ffb976" stroke-width="2.5"/>
-      <path d="M-8-8 8 8M-8 8 8-8" stroke="#ffc98f" stroke-width="5" stroke-linecap="round"/>
-    </g>
-    <g id="score">
-      <circle r="72" fill="#0b2f29" stroke="#30584b" stroke-width="2"/>
-      <circle r="64" fill="#0a2622" stroke="#86efbd" stroke-width="4.5"
-              stroke-dasharray="125 9.04 125 143.1" transform="rotate(-86)" stroke-linecap="round"/>
-      <text y="34" font-size="42" font-weight="700" fill="#f1fff9">2/3</text>
-    </g>
-    <path id="branch" d="M716 190C772 190 743 78 814 78 M716 190H814 M716 190C772 190 743 302 814 302"/>
+    <path id="layer" d="M-169 -9 -21 -80 Q0 -90 21 -80 L169 -9 Q188 0 169 9 L21 80 Q0 90 -21 80 L-169 9 Q-188 0 -169 -9Z"/>
+    <g id="pin"><circle r="10" fill="#d4fff1" fill-opacity=".12"/><circle r="4.5" stroke="#194f45" stroke-width="2" fill="#d4fff1"/></g>
   </defs>
-  <g clip-path="url(#frame)" font-family="Arial, Helvetica, sans-serif">
-    <rect width="1320" height="380" fill="url(#ink)"/>
-    <ellipse cx="148" cy="5" rx="495" ry="390" fill="url(#aura)"/>
-    <ellipse cx="1075" cy="367" rx="500" ry="320" fill="url(#aura)" opacity=".6"/>
-    <path d="M500 0H1320V380H500Z" fill="url(#grid)"/>
-    <g fill="none" stroke="#80daba" opacity=".12">
-      <circle cx="930" cy="190" r="369"/><circle cx="930" cy="190" r="386"/>
-      <circle cx="930" cy="190" r="403"/><circle cx="930" cy="190" r="420"/>
-      <path d="M930 0V380M536 190H1320" stroke-dasharray="5 10"/>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="346" fill="url(#night)"/>
+    <ellipse cx="953" cy="104" rx="427" ry="273" fill="url(#light)"/>
+    <rect x="532" y="0" width="754" height="346" fill="url(#dots)" opacity=".54"/>
+    <g fill="none" stroke="url(#silk)" stroke-width="1.25">
+      <path d="M270 336 C552 350 550 113 812 219 S1140 95 1310 23"/>
+      <path d="M270 338 C552 346 550 118 812 221 S1140 107 1310 31"/>
+      <path d="M270 340 C552 342 550 123 812 223 S1140 116 1310 39"/>
+      <path d="M270 342 C552 338 550 128 812 225 S1140 128 1310 47"/>
+      <path d="M270 344 C552 334 550 133 812 227 S1140 140 1310 55"/>
+      <path d="M270 346 C552 330 550 138 812 229 S1140 149 1310 63"/>
+      <path d="M270 348 C552 326 550 143 812 231 S1140 158 1310 71"/>
+      <path d="M270 350 C552 322 550 148 812 233 S1140 167 1310 79"/>
+      <path d="M270 352 C552 318 550 153 812 235 S1140 176 1310 87"/>
+      <path d="M270 354 C552 314 550 158 812 237 S1140 185 1310 95"/>
+      <path d="M270 356 C552 310 550 163 812 239 S1140 191 1310 103"/>
+      <path d="M270 358 C552 306 550 168 812 241 S1140 197 1310 111"/>
+      <path d="M270 360 C552 302 550 173 812 243 S1140 203 1310 119"/>
+      <path d="M270 362 C552 298 550 178 812 245 S1140 209 1310 127"/>
+      <path d="M270 364 C552 294 550 183 812 247 S1140 212 1310 135"/>
+      <path d="M270 366 C552 290 550 188 812 249 S1140 212 1310 143"/>
+      <path d="M270 368 C552 286 550 193 812 251 S1140 215 1310 151"/>
+      <path d="M270 370 C552 282 550 198 812 253 S1140 215 1310 159"/>
+      <path d="M270 372 C552 278 550 203 812 255 S1140 215 1310 167"/>
+      <path d="M270 374 C552 274 550 208 812 257 S1140 212 1310 175"/>
+      <path d="M270 376 C552 270 550 213 812 259 S1140 209 1310 183"/>
+      <path d="M270 378 C552 266 550 218 812 261 S1140 206 1310 191"/>
+      <path d="M270 380 C552 262 550 223 812 263 S1140 200 1310 199"/>
+      <path d="M270 382 C552 258 550 228 812 265 S1140 194 1310 207"/>
+      <path d="M270 384 C552 254 550 233 812 267 S1140 188 1310 215"/>
+      <path d="M270 386 C552 250 550 238 812 269 S1140 179 1310 223"/>
+      <path d="M270 388 C552 246 550 243 812 271 S1140 173 1310 231"/>
+      <path d="M270 390 C552 242 550 248 812 273 S1140 164 1310 239"/>
+      <path d="M270 392 C552 238 550 253 812 275 S1140 155 1310 247"/>
     </g>
-    <!-- The three strokes follow the F used by the workbench. -->
-    <g transform="translate(74 100) scale(5.65)">
-      <path fill="#c4ffdf" d="M0 0h19l-5 5H0z"/>
-      <path fill="#84ebba" d="M0 7h14l-5 5H0z"/>
-      <path fill="#4bc398" d="M0 14h7l-5 5H0z"/>
+    <!-- A single route through the three planes. -->
+    <g fill="none" stroke="#93eecb" stroke-width="1.75" stroke-linejoin="round">
+      <path d="M518 129H631L707 166H814 M1034 101H1117L1197 62H1300" opacity=".75"/>
+      <path d="M603 346L790 256H950L1097 186H1215L1310 232" stroke-dasharray="4 6" opacity=".58"/>
     </g>
-    <text x="198" y="207" fill="#f5fff9" font-size="148" font-weight="700" letter-spacing="-7">FDG</text>
-    <text x="73" y="283" fill="#c5eddb" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="36" font-weight="500" letter-spacing=".7">面向 FDE 团队的治理工具</text>
-    <!-- Each path represents the same task in both versions. -->
-    <g text-anchor="middle">
-      <g stroke="#599b84" stroke-width="3" fill="none">
-        <use href="#branch"/><use href="#branch" transform="translate(1860 0) scale(-1 1)"/>
+    <use xlink:href="#pin" x="518" y="129"/><use xlink:href="#pin" x="707" y="166"/>
+    <use xlink:href="#pin" x="1197" y="62"/><use xlink:href="#pin" x="1215" y="186"/>
+    <g transform="translate(929 119)">
+      <use xlink:href="#layer" y="129" fill="#022625" opacity=".25"/>
+      <use xlink:href="#layer" y="114" fill="#0a3737" stroke="#58c2a6" stroke-width="1.6"/>
+      <use xlink:href="#layer" y="106" fill="url(#glass)" stroke="#7be7c8" stroke-width="1.6"/>
+      <path d="M-123 105L-17 156Q0 164 17 156L123 105" stroke="#76d3b3" stroke-width="2" fill="none" stroke-dasharray="4 7"/>
+      <use xlink:href="#layer" y="62" fill="#07443e" stroke="#5ac3ac" stroke-width="1.6"/>
+      <use xlink:href="#layer" y="53" fill="url(#mid)" stroke="#89f0c4" stroke-width="1.6"/>
+      <path d="M-124 51L-69 77H-43L-10 93Q0 98 10 93L98 51" fill="none" stroke="#e2efb4" stroke-width="2.5"/>
+      <g fill="#ffdb92" stroke="#136557" stroke-width="3">
+        <ellipse cx="-69" cy="77" rx="10" ry="6"/><ellipse cy="94" rx="10" ry="6"/><ellipse cx="66" cy="66" rx="10" ry="6"/>
       </g>
-      <g stroke-width="3">
-        <path d="M814 78H1046" stroke="url(#fix)"/>
-        <path d="M814 190H1046" stroke="#76e4b4"/>
-        <path d="M814 302H1046" stroke="url(#regression)"/>
+      <use xlink:href="#layer" y="9" fill="url(#edge)" stroke="#93ecd3" stroke-width="1.6"/>
+      <use xlink:href="#layer" fill="url(#top)" stroke="#e0fff4" stroke-width="2"/>
+      <g transform="matrix(.96 -.46 .96 .46 -124 0)" fill="none" stroke="#10715b" stroke-width="6.5" stroke-linecap="round">
+        <path d="M10 14H68" stroke-width="10"/>
+        <path d="M13 42H104 M13 64H104 M13 86H58" opacity=".6"/>
       </g>
-      <g fill="#0a2a25" stroke="#3e6859" stroke-width="1.5">
-        <rect x="871" y="54" width="118" height="48" rx="12"/>
-        <rect x="871" y="166" width="118" height="48" rx="12"/>
-        <rect x="871" y="278" width="118" height="48" rx="12"/>
-      </g>
-      <g fill="#d5f5e7" font-family="Menlo, Consolas, monospace" font-size="26">
-        <text x="930" y="87">M-01</text><text x="930" y="199">M-02</text><text x="930" y="311">M-03</text>
-      </g>
-      <use href="#fail" x="814" y="78"/><use href="#ok" x="1046" y="78"/>
-      <use href="#ok" x="814" y="190"/><use href="#ok" x="1046" y="190"/>
-      <use href="#ok" x="814" y="302"/><use href="#fail" x="1046" y="302"/>
-      <use href="#score" x="650" y="190"/><use href="#score" x="1210" y="190"/>
-      <g fill="#9ddac3" font-size="25">
-        <text x="650" y="180">v1</text><text x="1210" y="180">v2</text>
-      </g>
+      <circle cx="106" cy="-7" r="51" fill="#114f48" opacity=".22"/>
+      <circle cx="106" cy="-17" r="49" fill="#0e644f" stroke="#d1ffdf" stroke-width="4"/>
+      <path d="M84 -16L100 0L129 -32" stroke="#d1ffdf" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     </g>
+    <g fill="#ffde94"><circle cx="631" cy="129" r="5.5"/><circle cx="1128" cy="186" r="4"/>
+      <path d="M1085 30L1088 40L1098 43L1088 46L1085 56L1082 46L1072 43L1082 40Z"/>
+    </g>
+    <g transform="translate(75 99)">
+      <path fill="#c4f9dc" d="M0 0H90L67 23H0Z"/>
+      <path fill="#6cddb1" d="M0 33H67L44 56H0Z"/>
+      <path fill="#f3fff7" d="M0 66H40L17 89H0Z"/>
+    </g>
+    <g transform="translate(191 99)" fill="#f6fffc" fill-rule="evenodd">
+      <path d="M0 0H66V17H20V37H61V54H20V89H0Z"/>
+      <path d="M80 0H114C177 0 177 89 114 89H80ZM100 17V72H113C149 72 149 17 113 17Z"/>
+      <path d="M255 28L235 31C232 21 225 16 214 16C198 16 190 28 190 45S198 74 214 74C227 74 235 67 236 56H214V40H256V49C256 75 239 91 214 91C187 91 169 73 169 45C169 17 187-2 214-2C236-2 251 10 255 28Z"/>
+    </g>
+    <text x="76" y="251" font-family="Inter,Helvetica,Arial,sans-serif" font-weight="500" font-size="33" letter-spacing=".5" fill="#c6eee0">AI evaluation &amp; delivery</text>
   </g>
 </svg>

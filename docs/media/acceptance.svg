@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="518" viewBox="0 0 1280 518"
+     role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">从提交到验收，再到撤回</title>
+  <desc id="desc">六项已提交，验收权重为 85%。复核签收后为 100%。撤回 T3 后只保留 T1 和 T2 的 25%。</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2=".8">
+      <stop stop-color="#fcfefc"/><stop offset="1" stop-color="#f1f8f5"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2=".25">
+      <stop stop-color="#0b3835"/><stop offset="1" stop-color="#135548"/>
+    </linearGradient>
+    <pattern id="stripe" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <rect width="11" height="11" fill="#e7eeec"/><rect width="3" height="11" fill="#ceddd8"/>
+    </pattern>
+  </defs>
+  <g font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif">
+    <rect x="1" y="1" width="1278" height="516" rx="24" fill="url(#paper)" stroke="#d3e4de" stroke-width="2"/>
+    <rect x="48" y="40" width="7" height="43" rx="3" fill="#0b765e"/>
+    <text x="74" y="77" fill="#0e3734" font-size="38" font-weight="700" text-anchor="start">验收进度按权重计算</text>
+    <rect x="738" y="50" width="23" height="23" rx="5" fill="#0b765e"/>
+    <text x="774" y="70" fill="#0e3734" font-size="22" font-weight="600" text-anchor="start">已验收</text>
+    <rect x="913" y="50" width="23" height="23" rx="5" fill="#f6dba9"/>
+    <text x="949" y="70" fill="#0e3734" font-size="22" font-weight="600" text-anchor="start">待核实</text>
+    <rect x="1079" y="50" width="23" height="23" rx="5" fill="url(#stripe)"/>
+    <text x="1115" y="70" fill="#0e3734" font-size="22" font-weight="600" text-anchor="start">需重验</text>
+    <path d="M49 113H1231" fill="none" stroke="#d3e4de" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="384.5" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T1</text>
+    <text x="384.5" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">口径</text>
+    <rect x="349" y="216" width="71" height="55" rx="8" fill="#0b765e"/>
+    <text x="384.5" y="252" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">10%</text>
+    <rect x="349" y="318" width="71" height="55" rx="8" fill="#0b765e"/>
+    <text x="384.5" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">10%</text>
+    <rect x="349" y="420" width="71" height="55" rx="8" fill="#0b765e"/>
+    <text x="384.5" y="456" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">10%</text>
+    <text x="478.25" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T2</text>
+    <text x="478.25" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">建模</text>
+    <rect x="424" y="216" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="478.25" y="252" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="424" y="318" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="478.25" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="424" y="420" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="478.25" y="456" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <text x="590.75" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T3</text>
+    <text x="590.75" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">基线</text>
+    <rect x="536.5" y="216" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="590.75" y="252" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="536.5" y="318" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="590.75" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="536.5" y="420" width="108.5" height="55" rx="8" fill="url(#stripe)"/>
+    <text x="590.75" y="456" fill="#385852" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <text x="722" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T4</text>
+    <text x="722" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">整改</text>
+    <rect x="649" y="216" width="146" height="55" rx="8" fill="#0b765e"/>
+    <text x="722" y="252" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">20%</text>
+    <rect x="649" y="318" width="146" height="55" rx="8" fill="#0b765e"/>
+    <text x="722" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">20%</text>
+    <rect x="649" y="420" width="146" height="55" rx="8" fill="url(#stripe)"/>
+    <text x="722" y="456" fill="#385852" font-size="22" font-weight="700" text-anchor="middle">20%</text>
+    <text x="890.75" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T5</text>
+    <text x="890.75" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">复测</text>
+    <rect x="799" y="216" width="183.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="890.75" y="252" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">25%</text>
+    <rect x="799" y="318" width="183.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="890.75" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">25%</text>
+    <rect x="799" y="420" width="183.5" height="55" rx="8" fill="url(#stripe)"/>
+    <text x="890.75" y="456" fill="#385852" font-size="22" font-weight="700" text-anchor="middle">25%</text>
+    <text x="1040.75" y="160" fill="#0e3734" font-size="23" font-weight="700" text-anchor="middle" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">T6</text>
+    <text x="1040.75" y="190" fill="#496b67" font-size="22" font-weight="500" text-anchor="middle">签收</text>
+    <rect x="986.5" y="216" width="108.5" height="55" rx="8" fill="#f6dba9"/>
+    <text x="1040.75" y="252" fill="#774710" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="986.5" y="318" width="108.5" height="55" rx="8" fill="#0b765e"/>
+    <text x="1040.75" y="354" fill="#ffffff" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <rect x="986.5" y="420" width="108.5" height="55" rx="8" fill="url(#stripe)"/>
+    <text x="1040.75" y="456" fill="#385852" font-size="22" font-weight="700" text-anchor="middle">15%</text>
+    <text x="55" y="235" fill="#0e3734" font-size="26" font-weight="700" text-anchor="start">已提交 6 / 6 项</text>
+    <text x="55" y="269" fill="#496b67" font-size="21" font-weight="500" text-anchor="start">签收回执待核实</text>
+    <text x="1228" y="257" fill="#0e3734" font-size="38" font-weight="700" text-anchor="end">85%</text>
+    <text x="55" y="337" fill="#0e3734" font-size="26" font-weight="700" text-anchor="start">核实客户签收</text>
+    <text x="55" y="371" fill="#496b67" font-size="21" font-weight="500" text-anchor="start">只计演练进度</text>
+    <text x="1228" y="359" fill="#0b765e" font-size="38" font-weight="700" text-anchor="end">100%</text>
+    <text x="55" y="439" fill="#0e3734" font-size="26" font-weight="700" text-anchor="start">撤回 T3 凭据</text>
+    <text x="55" y="473" fill="#496b67" font-size="21" font-weight="500" text-anchor="start">T3 至 T6 重新核验</text>
+    <text x="1228" y="461" fill="#0e3734" font-size="38" font-weight="700" text-anchor="end">25%</text>
+  </g>
+</svg>

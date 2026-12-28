@@ -1,15 +1,16 @@
 # FDG 文档导航
 
-[项目首页](../README.md) · [五组交互演示](demos.md) · [项目介绍与分享讲稿](project-intro.md)
+[项目首页](../README.md) · [六组交互演示](demos.md) · [项目介绍与分享讲稿](project-intro.md)
 
 **先读[产品设计理念](principles.md)**，了解为什么单模型、RAG、工具型 Agent 与多智能体项目能复用一套调优方法。接着看[治理架构](architecture.md)中的两条流程，区分项目如何运行和 FDE 如何验证变更。想动手可以直接进入[第一次交付演练](first-run.md)。
 
 | 设计问题 | 建议阅读 |
 |---|---|
+| 怎样用合同定义任务页面，复核评测与签收 | [交付 DSL](delivery-dsl.md) · [示例合同](../examples/delivery.json) · [分角色操作](../manual/11-delivery.md) |
 | 如何从任务结果追到一次运行的具体偏差 | [项目模型](00-product-model.md) · [轨迹对比](11-trajectory-diff.md) |
 | 换掉智能体框架时哪些约束应当保留 | [协议与微核](01-protocol-and-orchestration.md) · [工具与本体](03-ontology-and-tools.md) |
 | 如何用独立标注驱动评测和候选验收 | [选样](14-selection-and-blind-review.md) · [标注](13-annotation-evaluation.md) · [验收](07-acceptance.md) |
-| 现有版本实际可以做什么 | [运行实现](runtime.md) · [可执行扩展示例](extensions.md) · [五组实录](demos.md) |
+| 现有版本实际可以做什么 | [运行实现](runtime.md) · [可执行扩展示例](extensions.md) · [六组实录](demos.md) |
 
 ## 运行手册
 
@@ -17,6 +18,7 @@
 
 | 我想… | 入口 | 需要核对的结果 |
 |---|---|---|
+| 从合同运行一轮评测 | [交付 DSL 与 FDE 验收](delivery-dsl.md) | 预览 T3，查首错和退化，核对全期分母，再独立验收 |
 | 启动、换端口或保留已有工作区 | [安装、开发与连续验证](../manual/06-engineering.md) | 访问同源页面和 API，确认数据目录 |
 | 接入新的业务系统 | [原站扫描与建模](../manual/site-scan.md) · [通用调试](../manual/open-debug.md) | 核对目标和授权范围，在同一批任务上检查逐笔修复与退化 |
 | 核对运行当时可见的证据 | [导入、字段映射、图谱与工具](../manual/01-data.md) | 逐笔核对去重、可判分母与时点 |
@@ -45,6 +47,7 @@
 
 ## 接口、样例和原型
 
+- **交付定义**　将 [delivery.json](../examples/delivery.json) 导入「项目交付 → 新建合同 → 编辑 DSL」，校验后可预览每项任务的表单。
 - **可运行示例**　从[扩展开发](extensions.md)复制测试客户端示例，或按[语音操作手册](../manual/08-voice.md)使用 [voice-call.json](../examples/voice-call.json)。本机服务启动后可读取 [OpenAPI 定义](http://127.0.0.1:8417/api/openapi.json)。
 - **设计用契约**　[服务契约](../examples/service-contract.yaml)、[业务本体](../examples/booking-ontology.yaml)、[工具集](../examples/booking-tools.yaml)、[优化流程](../examples/booking-optimization.flow.yaml)用于讨论跨行业抽象。运行版流程编辑器接受自己的版本化 JSON，完整 YAML 设计稿不能直接执行。
 - **人工评测协议**　[角色](../examples/role-policy.yaml)、[选样](../examples/selection-policy.yaml)、[问卷](../examples/questionnaire-campaign.yaml)、[标注](../examples/annotation-contract.yaml)及 [A2UI 消息](../examples/a2ui-annotation.jsonl)展示预期的数据关系。可用界面组件及动作见[运行实现](runtime.md)。

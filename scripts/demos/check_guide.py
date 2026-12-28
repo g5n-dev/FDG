@@ -1,11 +1,45 @@
 """Check the offline handbook, including keyboard navigation and reduced motion."""
 
+import json
 import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 GUIDE = Path("artifacts/open-source/FDG-Guide.html").resolve().as_uri()
+
+
+def check_delivery(page):
+    trial = page.locator("#trial")
+    next_step = trial.locator("[data-next]")
+    result = trial.locator("output")
+    inputs = trial.locator("input")
+    expect(result).to_contain_text("83.33%")
+    expect(next_step).to_be_disabled()
+    for i, count in enumerate(["1000000", "899999", "800000"]):
+        inputs.nth(i).fill(count)
+    expect(result).to_contain_text("89.9999% < 90%")
+    expect(next_step).to_be_disabled()
+    trial.locator("[data-reset]").click()
+    trial.locator("[data-correct]").click()
+    expect(result).to_contain_text("90.91%")
+    inputs.nth(2).fill("7")
+    expect(next_step).to_be_disabled()
+    inputs.nth(2).fill("8")
+    for weight, submitted in [(85, 5), (85, 6), (100, 6), (25, 2)]:
+        next_step.click()
+        expect(trial.locator("[data-weight]")).to_contain_text(f"{weight}%")
+        expect(trial.locator("[data-count]")).to_contain_text(f"{submitted} / 6")
+    expect(next_step).to_be_disabled()
+    trial.locator("[data-reset]").click()
+    expect(inputs.first).to_have_value("12")
+    expect(trial.locator("[data-weight]")).to_contain_text("60%")
+    assert trial.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    with page.expect_download() as download:
+        page.locator('article a[download="delivery.json"]').first.click()
+    assert json.loads(download.value.path().read_text(encoding="utf-8")) == json.loads(
+        Path("examples/delivery.json").read_text(encoding="utf-8")
+    )
 
 
 def check_reader(browser, width):
@@ -17,8 +51,8 @@ def check_reader(browser, width):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.set_default_timeout(5000)
-    page.goto(GUIDE)
-    expect(page.locator("article figure")).to_have_count(5)
+    page.goto(GUIDE, timeout=30000)
+    expect(page.locator("article figure")).to_have_count(6)
     page.evaluate("async () => Promise.all([...document.images].map(i => i.decode()))")
     for figure in page.locator("figure").all():
         # The README keeps secondary recordings behind an accessible disclosure.
@@ -33,6 +67,12 @@ def check_reader(browser, width):
         expect(figure.locator("b")).to_contain_text("步骤 2")
         figure.locator("button.prev").click()
         expect(figure.locator("b")).to_contain_text("步骤 1")
+        if figure.get_attribute("data-kind") == "delivery":
+            for step in range(2, 15):
+                figure.locator("button.next").click()
+                expect(figure.locator("b")).to_contain_text(f"步骤 {step} / 14")
+                figure.locator("img").evaluate("image => image.decode()")
+            expect(figure.locator("button.next")).to_be_disabled()
         figure.get_by_role("button", name="播放 GIF").click()
         expect(figure.locator("img")).to_have_attribute(
             "src", re.compile(r"^data:image/gif;")
@@ -71,6 +111,7 @@ def check_reader(browser, width):
     assert {
         "home",
         "README.en",
+        "docs/delivery-dsl",
         "docs/voice-agent-assessments",
         "manual/site-scan",
         "manual/open-debug",
@@ -78,16 +119,31 @@ def check_reader(browser, width):
     for name in pages:
         page.evaluate('(name)=>{history.replaceState(null,"","#"+name);change()}', name)
         if name in ("home", "README.en"):
+            check_delivery(page)
+            mobile = page.locator("article picture img").evaluate_all("""async images => {
+              await Promise.all(images.map(image => image.decode()))
+              return images.map(i => i.currentSrc.startsWith("data:image/svg+xml;base64,")
+                && i.naturalWidth === (matchMedia("(max-width: 640px)").matches ? 640 : 1280))
+            }""")
+            assert mobile == [True] * 3, f"{name} 应按窗口宽度选择三张内嵌的交付图"
+            page.locator("article details").evaluate_all(
+                "items => items.forEach(d => d.open = true)"
+            )
             images = page.locator("article img")
-            embedded, count, distinct = images.evaluate_all("""async images => {
+            embedded, count, distinct, diagrams = (
+                images.evaluate_all("""async images => {
               await Promise.all(images.map(image => image.decode()))
               const screenshots = images.filter(image => !image.closest('figure')
                 && image.src.startsWith('data:image/png;base64,'))
+              const diagrams = images.filter(image => image.src.startsWith('data:image/svg+xml;base64,'))
               const fits = images.every(image => image.src.startsWith("data:image/")
-                && image.width > 0 && image.width <= image.closest("article").clientWidth + 1)
-              return [fits, screenshots.length, new Set(screenshots.map(image => image.src)).size]
+                && image.naturalWidth > 0 && image.width > 0 && image.width <= image.closest("article").clientWidth + 1)
+              return [fits, screenshots.length, new Set(screenshots.map(image => image.src)).size,
+                new Set(diagrams.map(image => image.src)).size]
             }""")
-            assert count == distinct == 4, f"{name} 应有 4 张不同的工作台截图"
+            )
+            assert count == distinct == 6, f"{name} 应有 6 张不同的工作台截图"
+            assert diagrams == 4, f"{name} 应有封面及三张交付图"
             assert embedded, f"{name} 的图片未内嵌或超宽"
         if not page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"):
             errors.append(f"页面超宽 {name}")
@@ -95,7 +151,7 @@ def check_reader(browser, width):
             expect(page.locator(".chart svg")).to_have_count(2)
     assert not errors, errors
     print(
-        f"离线验证通过 · {width}px · {len(pages)} 篇 · 中英文各 4 张截图 · 5 组演示 · 32 种项目与权限组合 · 搜索与文内跳转"
+        f"离线验证通过 · {width}px · {len(pages)} 篇 · 中英文各 4 张矢量图和 6 张截图 · 6 组演示 · 合同下载与验收试算 · 32 种项目与权限组合 · 搜索与文内跳转"
     )
     page.close()
 

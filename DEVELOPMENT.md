@@ -8,7 +8,7 @@ FDG_DATA_DIR="$PWD/var/contributor" FDG_PORT=8418 PORT=3001 FDG_REPLAY_CHANNELS_
 
 等终端显示开发地址后，打开 [Next.js 开发入口](http://127.0.0.1:3001/)。在本机查看 `var/contributor/initial-accounts.txt`，使用 `fde` 登录。重用目录会接续上次进度。若启动失败，先核对终端错误、目录与端口，修正后重新运行原命令。不要把开发进程连到工作库。
 
-用 `make verify` 完整检查，或在另一个终端运行 `make watch` 自动重测。监听范围包含源码、根目录与 `docs/`、`manual/` 直属的 Markdown 文档、工作流配置和 `.gitignore`。验收还会读取流程设计样例和飞书离线模拟模块。修改、移除或恢复这两个文件会触发重测，生成的报告与巡检日志则不会。单端口运行、测试隔离和验收条件见[工程手册](manual/06-engineering.md)。
+用 `make verify` 完整检查，或在另一个终端运行 `make watch` 自动重测。监听范围包含源码、根目录与 `docs/`、`manual/` 直属的 Markdown 文档、工作流配置和 `.gitignore`。验收还会读取流程设计样例、[示例交付定义](examples/delivery.json)和飞书离线模拟模块。修改、移除或恢复这些文件会触发重测，生成的报告与巡检日志则不会。单端口运行、测试隔离和验收条件见[工程手册](manual/06-engineering.md)。
 
 ## 离线核对业务建模
 
@@ -41,6 +41,7 @@ tags JSON 字串列表。chat JSON 数组，每项 {"turn":1,"role":"user"或"as
 
 [项目交付](manual/11-delivery.md)沿用主应用的 FastAPI 模块装配、租户身份、单写事务和 SQLite。入口为 `fdg/delivery.py` 与 `/api/delivery`。`delivery_store` 集中管理操作号、事件和待办。新版本和写入修订号分开，写请求须携带原修订及独立操作号。相同账号、租户和操作号只能重读相同请求的回执，当前权限在读取时重新核实。
 
+- [交付 DSL](docs/delivery-dsl.md) 的入口是 `POST /api/delivery/preview`。预览与启用共用 `_validate_plan`，只读预览不创建项目或回执。`delivery_dsl` 定义封闭的模块集合、来源绑定和动作投影。前端 `web/delivery-modules.js` 复用同一组渲染器生成预览与实际提交表单，`web/delivery-evaluate.js` 调用已有样本评测和通用调试。扩展模块时请同步修改模型、页面、凭据校验和双前端用例，保留旧定义与操作号的兼容性。
 - `delivery_tasks` 校验任务图，按权重和实时凭据核算进度。`delivery_evidence` 复用实际提交时的权限与版本检查，为执行人筛选最近可用的内部凭据。合同绑定 `voice_contracts` 的项目与版本，复用原全期统计。修订时保留原版，启用后冻结归档进度，新版本不继承验收。
 - `delivery_hooks` 从调优、语音工作流和通用复调的原事务登记待办。首次升级记录各来源的历史上界，按批次回读旧记录。`delivery_imports` 可查处理位置和跳过数量。回读不会重提任务。`delivery_work` 验证授权、后继快照、独立核准和原问题单版本。快照仅使用开发集可见的来源。
 - `delivery_site` 依据现有授权绑定确认字段及状态。`delivery_promotion` 将外部处置记录与隔离实验分开。`delivery_dates` 先调用只接收用户轮次和时间参数的 `date_rules`，再对照原检查点。专用的 `date_acceptance` 只返回汇总验收回执。

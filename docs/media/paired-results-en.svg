@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="682" viewBox="0 0 1280 682"
+     role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">Equal scores hide a regression</title>
+  <desc id="desc">R-01 improves, R-02 stays correct, R-03 regresses and R-04 is missing. The synthetic v3 fixes R-03 and adds a receipt for R-04.</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2=".8">
+      <stop stop-color="#fcfefc"/><stop offset="1" stop-color="#f1f8f5"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2=".25">
+      <stop stop-color="#0b3835"/><stop offset="1" stop-color="#135548"/>
+    </linearGradient>
+  </defs>
+  <g font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif">
+    <rect x="1" y="1" width="1278" height="680" rx="24" fill="url(#paper)" stroke="#d3e4de" stroke-width="2"/>
+    <rect x="48" y="40" width="7" height="45" rx="3" fill="#0b765e"/>
+    <text x="74" y="78" fill="#0e3734" font-size="40" font-weight="700" text-anchor="start">Both versions score 2 / 3</text>
+    <text x="1223" y="73" fill="#496b67" font-size="25" font-weight="500" text-anchor="end">3 / 4 comparable    ·    75% coverage</text>
+    <path d="M49 113H1231" fill="none" stroke="#d3e4de" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="58" y="160" fill="#496b67" font-size="23" font-weight="600" text-anchor="start">Case</text>
+    <text x="211" y="160" fill="#496b67" font-size="23" font-weight="600" text-anchor="start">Expected</text>
+    <text x="554" y="160" fill="#496b67" font-size="23" font-weight="600" text-anchor="end">Baseline v1</text>
+    <text x="819" y="160" fill="#496b67" font-size="23" font-weight="600" text-anchor="start">Candidate v2</text>
+    <text x="1135" y="160" fill="#496b67" font-size="23" font-weight="600" text-anchor="middle">Change</text>
+    <path d="M51 181H1229" fill="none" stroke="#d3e4de" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="58" y="234" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">R-01</text>
+    <text x="211" y="234" fill="#0e3734" font-size="25" font-weight="500" text-anchor="start">Sat 15:00</text>
+    <text x="554" y="247" fill="#b63b31" font-size="25" font-weight="600" text-anchor="end">Fri 15:00</text>
+    <path d="M593 238C679 238 696 212 782 212" fill="none" stroke="#52b898" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(593 238)">
+      <circle cx="0" cy="0" r="15" fill="#b63b31" stroke="#b63b31" stroke-width="2.7"/><path d="M-5 -5L5 5M5 -5L-5 5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(782 212)">
+      <circle cx="0" cy="0" r="15" fill="#0b765e" stroke="#0b765e" stroke-width="2.7"/><path d="M-7 0L-2 5L7 -5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="819" y="221" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start">Sat 15:00</text>
+    <rect x="1044" y="201" width="181" height="48" rx="24" fill="#daf4e9"/>
+    <text x="1135" y="233" fill="#0b765e" font-size="23" font-weight="700" text-anchor="middle">Fixed</text>
+    <path d="M51 269H1229" fill="none" stroke="#d3e4de" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="58" y="322" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">R-02</text>
+    <text x="211" y="322" fill="#0e3734" font-size="25" font-weight="500" text-anchor="start">Mon 09:00</text>
+    <text x="554" y="322" fill="#0e3734" font-size="25" font-weight="600" text-anchor="end">Mon 09:00</text>
+    <path d="M593 313C679 313 696 313 782 313" fill="none" stroke="#aaccbf" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(593 313)">
+      <circle cx="0" cy="0" r="15" fill="#0b765e" stroke="#0b765e" stroke-width="2.7"/><path d="M-7 0L-2 5L7 -5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(782 313)">
+      <circle cx="0" cy="0" r="15" fill="#0b765e" stroke="#0b765e" stroke-width="2.7"/><path d="M-7 0L-2 5L7 -5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="819" y="322" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start">Mon 09:00</text>
+    <rect x="1044" y="289" width="181" height="48" rx="24" fill="#e5efeb"/>
+    <text x="1135" y="321" fill="#496b67" font-size="23" font-weight="700" text-anchor="middle">Still correct</text>
+    <path d="M51 357H1229" fill="none" stroke="#d3e4de" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="58" y="410" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">R-03</text>
+    <text x="211" y="410" fill="#0e3734" font-size="25" font-weight="500" text-anchor="start">Sun 09:00</text>
+    <text x="554" y="397" fill="#0e3734" font-size="25" font-weight="600" text-anchor="end">Sun 09:00</text>
+    <path d="M593 388C679 388 696 414 782 414" fill="none" stroke="#e68174" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(593 388)">
+      <circle cx="0" cy="0" r="15" fill="#0b765e" stroke="#0b765e" stroke-width="2.7"/><path d="M-7 0L-2 5L7 -5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(782 414)">
+      <circle cx="0" cy="0" r="15" fill="#b63b31" stroke="#b63b31" stroke-width="2.7"/><path d="M-5 -5L5 5M5 -5L-5 5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="819" y="423" fill="#b63b31" font-size="25" font-weight="600" text-anchor="start">Sat 09:00</text>
+    <rect x="1044" y="377" width="181" height="48" rx="24" fill="#fce4df"/>
+    <text x="1135" y="409" fill="#b63b31" font-size="23" font-weight="700" text-anchor="middle">Regression</text>
+    <path d="M51 445H1229" fill="none" stroke="#d3e4de" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="58" y="498" fill="#0e3734" font-size="25" font-weight="600" text-anchor="start" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace">R-04</text>
+    <text x="211" y="498" fill="#0e3734" font-size="25" font-weight="500" text-anchor="start">Wed 14:00</text>
+    <text x="554" y="498" fill="#0e3734" font-size="25" font-weight="600" text-anchor="end">Wed 14:00</text>
+    <path d="M593 489C679 489 696 489 782 489" fill="none" stroke="#d7a354" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 11"/>
+    <g transform="translate(593 489)">
+      <circle cx="0" cy="0" r="15" fill="#0b765e" stroke="#0b765e" stroke-width="2.7"/><path d="M-7 0L-2 5L7 -5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(782 489)">
+      <circle cx="0" cy="0" r="15" fill="#fff8eb" stroke="#99601e" stroke-width="2.7"/><path d="M-6 0H6" fill="none" stroke="#99601e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="819" y="498" fill="#99601e" font-size="25" font-weight="600" text-anchor="start">No receipt</text>
+    <rect x="1044" y="465" width="181" height="48" rx="24" fill="#ffefd3"/>
+    <text x="1135" y="497" fill="#99601e" font-size="23" font-weight="700" text-anchor="middle">Missing</text>
+    <rect x="27" y="550" width="1226" height="106" rx="18" fill="url(#jade)"/>
+    <text x="60" y="616" fill="#b4f4d3" font-size="26" font-weight="700" text-anchor="start">v2 → v3 replay</text>
+    <path d="M313 578V629" fill="none" stroke="#528f7a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="348" y="614" fill="#ffffff" font-size="25" font-weight="600" text-anchor="start">R-03 fixed</text>
+    <text x="569" y="614" fill="#ffffff" font-size="25" font-weight="600" text-anchor="start">R-04 now comparable</text>
+    <text x="1215" y="617" fill="#ffffff" font-size="31" font-weight="700" text-anchor="end">v3 correct  4 / 4</text>
+  </g>
+</svg>

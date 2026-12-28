@@ -62,6 +62,28 @@ figcaption b{margin-right:auto;color:var(--muted)}figcaption button{cursor:point
 #scope dd{margin:0}
 #scope .notation{padding:0 22px 17px;color:var(--muted);font-size:13px}
 @media(max-width:640px){#scope .choices{grid-template-columns:repeat(2,1fr)}#scope .contextBar{padding:16px}#scope .options{padding:14px 16px;gap:10px 18px}#scope .options b{width:100%}#scope dl{margin:0 16px 12px}#scope dl div{grid-template-columns:1fr;gap:2px}#scope .notation{padding:0 16px 16px}#scope .path{gap:6px}#scope h3{font-size:19px}}
+#trial{border:1px solid var(--line);border-radius:16px;margin:22px 0;overflow:hidden;font-size:15px;font-variant-numeric:tabular-nums;background:#fff}
+#trial .result{background:linear-gradient(120deg,#0d332f,#115446);padding:20px 23px;color:#fff}
+#trial h3{margin:0;color:white;font-size:22px}
+#trial .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#trial small{color:var(--muted);font-size:13px}
+#trial .result small{color:var(--mint)}
+#trial .bar{display:flex;gap:4px;margin:16px auto 9px}
+#trial .bar span{border-radius:6px;background:#ffffff1f;font-size:14px;text-align:center;padding:6px 0;font-weight:600;color:white}
+#trial .bar .accepted{background:var(--mint);color:var(--forest)}
+#trial .bar .pending{background:#ffda9d;color:#512f18}
+#trial .counts{padding:18px 23px 21px;display:grid;gap:14px}
+#trial .inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#trial input{display:block;width:100%;min-width:0;border-radius:7px;border:1px solid #aacac0;padding:8px 12px;line-height:1.3;font-family:inherit;font-size:19px;font-weight:600;color:var(--ink);background:white}
+#trial output{background:var(--subtle);border-radius:9px;padding:10px 14px;display:grid;gap:3px}
+#trial output span{font-weight:650;color:var(--brand)}
+#trial output[data-blocked=true] span{color:#904900}
+#trial button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--brand);background:white;padding:7px 13px;border:1px solid #b5d5c9;border-radius:8px}
+#trial button[data-next]{background:var(--brand);border-color:var(--brand);color:white}
+#trial button:hover:not(:disabled){box-shadow:0 0 0 3px #086f5522}
+#trial button:disabled{cursor:default}
+#trial :focus-visible{outline:3px solid #15ad8b;outline-offset:2px}
+@media(max-width:630px){#trial .result,#trial .counts{padding:14px}#trial .inputs{gap:8px}#trial .inputs label{font-size:14px}#trial .bar{gap:2px}#trial .bar span{font-size:12px}#trial button[data-next]{width:100%}}
 </style></head><body><aside><a id="logo" href="#home"><img src="web/mark.svg" alt="" width="34" height="34"><b>FDG</b> <em>项目文档</em></a><input id="query" type="search" aria-label="搜索全文" placeholder="搜索全文" autocomplete="off">
 <div id="hits" aria-live="polite"></div><nav><!--menu--></nav></aside><main><article></article></main>
 <template id="scope-template">
@@ -197,11 +219,94 @@ function showScopeExplorer() {
   renderScope()
 }
 
+// Offline rehearsal of this example's linear graph. No network or account changes.
+const delivery=/*delivery*/
+function deliveryTrial(english) {
+  const pick = (zh,en) => english ? en : zh
+  const {tasks,clauses:[rule]} = delivery.definition
+  const chart = book.querySelector('img[data-media="acceptance"],img[data-media="acceptance-en"]')
+  if (!chart) return
+  const box = document.createElement('section')
+  box.id = 'trial'
+  box.setAttribute('aria-labelledby','trial-heading')
+  const labels = pick(['总量','可判量','成功量'],['Total','Known','Successes'])
+  const steps = pick(['通过 T5 复测','登记 T6 签收','核实签收','撤回 T3 凭据'],
+    ['Accept T5 retest','Record T6 receipt','Verify sign-off','Withdraw T3'])
+  const decisions = pick(
+    ['本条款满足，独立复测可以提交。','复测已验收。取得外部回执后登记签收。','6 项均已提交，签收仍须独立核实。','签收核实完毕。试试撤回 T3，查看依赖变化。','T3 至 T6 需要重验，T1 和 T2 仍有效。'],
+    ['The retest is eligible for review.','Retest accepted. Record the customer receipt.','All six submitted. Sign-off still needs verification.','Sign-off verified. Withdraw T3 to see the impact.','Recheck T3 through T6. T1 and T2 still count.'])
+  box.innerHTML = `<div class="result">
+    <div class="row"><h3 id="trial-heading">${pick('试算合同验收','Try the acceptance steps')}</h3>
+    <small>${pick('离线演练 · 仅改变本图','Offline exercise · No records are changed')}</small></div>
+    <div aria-hidden="true" class="bar"></div>
+    <div class="row" aria-live="polite"><b data-weight></b><span data-count></span></div>
+    </div>
+    <div class="counts">
+      <div class="inputs">${labels.map((name,i)=>`<label>${name}<input type="number" min="0" max="1000000000" step="1" value="${[12,10,8][i]}" required></label>`).join('')}</div>
+      <output aria-live="polite"><b></b><span></span></output>
+      <small>${pick('假设已过期末，T1 至 T4 已验收。核实一行重复后再改总量。改动台账会重置复测和签收。','Assume the period has ended and T1–T4 passed. Verify duplicates before editing. Ledger edits reset the retest and sign-off.')}</small>
+      <div class="row">
+        <button data-reset>${pick('重置','Reset')}</button>
+        <button data-correct>${pick('演练已核实的去重','Apply verified deduplication')}</button>
+        <button data-next></button>
+      </div>
+    </div>`
+  chart.closest('p').after(box)
+  const get = name => box.querySelector(name)
+  const inputs = [...box.querySelectorAll('input')]
+  const next = get('[data-next]'), correct = get('[data-correct]')
+  const bars = tasks.map(task => {
+    const part = document.createElement('span')
+    part.textContent = task.id
+    part.style.flex = task.weight + ' 1 0%'
+    get('.bar').append(part)
+    return part
+  })
+  let state = 0
+  const pct = (n,d,threshold) => {
+    if (!d) return '—'
+    const value=100*n/d, rounded=Number(value.toFixed(2))
+    return (Math.sign(rounded-threshold)===Math.sign(value-threshold) ? rounded : value)+'%'
+  }
+  function render(){
+    const [total,known,success] = inputs.map(i => i.valueAsNumber)
+    const valid = inputs.every(i => i.validity.valid) && success<=known && known<=total
+    const reasons = []
+    if (!valid) reasons.push(pick('请输入满足 0 ≤ 成功量 ≤ 可判量 ≤ 总量的整数。','Use whole numbers with 0 ≤ successes ≤ known ≤ total.'))
+    else if(known < rule.minimum) reasons.push(pick('可判量不足','Too few known outcomes')+' · '+known+' / '+rule.minimum)
+    else if(100*known < total*rule.coverage) reasons.push(pick('覆盖率不足','Coverage too low')+' · '+pct(known,total,rule.coverage)+' < '+rule.coverage+'%')
+    else if(100*success < known*rule.threshold) reasons.push(pick('成功率未达标','Success below target')+' · '+pct(success,known,rule.threshold)+' < '+rule.threshold+'%')
+    const accepted = [4,5,5,6,2][state]
+    const submitted = [4,5,6,6,2][state]
+    bars.forEach((part,i) => part.className=i<accepted?'accepted':i<submitted?'pending':'')
+    const weight = tasks.slice(0,accepted).reduce((sum,x) => sum+x.weight,0)
+    get('[data-weight]').textContent = pick('已验收 ','Accepted ')+weight+'%'
+    get('[data-count]').textContent = pick('已提交 ','Submitted ')+submitted+' / '+tasks.length
+    get('output b').textContent = valid ? pick('成功率 ','Success ')+pct(success,known,rule.threshold)+'　·　'+pick('覆盖率 ','Coverage ')+pct(known,total,rule.coverage) : ''
+    get('output span').textContent = reasons[0] || decisions[state]
+    get('output').dataset.blocked = String(!!reasons.length || state===4)
+    next.textContent = steps[state] || pick('已撤回','Withdrawn')
+    next.disabled = reasons.length>0 || state===4
+    correct.disabled = state!==0 || total!==12 || known!==10 || success!==8
+    inputs.forEach(i => i.disabled=state===4)
+  }
+  next.onclick = () => {state++;render()}
+  correct.onclick = () => {inputs[0].value=11;render()}
+  get('[data-reset]').onclick = () => {state=0;inputs.forEach(i=>i.value=i.defaultValue);render()}
+  inputs.forEach(i => i.oninput=()=>{state=0;render()})
+  render()
+}
+
 function change(){
  const [k,anchor]=decodeURIComponent(location.hash.slice(1)||"home").split("::")
- book.classList.toggle('overview',k==='home')
+ book.classList.toggle('overview',k==='home'||k==='README.en')
  book.innerHTML=(pages[k]||pages.home)+'<footer><a href="#home">项目首页</a>　·　<a href="#docs/README">文档导航</a>　·　正文和演示可离线阅读。源码链接依赖项目目录，本机应用入口需先启动服务。</footer>';
  book.querySelectorAll("figure").forEach(demo);
+ if(k==='home'||k==='README.en') deliveryTrial(k==='README.en')
+ for(const link of book.querySelectorAll('a[href="../../examples/delivery.json"]')){
+   link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(delivery,null,2))
+   link.download='delivery.json'
+ }
  if(k==='docs/principles') showScopeExplorer();
  if(k==='home'){
    const link=document.createElement('a')
