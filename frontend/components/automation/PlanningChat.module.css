@@ -20,8 +20,8 @@
   color: var(--brand);
 }
 .local {
-  color: #25685d;
-  background: #eaf6f2;
+  color: var(--dk-8cd9cb, #25685d);
+  background: var(--dk-1c3831, #eaf6f2);
   padding: 2px 7px;
   border-radius: 5px;
   font-size: 12px;
@@ -74,7 +74,7 @@
   justify-self: end;
   background: var(--surface-accent);
   border-radius: 10px 10px 2px 10px;
-  color: #165145;
+  color: var(--dk-bde0d2, #165145);
 }
 .answer {
   justify-self: start;
@@ -139,14 +139,14 @@
 }
 .examples button {
   padding: 4px 10px;
-  color: #315c53;
+  color: var(--dk-c4d9d2, #315c53);
   border-color: var(--line);
   font-size: 12px;
   background: var(--surface-subtle);
 }
 .examples button:hover {
   background: var(--surface-accent);
-  border-color: #adcdbf;
+  border-color: var(--dk-468c77, #adcdbf);
   color: var(--brand);
 }
 @media (max-width: 640px) {

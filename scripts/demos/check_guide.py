@@ -21,6 +21,11 @@ def check_reader(browser, width):
     expect(page.locator("article figure")).to_have_count(5)
     page.evaluate("async () => Promise.all([...document.images].map(i => i.decode()))")
     for figure in page.locator("figure").all():
+        # The README keeps secondary recordings behind an accessible disclosure.
+        group = figure.locator("xpath=ancestor::details[1]")
+        if group.count() and not group.evaluate("node => node.open"):
+            group.locator("summary").click()
+        expect(figure).to_be_visible()
         if width == 1440:
             figure.get_by_role("button", name="分步查看").click()
         expect(figure.locator("b")).to_contain_text("步骤 1")
@@ -63,7 +68,13 @@ def check_reader(browser, width):
     page.locator('a[href="#docs/demos::demo-workflow"]').click()
     expect(page.locator("#demo-workflow")).to_be_in_viewport()
     pages = page.evaluate("Object.keys(pages)")
-    assert {"docs/voice-agent-assessments", "manual/site-scan"} <= set(pages)
+    assert {
+        "home",
+        "README.en",
+        "docs/voice-agent-assessments",
+        "manual/site-scan",
+        "manual/open-debug",
+    } <= set(pages)
     for name in pages:
         page.evaluate('(name)=>{history.replaceState(null,"","#"+name);change()}', name)
         if name in ("home", "README.en"):

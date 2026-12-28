@@ -1046,10 +1046,18 @@ def test_long_catalog_lists_scroll_independently(logged_page, fdg_url, width):
         last = area.get_by_text(final_text, exact=True)
         expect(last).not_to_be_in_viewport()
         area.focus()
+        expect(area).to_be_focused()
         area.press("End")
+        # The last item can enter the viewport before the End animation
+        # finishes. Chromium may ignore Home while that scroll is in flight.
+        page.wait_for_function(
+            "el => el.scrollTop + el.clientHeight >= el.scrollHeight - 1",
+            arg=area.element_handle(),
+        )
         expect(last).to_be_in_viewport()
         assert area.evaluate("el => el.scrollTop > 0")
         area.press("Home")
+        page.wait_for_function("el => el.scrollTop === 0", arg=area.element_handle())
         expect(last).not_to_be_in_viewport()
         fits(page)
 

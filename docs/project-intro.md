@@ -6,8 +6,6 @@
 
 FDG 是面向企业 FDE 团队的 AI 与智能体治理工具。跨租户管理目标系统，把评测、调优和验收编排成可复用的流程，为每一次变更保留依据、权限和恢复路径。
 
-**English**　Govern AI and agent projects across tenants. Define task outcomes, trace failures, and validate changes with versioned workflows and explicit permissions.
-
 ## 社区介绍
 
 ### 从一次模型调用到多个 Agent 协作，怎么判断项目变好了？

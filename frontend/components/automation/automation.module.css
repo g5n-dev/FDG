@@ -118,14 +118,14 @@
   font-size: 12px;
 }
 .bar {
-  background: #f4d7a8;
+  background: var(--dk-3f311c, #f4d7a8);
   border-radius: 5px;
   height: 6px;
   margin: 10px 0;
   overflow: hidden;
 }
 .bar i {
-  background: #228b76;
+  background: var(--dk-2aa185, #228b76);
   height: 100%;
   display: block;
   border-radius: 5px;
@@ -136,7 +136,7 @@
   border-radius: 9px;
   padding: 15px;
   gap: 10px;
-  color: #24584c;
+  color: var(--dk-bde0d2, #24584c);
   font-size: 14px;
 }
 .check {
@@ -211,13 +211,13 @@
 }
 .track .current span {
   background: var(--brand);
-  color: white;
+  color: var(--on-brand, white);
 }
 .track .done {
-  color: #127e66;
+  color: var(--dk-85e0cb, #127e66);
 }
 .track .done span {
-  background: #e0f5ef;
+  background: var(--dk-1c3f38, #e0f5ef);
 }
 .metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -367,7 +367,7 @@
   min-height: 44px;
 }
 .monitor :is(button, a, summary, input):focus-visible {
-  outline: 3px solid #139976;
+  outline: 3px solid var(--dk-1ce0af, #139976);
   outline-offset: 3px;
 }
 .monitor .heading > div {
@@ -384,28 +384,28 @@
   font-variant-numeric: tabular-nums;
 }
 .monitor .message {
-  background: #edf7f2;
-  color: #17493d;
-  border-left: 3px solid #27906e;
+  background: var(--dk-1c382a, #edf7f2);
+  color: var(--dk-8cd9c4, #17493d);
+  border-left: 3px solid var(--dk-3fcb9a, #27906e);
 }
 .monitor .message small {
-  color: #395d52;
+  color: var(--dk-a1c4bd, #395d52);
 }
 .monitor .metrics > div {
-  background: #f4f8f6;
-  border: 1px solid #e2ede7;
+  background: var(--dk-23312a, #f4f8f6);
+  border: 1px solid var(--dk-385446, #e2ede7);
   border-radius: 12px;
 }
 .monitor .metrics b {
   font-variant-numeric: tabular-nums;
-  color: #133d32;
+  color: var(--dk-8cd9c4, #133d32);
 }
 .monitor .metrics small {
-  color: #4b635b;
+  color: var(--dk-e7eee7, #4b635b);
   line-height: 1.55;
 }
 .monitor .track .done span {
-  background: #d7f4e7;
+  background: var(--dk-1c3f31, #d7f4e7);
 }
 .pending {
   overflow-wrap: anywhere;

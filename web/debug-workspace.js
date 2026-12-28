@@ -18,6 +18,15 @@ const verdicts = {
   missing: '缺证',
   passed: '保持正确',
 }
+const changes = {
+  regressed: '较上轮退化',
+  lost: '失去可比',
+  fixed: '较上轮修复',
+  gained: '新增可比',
+  failed: '两轮都错',
+  passed: '两轮都对',
+  neither: '两轮缺证',
+}
 const example = [
   { 单号: 'Q-01', 标准: '待核对', 原版: '已完成', 新版: '待核对' },
   { 单号: 'Q-02', 标准: '已完成', 原版: '已完成', 新版: '已完成' },
@@ -31,8 +40,8 @@ const group = (name, label, count, contents) =>
     <div class="cap-header"><h2>${label}</h2>${badge(count + ' 条', 'gray')}</div>
     ${count ? `<div class="cap-scroll dbg-shelf cap-stack" tabindex="0" role="region" aria-label="${label}列表">${contents}</div>` : contents}
   </section>`
-const outcome = (key) =>
-  badge(outcomes[key], key === 'improved' ? 'good' : key === 'unchanged' ? 'gray' : key === 'regression' ? 'bad' : 'warn')
+const outcome = (key, followup = false) =>
+  badge((followup && key !== 'incomplete' ? '较原版' : '') + outcomes[key], key === 'improved' ? 'good' : key === 'unchanged' ? 'gray' : key === 'regression' ? 'bad' : 'warn')
 const literal = (row, key) => row.literals?.[key] ?? JSON.stringify(row[key])
 const rawValue = (value, text) =>
   value == null || (typeof value === 'string' && !value.trim())
@@ -57,7 +66,13 @@ function feedback(lesson) {
   return `<div class="dbg-counts"><b>复验 ${lesson.retests} 次</b>${counts('合成演练', lesson.breakdown.example)}${counts('自备数据', lesson.breakdown.local)}</div>`
 }
 
-function library(data, current) {
+function historyWarning(delta) {
+  if (!delta) return ''
+  const warnings = ['regressed', 'lost'].filter((k) => delta[k]).map((k) => changes[k] + ' ' + delta[k])
+  return warnings.length ? `<small class="dbg-mark regressed">${warnings.join(' · ')}</small>` : ''
+}
+
+function library(data, current, report) {
   const cards = data.lessons
     .map(
       (l) => `<div class="dbg-card">
@@ -73,7 +88,7 @@ function library(data, current) {
       (
         r,
       ) => `<button type="button" class="dbg-history" data-cap="read" data-id="${h(r.id)}" ${current === r.id ? 'aria-current="true"' : ''}>
-    <span><b>${h(r.target_name)}</b> · ${version(r)}<small>${h(time(r.created_at))} · ${source(r)} · ${r.summary.total} 条</small></span>${outcome(r.outcome)}
+    <span><b>${h(r.target_name)}</b> · ${version(r)}<small>${h(time(r.created_at))} · ${source(r)} · ${r.summary.total} 条</small>${historyWarning(report?.id === r.id ? report.vs_parent : r.vs_parent)}</span>${outcome(r.outcome, r.parent_id)}
   </button>`,
     )
     .join('')
@@ -90,6 +105,28 @@ function lookup(total) {
   </div><p class="dbg-empty" data-no-match hidden>没有符合条件的业务编号</p>`
 }
 
+const allRows = (active) => button('全部', 'filter', false, `aria-pressed="${active}"`)
+function filters(report, by, only = '') {
+  const [labels, counts] = by === 'change' ? [changes, report.vs_parent] : [verdicts, report.summary]
+  if (!counts) return ''
+  return Object.keys(labels)
+    .filter((key) => counts[key] && (!only || only === by + '.' + key))
+    .map((key) => button(labels[key] + ' ' + counts[key], 'filter', false,
+      `data-by="${by}" data-key="${key}" aria-pressed="${!!only}"`))
+    .join('')
+}
+
+function roundSummary(report) {
+  const delta = report.vs_parent
+  if (!delta) return ''
+  const score = delta.paired ? `正确 ${delta.previous_correct} → ${delta.candidate_correct}` : '正确数不可计算'
+  return `<section class="dbg-round" aria-label="与上轮对照">
+    <div class="cap-header"><strong>上轮 ${h(delta.previous_version)} → 本轮 ${h(report.candidate_version)}</strong>
+      <span>共同可比 ${delta.paired} / ${report.summary.total} · ${score}</span></div>
+    <div class="row dbg-filters" role="group" aria-label="按上轮变化筛选">${filters(report, 'change')}</div>
+  </section>`
+}
+
 // Filtering affects only the visible rows. A retest always retains the entire original batch.
 function wireLookup(body, rows) {
   const area = body.querySelector('[data-list]')
@@ -98,13 +135,17 @@ function wireLookup(body, rows) {
   const matches = body.querySelector('[data-matches]')
   const empty = body.querySelector('[data-no-match]')
   const entries = area.querySelectorAll('[data-verdict], [data-candidate]')
+  const buttons = body.querySelectorAll('[data-cap=filter]')
+  const select = (filter) => {
+    for (const item of buttons) item.setAttribute('aria-pressed', String(item === filter))
+  }
   const update = () => {
     const query = search.value.trim().toLowerCase()
-    const key = body.querySelector('[data-cap=filter][aria-pressed=true]')?.dataset.key
+    const { key, by } = body.querySelector('[data-cap=filter][aria-pressed=true]')?.dataset || {}
     let count = 0
     entries.forEach((el, i) => {
       const row = rows[i]
-      el.hidden = (key && row.verdict !== key) || !String(row.case_id).toLowerCase().includes(query)
+      el.hidden = (key && row[by] !== key) || !String(row.case_id).toLowerCase().includes(query)
       if (!el.hidden) count++
     })
     matches.textContent = `显示 ${count} / ${rows.length} 条`
@@ -116,20 +157,22 @@ function wireLookup(body, rows) {
   area.addEventListener('invalid', (event) => {
     if (event.target.closest('[hidden]')) {
       search.value = ''
+      select(body.querySelector('[data-cap=filter]:not([data-key])'))
       update()
     }
   }, true)
-  for (const filter of body.querySelectorAll('[data-cap=filter]')) {
+  for (const filter of buttons) {
     filter.onclick = () => {
-      for (const item of body.querySelectorAll('[data-cap=filter]'))
-        item.setAttribute('aria-pressed', String(item === filter))
+      select(filter)
       update()
     }
   }
+  if (body.querySelector('[data-candidates] [data-key]')) update()
 }
 
-function caseEditor(parent) {
+function caseEditor(parent, focus) {
   if (!parent) return ''
+  const selected = focus && (filters(parent, 'change', focus) || filters(parent, 'verdict', focus))
   const editors = parent.rows
     .map(
       (r, i) => `<label class="field" data-candidate>
@@ -140,18 +183,20 @@ function caseEditor(parent) {
     .join('')
   return `<div data-candidates class="cap-inset cap-stack"><strong>逐笔调整候选输出</strong>
     <small>按 JSON 格式填写，文本保留双引号。下方数据同步更新。直接改原始数据将退出逐笔编辑。</small>
+    ${selected ? `<div class="row dbg-filters"><small>沿用上份报告的筛选 · 仍提交全部 ${parent.rows.length} 条</small>
+      ${allRows(false)}${selected}</div>` : ''}
     ${lookup(parent.rows.length)}
     <div class="cap-form cap-scroll dbg-editors" role="region" tabindex="0" aria-label="逐笔编辑" data-list>${editors}</div></div>`
 }
 
 function connectEditors(form, report) {
   const wrap = form.querySelector('[data-candidates]')
-  const values = report.rows.map((row) => literal(row, 'candidate'))
+  // Only one candidate changes per keystroke. Keep the frozen JSON literals
+  // (including 1.0) and other rows intact while updating the full export.
+  const line = (row, value) =>
+    `{"case_id":${literal(row, 'case_id')},"expected":${literal(row, 'expected')},"baseline":${literal(row, 'baseline')},"candidate":${value}}`
+  const rows = report.rows.map((row) => line(row, literal(row, 'candidate')))
   const render = () => {
-    const rows = report.rows.map(
-      (row, index) =>
-        `{"case_id":${literal(row, 'case_id')},"expected":${literal(row, 'expected')},"baseline":${literal(row, 'baseline')},"candidate":${values[index]}}`,
-    )
     form.elements.records.value = '[\n' + rows.join(',\n') + '\n]'
   }
   wrap.oninput = (e) => {
@@ -164,13 +209,14 @@ function connectEditors(form, report) {
     } catch {
       input.setCustomValidity('请输入 JSON 文本、数字、布尔值或 null。')
     }
-    values[Number(input.dataset.edit)] = input.value
+    const index = Number(input.dataset.edit)
+    rows[index] = line(report.rows[index], input.value)
     render()
   }
   render()
 }
 
-function editor(data, selected, parent) {
+function editor(data, selected, parent, focus) {
   const choices = data.targets.map((t) => [t.id, t.name + ' · ' + t.id])
   const input = (label, key, value = '') =>
     `<label class="field">${label}<input name="${key}" required maxlength="80" value="${h(value)}" ${parent && key === 'baseline_version' ? 'readonly' : ''}></label>`
@@ -180,7 +226,7 @@ function editor(data, selected, parent) {
       ${parent ? tip(`沿用 ${version(parent)} 的原版与预期。请填写新候选版本，只改每笔 candidate 的输出。`) : ''}
       <label class="field">目标系统<select name="target" aria-label="目标系统" required ${parent ? 'disabled' : ''}>${opts([['', '请选择已绑定的系统'], ...choices], selected)}</select></label>
       <div class="cap-form">${input('原版本', 'baseline_version', parent?.baseline_version)}${input('候选版本', 'candidate_version')}</div>
-      ${caseEditor(parent)}
+      ${caseEditor(parent, focus)}
       <div class="cap-file"><label class="field">读取本地文件<input type="file" name="upload" accept=".json,.csv"></label>
       ${field(
         '数据格式',
@@ -206,21 +252,35 @@ function results(r, data) {
   const s = r.summary
   const saved = data.lessons.find((l) => l.run_id === r.id)
   const score = (count) => (s.paired ? `${count} / ${s.paired}` : '不可计算')
-  const keys = Object.keys(verdicts)
+  const columns = [
+    ['expected', fields.expected],
+    ['baseline', fields.baseline],
+    ...(r.vs_parent ? [['previous', '上轮输出']] : []),
+    ['candidate', fields.candidate],
+  ]
   const rows = r.rows
     .map(
-      (row) => `<li data-verdict="${row.verdict}">
-    <div><b>${h(row.case_id)}</b><span class="dbg-mark ${row.verdict}">${verdicts[row.verdict]}</span></div>
-    ${['expected', 'baseline', 'candidate'].map((key) => `<span><small>${fields[key]}</small>${rawValue(row[key], literal(row, key))}</span>`).join('')}
+      (row) => `<li data-verdict="${row.verdict}" data-change="${row.change || ''}">
+    <div><b>${h(row.case_id)}</b>
+      <span class="dbg-mark ${row.verdict}">${r.vs_parent ? '较原版' : ''}${verdicts[row.verdict]}</span>
+      ${r.vs_parent ? `<span class="dbg-mark ${row.change}">${changes[row.change]}</span>` : ''}</div>
+    ${columns.map(([key, label]) => `<span><small>${label}</small>${rawValue(row[key], literal(row, key))}</span>`).join('')}
   </li>`,
     )
     .join('')
-  const reason = `${s.paired} 条可比，修复 ${s.fixed} 条，退化 ${s.regressed} 条。`
+  const delta = r.vs_parent
+  let reason = `与原版相比，${s.paired} 条可比，修复 ${s.fixed} 条，退化 ${s.regressed} 条。`
+  if (delta) {
+    reason += delta.paired
+      ? `与上轮共同可比 ${delta.paired} 条，修复 ${delta.fixed} 条，退化 ${delta.regressed} 条。`
+      : '与上轮没有共同可比的样本，无法判定跨轮改善。'
+    if (delta.gained) reason += `本轮新增可比 ${delta.gained} 条。`
+  }
   const note = `<form class="panel cap-stack" id="dbg-note">
     <h2>沉淀经验</h2>
     <small>本租户的 FDE 能看到以下内容、来源系统和统计。逐笔明细仅本人可见。</small>
     <label class="field">经验名称<input required name="title" maxlength="80" placeholder="例如，确认结果后再回复完成"></label>
-    <label class="field">判断依据<textarea required name="reason" aria-label="判断依据" maxlength="600" rows="2" placeholder="哪些证据改变了你的判断？">${reason}</textarea></label>
+    <label class="field">判断依据<textarea required name="reason" aria-label="判断依据" maxlength="600" rows="${delta ? 4 : 2}" placeholder="哪些证据改变了你的判断？">${reason}</textarea></label>
     <label class="field">调整方法<textarea required name="action" maxlength="600" rows="2" placeholder="下次可以重复哪些步骤？"></textarea></label>
     <label class="field">不适用条件<textarea required name="boundary" maxlength="600" rows="2" placeholder="什么时候应停下来补证或换方法？"></textarea></label>
     <label class="cap-check"><input type="checkbox" name="share_mapping">同时分享四个字段名，供下次映射</label>
@@ -229,24 +289,23 @@ function results(r, data) {
   </form>`
   return `<section class="panel cap-stack" data-report>
     <div class="dbg-report-head">
-      <div><div class="row"><h2>${h(r.target_name)} · ${version(r)}</h2>${outcome(r.outcome)}</div>
+      <div><div class="row"><h2>${h(r.target_name)} · ${version(r)}</h2>${outcome(r.outcome, r.parent_id)}</div>
       <small>${h(r.target)} · ${h(time(r.created_at))} · ${source(r)}</small></div>
       <div class="row dbg-actions">${button('继续调试', 'follow', true)}${button('新建对照', 'new')}${r.parent_id ? button('查看上轮', 'read', false, `data-id="${h(r.parent_id)}"`) : ''}</div>
     </div>
     <div class="dbg-metrics" data-outcome="${h(r.outcome)}"><div>原版正确<b>${score(s.baseline_correct)}</b></div>
       <div>候选正确<b>${score(s.candidate_correct)}</b></div><div><b class="dbg-paired">可比较 ${s.paired} / ${s.total}</b><span>缺证 ${s.missing}</span></div></div>
+    ${roundSummary(r)}
     <div class="dbg-toolbar">
-    <div class="row dbg-filters" aria-label="按结果查看案例">${button('全部', 'filter', false, 'aria-pressed="true"')}${keys
-      .filter((k) => s[k])
-      .map((k) => button(verdicts[k] + ' ' + s[k], 'filter', false, `data-key="${k}" aria-pressed="false"`))
-      .join('')}</div>
+    <div class="row dbg-filters" role="group" aria-label="按原版结果筛选">${allRows(true)}${r.vs_parent ? '<small>较原版</small>' : ''}${filters(r, 'verdict')}</div>
     ${lookup(s.total)}
     </div>
-    <div class="dbg-cases cap-scroll" role="region" tabindex="0" aria-label="逐笔对照" data-list>
-      <div class="dbg-columns" aria-hidden="true"><span>业务编号</span><span>预期值</span><span>原输出</span><span>候选输出</span></div>
+    <div class="dbg-cases cap-scroll${r.vs_parent ? ' dbg-rounds' : ''}" role="region" tabindex="0" aria-label="逐笔对照" data-list>
+      <div class="dbg-columns" aria-hidden="true"><span>业务编号</span>${columns.map(([, label]) => `<span>${label}</span>`).join('')}</div>
       <ul>${rows}</ul>
     </div>
-    <details><summary>对照依据与字段映射</summary><p>${h(r.protocol)} · 同一编号下两版与预期严格相等才判对。缺证不进分母，修复和退化分别统计。</p>${Object.entries(
+    <details><summary>对照依据与字段映射</summary><p>${h(r.protocol)} · 同一编号下各版与预期按值和类型严格匹配。缺证不进分母，修复和退化分别统计。</p>
+    ${r.vs_parent ? '<p>报告结论和经验统计以原版为准。与上轮比较时只看两份报告都可判的样本。新增可比、失去可比和两轮缺证单列，不计入修复或退化。</p>' : ''}${Object.entries(
       r.mapping,
     )
       .map(([k, v]) => `<div>${fields[k]} ← ${h(v)}</div>`)
@@ -308,8 +367,8 @@ export async function debugWorkspace(ctx, body, params) {
     ${button('租户经验 · ' + data.lessons.length, 'jump', false, 'data-to="lessons"')}
     ${button('调试记录 · ' + data.runs.length, 'jump', false, 'data-to="history"')}
    </div>
-   <div class="dbg-layout"><div class="cap-stack">${reference}${current ? results(report, data) : editor(data, selected, follow ? report : null)}
-   <small>本地离线评测 · 不调用目标系统，不代表业务已完成或策略已发布。</small></div>${library(data, current)}</div>`
+   <div class="dbg-layout"><div class="cap-stack">${reference}${current ? results(report, data) : editor(data, selected, follow ? report : null, params.get('focus'))}
+   <small>本地离线评测 · 不调用目标系统，不代表业务已完成或策略已发布。</small></div>${library(data, current, report)}</div>`
   if (report) wireLookup(body, report.rows)
   const form = body.querySelector('#dbg-form')
   const controls = form?.elements
@@ -437,7 +496,11 @@ export async function debugWorkspace(ctx, body, params) {
       go(url({ run: receipt.id }))
     },
     read: (b) => go(url({ run: b.dataset.id })),
-    follow: () => go(url({ parent: current })),
+    follow() {
+      const filter = body.querySelector('[data-cap=filter][aria-pressed=true]')?.dataset
+      const focus = filter?.key ? { focus: filter.by + '.' + filter.key } : {}
+      go(url({ parent: current, ...focus }))
+    },
     new: () => go('connections/debug'),
     reuse: (b) => go(url({ lesson: b.dataset.id })),
     async save(b) {

@@ -18,13 +18,20 @@ async function digest(value: unknown) {
 }
 
 function read(key: string): Pending | null {
+  let raw
+  try {
+    raw = localStorage.getItem(key)
+  } catch {
+    // Unavailable storage may still hold a valid pending operation.
+    throw Error('无法读取本地建单记录，请检查浏览器存储并核对最近任务。')
+  }
+  if (raw === null) return null
   let data
   try {
-    const raw = localStorage.getItem(key)
-    if (raw === null) return null
     data = JSON.parse(raw)
   } catch {
-    throw Error('无法读取本地建单记录，请检查浏览器存储并核对最近任务。')
+    // Only a record we actually read and found corrupt may be removed.
+    data = null
   }
   if (
     typeof data?.operation !== 'string' ||
@@ -32,7 +39,8 @@ function read(key: string): Pending | null {
     typeof data.digest !== 'string' ||
     !/^[a-f0-9]{64}$/.test(data.digest)
   ) {
-    throw Error('本地建单记录不完整，请先核对最近任务。')
+    localStorage.removeItem(key)
+    return null
   }
   return data
 }
@@ -85,11 +93,24 @@ export function useCreation({ api, user, go }: Pick<PageProps, 'api' | 'user' | 
     current.current = controller
     const { signal } = controller
     async function lookup() {
-      const key = 'fdg.automation.' + (await digest([tenant, id]))
+      // Older releases only used the automation endpoint. Migrate their
+      // pending receipt before allowing a new POST after an upgrade.
+      const key = 'fdg.automation.' + (await digest([tenant, id, endpoint]))
+      const legacyKey = 'fdg.automation.' + (await digest([tenant, id]))
       signal.throwIfAborted()
       if (key !== storage.current) pending.current = null
       storage.current = key
-      const saved = pending.current ?? read(key)
+      const saved = pending.current ?? await update(key, (stored) => {
+        signal.throwIfAborted()
+        if (stored) return stored
+        const legacy = read(legacyKey)
+        if (legacy) {
+          localStorage.setItem(key, JSON.stringify(legacy))
+          localStorage.removeItem(legacyKey)
+        }
+        return legacy
+      })
+      signal.throwIfAborted()
       if (!saved) return
       pending.current = saved
       const receipt = await bounded(signal, (requestSignal) =>

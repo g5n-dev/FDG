@@ -120,6 +120,7 @@ def test_crc_fields_require_exact_hex_digits(tmp_path, value):
         "fdg/__main__.py",
         "fdg/workbench.py",
         "web/site-scan.d.ts",
+        "web/theme.css",
         *(name for name in CORE if name.startswith("web/") and name.endswith(".js")),
         "fdg/target_binding.py",
         "frontend/scripts/check-sibling-keys.mjs",

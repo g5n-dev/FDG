@@ -5,10 +5,12 @@ import '../../web/base.css'
 import '../../web/reviews.css'
 import '../../web/capabilities.css'
 import '../../web/optimization.css'
+import '../../web/theme.css'
 import './globals.css'
 import './shell.css'
 import './console.css'
 import './controls.css'
+import { BOOTSTRAP } from '../lib/prefs'
 
 export const metadata: Metadata = {
   title: 'FDG · ' + productName,
@@ -19,7 +21,10 @@ export const metadata: Metadata = {
 }
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOTSTRAP }} />
+      </head>
       <body>{children}</body>
     </html>
   )

@@ -9,7 +9,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface-subtle);
-  color: var(--forest);
+  color: var(--dk-e7eee7, var(--forest));
 }
 .round svg {
   grid-row: span 2;

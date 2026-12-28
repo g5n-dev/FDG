@@ -95,7 +95,14 @@ def build(proofs, mermaid):
     docs.append("DEVELOPMENT.md")
     for folder in ("docs", "manual"):
         docs.extend(str(p) for p in sorted(Path(folder).glob("[0-9]*.md")))
-    docs.extend(["manual/voice-asr.md", "manual/result-access.md"])
+    docs.extend(
+        [
+            "manual/voice-asr.md",
+            "manual/result-access.md",
+            "manual/open-debug.md",
+            "manual/replay-upgrade.md",
+        ]
+    )
     media = {
         name: {
             "gif": blob(Path(f"docs/media/{name}.gif")),
@@ -164,6 +171,7 @@ def build(proofs, mermaid):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     result = (
         template.replace("<!--menu-->", nav)
+        .replace('src="web/mark.svg"', 'src="' + blob(Path("web/mark.svg")) + '"')
         .replace("/*media*/", as_js(media))
         .replace("/*pages*/", as_js(pages))
     )

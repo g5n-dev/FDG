@@ -44,12 +44,12 @@
   min-width: 0;
 }
 .search button {
-  background: #e7f6ef;
+  background: var(--dk-1c382a, #e7f6ef);
   color: var(--brand);
   border-radius: 9px;
 }
 .search button:hover {
-  background: #d5eee2;
+  background: var(--dk-1c3f31, #d5eee2);
 }
 .workspace dialog button {
   min-width: 44px;
@@ -84,10 +84,10 @@
 .list nav a[aria-current] {
   text-decoration: none;
   color: var(--brand);
-  background: #f4f8f6;
+  background: var(--dk-23312a, #f4f8f6);
 }
 .list nav a[aria-current] {
-  background: #e7f5ee;
+  background: var(--dk-1c382a, #e7f5ee);
   box-shadow: inset 3px 0 var(--brand);
 }
 .list nav a:focus-visible {
@@ -105,7 +105,7 @@
   font-size: 12px;
 }
 .list nav a svg {
-  color: #658279;
+  color: var(--dk-afc4bd, #658279);
   flex-shrink: 0;
 }
 .pages,
@@ -160,12 +160,12 @@
 }
 .note {
   padding: 16px 18px;
-  background: #f2f7f4;
+  background: var(--dk-23312a, #f2f7f4);
   border-radius: 9px;
 }
 .note small {
   font-weight: 550;
-  color: #49675f;
+  color: var(--dk-e7eee7, #49675f);
 }
 .note p,
 .history p {
@@ -185,7 +185,7 @@
   font-weight: 540;
 }
 .links a:hover {
-  background: #ecf8f2;
+  background: var(--dk-1c382a, #ecf8f2);
   text-decoration: none;
 }
 .moves {
@@ -233,7 +233,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #a1b8ae;
+  background: var(--dk-313f38, #a1b8ae);
   box-shadow: 0 0 0 3px white;
 }
 .history li:first-child::before {
@@ -241,7 +241,7 @@
   box-shadow: 0 0 0 3px #e0f5ea;
 }
 .history li p {
-  color: #415d54;
+  color: var(--dk-e7eee7, #415d54);
 }
 .empty,
 .thanks {
@@ -273,7 +273,7 @@
 .serviceBrand {
   font-size: 14px;
   font-weight: 560;
-  color: #425773;
+  color: var(--dk-a1afc4, #425773);
   margin: 0 0 14px 4px;
 }
 .serviceBrand svg {
@@ -322,21 +322,21 @@
   padding: 13px 3px 11px;
   cursor: pointer;
   border-radius: 10px;
-  color: #4b627f;
+  color: var(--dk-a1afc4, #4b627f);
   border: 1px solid var(--line);
   position: relative;
 }
 .options label:hover {
-  border-color: #9ab9e9;
+  border-color: var(--dk-385b93, #9ab9e9);
 }
 .options label:has(:checked) {
   color: var(--brand);
-  background: #edf4ff;
-  border-color: #7ba4ec;
+  background: var(--dk-1c2a38, #edf4ff);
+  border-color: var(--dk-385b93, #7ba4ec);
   font-weight: 550;
 }
 .options label:has(:focus-visible) {
-  outline: 3px solid #afcbf8;
+  outline: 3px solid var(--dk-313f5b, #afcbf8);
   outline-offset: 2px;
 }
 .options label input {

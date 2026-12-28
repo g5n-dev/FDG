@@ -1,4 +1,16 @@
 import {announceChange,needsRecheck,readWorkspace,recoveryNotice,watchWorkspace} from './session-sync.js';
+// Honor the same saved preferences when the Next export is unavailable.
+try {
+  const root = document.documentElement;
+  const theme = localStorage.getItem('fdg:theme');
+  const useDark = theme === 'dark' ||
+    (theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = useDark ? 'dark' : 'light';
+  root.style.colorScheme = root.dataset.theme;
+  root.lang = localStorage.getItem('fdg:lang') === 'en' ? 'en' : 'zh-CN';
+} catch {
+  // When site storage is disabled, keep the document defaults.
+}
 const app=document.getElementById('app'), box=document.getElementById('promptBox');
 box.addEventListener('close',()=>{if(!box.open)box.replaceChildren()});
 let session=null, revision=0, controller=new AbortController(), checking=false;

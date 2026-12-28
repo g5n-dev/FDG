@@ -4,7 +4,12 @@ import os
 import pytest
 
 from fdg.frontend import EXPORT
-from tests.browser.conftest import browser, fdg_url, logged_page  # noqa: F401
+from tests.browser.conftest import (  # noqa: F401
+    browser,
+    fdg_url,
+    logged_page,
+    restart_fdg,
+)
 
 
 @pytest.fixture(autouse=True)

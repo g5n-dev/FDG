@@ -1,6 +1,6 @@
 # FDG 文档导航
 
-[项目首页](../README.md) · [English overview](../README.en.md) · [五组交互演示](demos.md) · [项目介绍与分享讲稿](project-intro.md)
+[项目首页](../README.md) · [五组交互演示](demos.md) · [项目介绍与分享讲稿](project-intro.md)
 
 **先读[产品设计理念](principles.md)**，了解为什么单模型、RAG、工具型 Agent 与多智能体项目能复用一套调优方法。接着看[治理架构](architecture.md)中的两条流程，区分项目如何运行和 FDE 如何验证变更。想动手可以直接进入[第一次交付演练](first-run.md)。
 
@@ -18,6 +18,7 @@
 | 我想… | 入口 | 需要核对的结果 |
 |---|---|---|
 | 启动、换端口或保留已有工作区 | [安装、开发与连续验证](../manual/06-engineering.md) | 访问同源页面和 API，确认数据目录 |
+| 接入新的业务系统 | [原站扫描与建模](../manual/site-scan.md) · [通用调试](../manual/open-debug.md) | 核对目标和授权范围，在同一批任务上检查逐笔修复与退化 |
 | 核对运行当时可见的证据 | [导入、字段映射、图谱与工具](../manual/01-data.md) | 逐笔核对去重、可判分母与时点 |
 | 为只读租户补充执行回执 | [独立结果授权](../manual/result-access.md) | 绑定、撤权与补证，不扩展内部轨迹权限 |
 | 让多位专家独立判断 | [问卷、盲标、盲评及仲裁](../manual/02-reviews.md) | 核对发起范围、独立题面与冻结版本 |

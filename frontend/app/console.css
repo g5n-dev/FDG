@@ -71,7 +71,7 @@
   }
 }
 .fdg-shell :where(.field) {
-  color: #3c554e;
+  color: var(--dk-c4d9d2, #3c554e);
   font-weight: 520;
 }
 .fdg-shell :where(.field) :is(input, textarea, select) {
@@ -235,7 +235,7 @@
   width: fit-content;
   max-width: 100%;
   padding: 4px;
-  background: #e3ebe7;
+  background: var(--dk-23312a, #e3ebe7);
   border: none;
   border-radius: 11px;
   gap: 3px;
@@ -253,12 +253,12 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .fdg-shell .rev-tabs button:enabled:hover {
-    color: var(--forest);
+    color: var(--dk-e7eee7, var(--forest));
   }
 }
 .fdg-shell .rev-tabs button span {
-  background: #d1e7dc;
-  color: #185548;
+  background: var(--dk-1c3f31, #d1e7dc);
+  color: var(--dk-bde0d2, #185548);
 }
 .fdg-shell .rev-step {
   display: inline-grid;
@@ -369,7 +369,7 @@
   padding: 14px;
 }
 .fdg-shell .cap-metrics strong {
-  color: var(--forest);
+  color: var(--dk-e7eee7, var(--forest));
   font-size: 25px;
   letter-spacing: -0.025em;
 }

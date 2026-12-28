@@ -1,9 +1,10 @@
 """Run each browser test against its own temporary database on a private loopback socket."""
 
+from contextlib import ExitStack, contextmanager
 import os
-import time
 import socket
 import threading
+import time
 
 import pytest
 import uvicorn
@@ -19,35 +20,63 @@ def browser():
         instance.close()
 
 
-@pytest.fixture
-def fdg_url(tmp_path, monkeypatch):
-    monkeypatch.setenv("FDG_FRONTEND", os.environ.get("FDG_TEST_FRONTEND", "native"))
-    app = create_app(tmp_path / "browser.sqlite3", testing=True)
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+@contextmanager
+def _serve(database, listener):
+    # Only the duplicate belongs to uvicorn. Keep the original bound so that
+    # restarting the app cannot lose the browser origin to another worker.
+    with listener.dup() as sock:
         config = uvicorn.Config(
-            app,
+            create_app(database, testing=True),
             host="127.0.0.1",
-            port=port,
+            port=listener.getsockname()[1],
             log_level="error",
             access_log=False,
             ws="none",
             proxy_headers=False,
         )
         server = uvicorn.Server(config)
-        t = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        t.start()
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
         try:
             until = time.monotonic() + 12
-            while not server.started and t.is_alive() and time.monotonic() < until:
+            while not server.started and thread.is_alive() and time.monotonic() < until:
                 time.sleep(0.01)
             assert server.started, "服务器未完成初始化。"
-            yield f"http://127.0.0.1:{port}"
+            yield
         finally:
             server.should_exit = True
-            t.join(12)
-            assert not t.is_alive(), "测试服务器未正常退出。"
+            thread.join(12)
+            assert not thread.is_alive(), "测试服务器未正常退出。"
+
+
+_RESTARTS = pytest.StashKey[dict]()
+
+
+@pytest.fixture
+def fdg_url(tmp_path, monkeypatch, request):
+    monkeypatch.setenv("FDG_FRONTEND", os.environ.get("FDG_TEST_FRONTEND", "native"))
+    # Two independent desks can share a database, but never a listener.
+    with socket.socket() as listener, ExitStack() as running:
+        listener.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+
+        def restart():
+            running.close()
+            running.enter_context(_serve(tmp_path / "browser.sqlite3", listener))
+
+        restart()
+        restarts = request.node.stash.setdefault(_RESTARTS, {})
+        restarts[url] = restart
+        try:
+            yield url
+        finally:
+            del restarts[url]
+
+
+@pytest.fixture
+def restart_fdg(fdg_url, request):
+    """Recreate the app on the same port and database, leaving other desks alone."""
+    return request.node.stash[_RESTARTS][fdg_url]
 
 
 @pytest.fixture

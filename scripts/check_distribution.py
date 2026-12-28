@@ -249,6 +249,7 @@ REQUIRED = {
     "frontend/lib/compatibility.ts",
     "frontend/lib/metric-direction.ts",
     "frontend/lib/navigation.ts",
+    "frontend/lib/prefs.ts",
     "frontend/lib/types.ts",
     "frontend/eslint.config.mjs",
     "frontend/next.config.mjs",
@@ -401,6 +402,7 @@ REQUIRED = {
     "web/index.html",
     "web/optimization.css",
     "web/reviews.css",
+    "web/theme.css",
 }
 PROJECT_LICENSES = {"LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"}
 NOTICES = {

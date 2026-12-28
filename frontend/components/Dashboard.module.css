@@ -149,7 +149,7 @@
   border: 0;
 }
 .sample > svg {
-  color: #79908a;
+  color: var(--dk-afbdb6, #79908a);
 }
 .sample :global(.badge) {
   padding: 2px 7px;
@@ -164,10 +164,10 @@
   border-radius: 4px;
   height: 5px;
   width: 48%;
-  background: #e0efe9;
+  background: var(--dk-31463f, #e0efe9);
 }
 .score i i {
-  background: #179474;
+  background: var(--dk-1ca885, #179474);
 }
 @container (width < 530px) {
   .head {
@@ -262,7 +262,7 @@
   border-radius: 3px;
 }
 .legend > div + div i {
-  background: #e3eee9;
+  background: var(--dk-31463f, #e3eee9);
 }
 .coverage p {
   text-align: center;
@@ -302,7 +302,7 @@
 .actions > a > svg:last-child {
   margin-left: auto;
   width: 16px;
-  color: #788e86;
+  color: var(--dk-afbdb6, #788e86);
 }
 .actions b,
 .event b {
@@ -336,7 +336,7 @@
   align-items: end;
   justify-content: space-around;
   height: 162px;
-  background: repeating-linear-gradient(to top, transparent 0 37px, #eaefec 37px 38px);
+  background: repeating-linear-gradient(to top, transparent 0 37px, var(--dk-151c15, #eaefec) 37px 38px);
   gap: 5px;
 }
 .chart > div {

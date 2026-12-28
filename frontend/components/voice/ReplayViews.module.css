@@ -18,7 +18,7 @@
   justify-content: space-between;
 }
 .row {
-  border-top: 1px solid #dce4ef;
+  border-top: 1px solid var(--dk-313f5b, #dce4ef);
   padding-top: 12px;
 }
 .form,
@@ -47,8 +47,8 @@
   display: grid;
   gap: 10px;
   padding: 18px;
-  background: #f4f8fe;
-  color: #526782;
+  background: var(--dk-1c2a38, #f4f8fe);
+  color: var(--dk-a1afc4, #526782);
   align-self: stretch;
   align-content: start;
   font-size: 13px;
@@ -56,7 +56,7 @@
 }
 .cards b {
   font-size: 24px;
-  color: #142f58;
+  color: var(--dk-85a8e0, #142f58);
 }
 .bar {
   display: grid;
@@ -68,5 +68,5 @@
 .bar progress {
   width: 100%;
   height: 13px;
-  accent-color: #316ce0;
+  accent-color: var(--dk-6993e7, #316ce0);
 }

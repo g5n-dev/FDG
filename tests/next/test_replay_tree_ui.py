@@ -156,3 +156,9 @@ def test_tree_candidate_regression_and_child_optimization(logged_page, fdg_url):
     fits_screen(page)
     page.set_viewport_size({"width": 390, "height": 844})
     fits_screen(page)
+    # Switching back must discard the child's action, including its task ID.
+    expect(button(page, "一键再优化")).to_have_count(1)
+    with page.expect_response(re.compile(r"/replays/[^/]+/optimize$")) as second:
+        click_optimize(page)
+    assert second.value.ok
+    assert second.value.json()["parent_id"] == original

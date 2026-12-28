@@ -13,7 +13,7 @@
   padding: 0;
   overflow: hidden;
   border-radius: 15px;
-  border: 1px solid #dbe4ef;
+  border: 1px solid var(--dk-31465b, #dbe4ef);
   box-shadow: 0 24px 72px #11294a3d;
   font: 13px/1.6 var(--font);
   font-variant-numeric: tabular-nums;
@@ -76,10 +76,10 @@
 .dialog p {
   font-size: 12.5px;
   line-height: 1.65;
-  color: #556a86;
+  color: var(--dk-a1afc4, #556a86);
 }
 .dialog .warning {
-  color: #a1510d;
+  color: var(--dk-e0af85, #a1510d);
 }
 .dialog button {
   font-size: 13px;
@@ -118,8 +118,8 @@
   gap: 9px;
 }
 .form {
-  border: 1px solid #dce5f0;
-  background: #f7f9fd;
+  border: 1px solid var(--dk-31465b, #dce5f0);
+  background: var(--dk-1c2338, #f7f9fd);
   border-radius: 11px;
   padding: 15px;
   margin: 0;
@@ -142,12 +142,12 @@
 }
 .amount span {
   font-weight: 500;
-  color: #4e6079;
+  color: var(--dk-a8b6c4, #4e6079);
   white-space: nowrap;
 }
 .dialog .restore {
   font-size: 12px;
-  color: #1a57bb;
+  color: var(--dk-85a8e0, #1a57bb);
   padding: 3px 4px;
   background: none;
   border-color: transparent;
@@ -159,7 +159,7 @@
 .form > .row {
   gap: 6px 15px;
   font-size: 12.5px;
-  color: #4d607a;
+  color: var(--dk-a1afc4, #4d607a);
 }
 .form > .row strong {
   color: var(--ink);
@@ -175,14 +175,14 @@
 }
 .error,
 .notice {
-  color: #9b3329;
-  background: #ffefee;
+  color: var(--dk-e08c85, #9b3329);
+  background: var(--dk-381c1c, #ffefee);
   padding: 10px 13px;
   border-radius: 8px;
 }
 .notice {
-  color: #0b6953;
-  background: #e6f7ef;
+  color: var(--dk-85e0cb, #0b6953);
+  background: var(--dk-1c382a, #e6f7ef);
 }
 .detail,
 .event {
@@ -192,7 +192,7 @@
 .event {
   padding: 13px 14px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--dk-151c15, white);
   border-radius: 9px;
 }
 .detail {
@@ -252,15 +252,15 @@
   gap: 10px;
   padding: 6px 9px;
   border-radius: 10px;
-  background: #f0f4fa;
-  border: 1px solid #dae3ef;
+  background: var(--dk-1c2a38, #f0f4fa);
+  border: 1px solid var(--dk-313f5b, #dae3ef);
 }
 .focusLabel {
   flex: none;
   display: grid;
   gap: 1px;
   font-size: 12px;
-  color: #3d577e;
+  color: var(--dk-9aafcb, #3d577e);
 }
 .focusLabel strong {
   display: flex;
@@ -288,9 +288,9 @@
   gap: 1px 9px;
   align-items: center;
   flex: none;
-  color: #294363;
-  border: 1px solid #dbe3ef;
-  background: white;
+  color: var(--dk-93afd2, #294363);
+  border: 1px solid var(--dk-313f5b, #dbe3ef);
+  background: var(--dk-151c15, white);
   padding: 5px 9px;
   line-height: 1.4;
   font-size: 12.5px;
@@ -298,31 +298,31 @@
   white-space: nowrap;
 }
 .focus .chips button:hover {
-  border-color: #7ba2e1;
+  border-color: var(--dk-385b93, #7ba2e1);
 }
 .focus .chips button:focus-visible {
   outline-offset: -2px;
 }
 .chips .origin {
   font-size: 11.5px;
-  color: #5a708b;
+  color: var(--dk-a8b6c4, #5a708b);
 }
 .chips b {
   grid-column: 2;
   grid-row: 1 / 3;
-  color: #526c8a;
+  color: var(--dk-a1afc4, #526c8a);
   font-size: 11.5px;
   font-weight: 570;
 }
 .focus button[data-result='hit'] {
-  background: #fffbf1;
-  border-color: #eac886;
+  background: var(--dk-38311c, #fffbf1);
+  border-color: var(--dk-937738, #eac886);
 }
 .chips button[data-result='hit'] b {
-  color: #9a4a08;
+  color: var(--dk-e0af85, #9a4a08);
 }
 .chips button[data-result='unknown'] b {
-  color: #667589;
+  color: var(--dk-afb6c4, #667589);
 }
 @container (max-width: 450px) {
   .focus {
@@ -347,16 +347,16 @@
   gap: 8px;
   padding: 8px 12px;
   border-radius: 10px;
-  background: #fff5e5;
-  color: #84490b;
+  background: var(--dk-382a1c, #fff5e5);
+  color: var(--dk-e0b685, #84490b);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .stripError button {
   min-height: 44px;
   color: var(--brand);
-  border-color: #b6d7c7;
-  background: white;
+  border-color: var(--dk-468569, #b6d7c7);
+  background: var(--dk-151c15, white);
 }
 .stripError button:focus-visible {
   outline: 3px solid var(--brand);
@@ -368,8 +368,8 @@
   gap: 8px;
   padding: 0 12px;
   min-height: 60px;
-  background: #f0f7f4;
-  color: #275748;
+  background: var(--dk-1c382a, #f0f7f4);
+  color: var(--dk-93d2bd, #275748);
   border-radius: 10px;
   font-size: 13px;
 }

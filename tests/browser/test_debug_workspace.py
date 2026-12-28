@@ -265,6 +265,11 @@ def test_long_batch_keeps_actions_reachable_and_edits_all_rows(
     button(page, "继续调试").click()
     page.get_by_label("候选版本", exact=True).fill("分拣 v3")
     candidates = page.get_by_role("region", name="逐笔编辑")
+    expect(candidates.locator("[data-candidate]:visible")).to_have_count(12)
+    expect(query).to_have_value("")
+    assert "WH-120" not in page.url
+    button(page, "全部").click()
+    expect(candidates.locator("[data-candidate]:visible")).to_have_count(120)
     assert candidates.evaluate("e => e.scrollHeight > e.clientHeight * 4")
     query.fill("WH-120")
     edited = page.get_by_label("WH-120 的候选输出", exact=True)
@@ -282,4 +287,96 @@ def test_long_batch_keeps_actions_reachable_and_edits_all_rows(
     assert submitted.value.ok
     expect(button(page, "退化 11")).to_be_visible()
     expect(page.get_by_text("可比较 120 / 120")).to_be_visible()
+    fits(page)
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_followup_compares_both_candidates_and_keeps_the_full_batch(
+    logged_page, fdg_url, width
+):
+    page = logged_page(width=width)
+    go(page, fdg_url, "connections/debug", "通用调试")
+    page.get_by_label("目标系统", exact=True).select_option("service")
+    page.get_by_label("原版本", exact=True).fill("v1")
+    page.get_by_label("候选版本", exact=True).fill("v2")
+    page.get_by_label("数据格式", exact=True).select_option("csv")
+    page.get_by_label("对照数据").fill(
+        "id,expected,baseline,candidate\nM-01,返工,入库,返工\nM-02,入库,入库,入库"
+        "\nM-03,复检,复检,返工\nM-04,入库,返工,返工"
+    )
+    button(page, "识别字段").click()
+    button(page, "运行对照").click()
+    button(page, "继续调试").click()
+    page.get_by_label("候选版本", exact=True).fill("v3")
+    for case, value in [("M-01", "入库"), ("M-03", "复检"), ("M-04", "入库")]:
+        page.get_by_label(case + " 的候选输出", exact=True).fill(f'"{value}"')
+    button(page, "运行对照").click()
+
+    report = page.locator("[data-report]")
+    expect(report).to_contain_text("较原版有改善")
+    expect(page.get_by_label("判断依据", exact=True)).to_have_value(
+        re.compile("与上轮共同可比 4 条，修复 2 条，退化 1 条")
+    )
+    expect(report).to_contain_text("共同可比 4 / 4")
+    expect(report).to_contain_text("正确 2 → 3")
+    expect(button(page, "较上轮修复 2")).to_be_visible()
+    expect(button(page, "较上轮退化 1")).to_be_visible()
+    expect(page.locator(".dbg-history[aria-current]")).to_contain_text("较上轮退化 1")
+    capture(page, width, "rounds")
+    page.reload()
+    button(page, "较上轮退化 1").click()
+    visible = report.locator("li:visible")
+    expect(visible).to_have_count(1)
+    expect(visible).to_contain_text("M-01")
+    expect(visible).to_contain_text('上轮输出"返工"')
+    expect(visible).to_contain_text('候选输出"入库"')
+    expect(visible).to_contain_text("仍错误")
+    query = page.get_by_role("searchbox", name="查找业务编号")
+    query.fill("M-03")
+    expect(visible).to_have_count(0)
+    query.fill("")
+    button(page, "较上轮修复 2").click()
+    expect(visible).to_have_count(2)
+    button(page, "已修复 1").click()
+    expect(visible).to_have_count(1)
+    expect(visible).to_contain_text("M-04")
+    button(page, "较上轮退化 1").click()
+    button(page, "继续调试").click()
+    expect(page.locator("[data-candidate]:visible")).to_have_count(1)
+    page.get_by_label("候选版本", exact=True).fill("v4")
+    page.get_by_label("M-01 的候选输出", exact=True).fill('"返工"')
+    button(page, "运行对照").click()
+    expect(report).to_contain_text("正确 3 → 4")
+    expect(report).to_contain_text("可比较 4 / 4")
+    expect(button(page, "较上轮修复 1")).to_be_visible()
+    fits(page)
+
+
+def test_no_common_evidence_is_not_a_fix_or_a_regression(logged_page, fdg_url):
+    page = logged_page(width=390)
+    go(page, fdg_url, "connections/debug", "通用调试")
+    page.get_by_label("目标系统", exact=True).select_option("service")
+    page.get_by_label("原版本", exact=True).fill("v1")
+    page.get_by_label("候选版本", exact=True).fill("v2")
+    page.get_by_label("数据格式", exact=True).select_option("csv")
+    page.get_by_label("对照数据").fill(
+        "id,expected,baseline,candidate\nA,是,否,是\nB,是,否,\nC,,是,否"
+    )
+    button(page, "识别字段").click()
+    button(page, "运行对照").click()
+    button(page, "继续调试").click()
+    page.get_by_label("候选版本", exact=True).fill("v3")
+    page.get_by_label("A 的候选输出", exact=True).fill("null")
+    page.get_by_label("B 的候选输出", exact=True).fill('"是"')
+    button(page, "运行对照").click()
+    delta = page.get_by_role("region", name="与上轮对照")
+    expect(delta).to_contain_text("共同可比 0 / 3 · 正确数不可计算")
+    expect(delta).not_to_contain_text("修复")
+    expect(delta).not_to_contain_text("退化")
+    for name, case in [("失去可比", "A"), ("新增可比", "B"), ("两轮缺证", "C")]:
+        button(page, name + " 1").click()
+        visible = page.locator(".dbg-cases li:visible")
+        expect(visible).to_have_count(1)
+        expect(visible.locator("b")).to_have_text(case)
+    expect(button(page, "保存为租户经验")).to_have_count(0)
     fits(page)

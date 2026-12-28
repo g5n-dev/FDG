@@ -139,7 +139,7 @@ def test_cycle_authority_change_masks_scoring_on_refresh_then_restores(
 ):
     from fdg.main import create_app
     from tests.support import client_for
-    from tests.test_voice_cycles import call, project
+    from tests.test_voice_cycles import call, cycles, project
     from tests.test_voice_correction_chain import change_scope
 
     app = create_app(tmp_path / "browser.sqlite3", testing=True)
@@ -156,14 +156,24 @@ def test_cycle_authority_change_masks_scoring_on_refresh_then_restores(
         ) as started:
             button(page, "冻结基线并启动复测").click()
         assert started.value.ok
-        expect(page.get_by_text(action, exact=True)).to_be_visible()
+        # The draft textarea already contains the action. Wait for the saved
+        # cycle's own ID before reloading, so no creation refresh is in flight.
+        cycle_id = started.value.json()["id"]
+        cycle = page.locator("section").filter(has=page.get_by_text(cycle_id, exact=True))
+        expect(cycle).to_contain_text(action)
         call(client, doc, "AFTER", True, receipt="RF-AFTER")
-        cycle = page.locator("section").filter(has=page.get_by_text(action, exact=True))
+        history_url = fdg_url + cycles(doc)
         for mode in ["full", "io", "full"]:
             change_scope(app, mode)
-            with page.expect_response("**/contracts/1/cycles*") as history:
+            with page.expect_event(
+                "requestfinished",
+                predicate=lambda req: req.method == "GET" and req.url == history_url,
+            ) as history:
                 page.reload()
-            row = history.value.json()["items"][0]
+            response = history.value.response()
+            assert response and response.ok
+            row = response.json()["items"][0]
+            assert row["id"] == cycle_id
             expect(cycle).to_be_visible()
             screenshot(page, f"round16-voice-cycle-{mode}-{row['status']}-{width}")
             if mode == "io":

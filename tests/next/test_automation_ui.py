@@ -148,6 +148,75 @@ def test_creation_recovers_after_lost_reply_and_reload(logged_page, fdg_url, wid
     expect(run_button(page)).to_be_enabled()
 
 
+@pytest.mark.parametrize("width,legacy", [(390, False), (1440, False), (1440, True)])
+def test_creation_recovers_after_service_restart(
+    logged_page, fdg_url, restart_fdg, width, legacy
+):
+    # The acceptance path names three environments: same page, reload, and a
+    # service restart. The restart fixture keeps the port (browser storage is
+    # origin-scoped) and the database, so the receipt lookup after the process
+    # comes back must hand the original queue task over instead of re-posting.
+    page = logged_page(width=width)
+    page.goto(fdg_url + "/#automation")
+    page.get_by_label("达标后自动提交一次独立验收").uncheck()
+    page.get_by_label("任务名称", exact=True).fill("重启服务找回原任务")
+    created = []
+    writes = []
+    page.on(
+        "request",
+        lambda r: writes.append(r) if r.url.endswith("/automated-runs") else None,
+    )
+
+    def drop(route):
+        reply = route.fetch()
+        assert reply.ok
+        created.append(reply.json()["id"])
+        route.abort()
+
+    page.route(CREATE, drop, times=1)
+    page.route(RECEIPT, lambda r: r.abort(), times=1)
+    run_button(page).click()
+    expect(page.get_by_role("button", name="重新核对建单回执")).to_be_visible()
+    expect(run_button(page)).to_be_disabled()
+    op = writes[0].post_data_json["operation"]
+    assert op in page.evaluate("JSON.stringify(localStorage)")
+
+    if legacy:
+        # Recreate the key written by the previous release before the restart.
+        user = page.request.get(fdg_url + "/api/session").json()["user"]
+        page.evaluate(
+            """async ([tenant, id]) => {
+                const prefix = 'fdg.automation.'
+                const record = Object.keys(localStorage).find(k => k.startsWith(prefix))
+                const bytes = new TextEncoder().encode(JSON.stringify([tenant, id]))
+                const hash = await crypto.subtle.digest('SHA-256', bytes)
+                const oldKey = prefix + Array.from(new Uint8Array(hash),
+                    b => b.toString(16).padStart(2, '0')).join('')
+                if (!record || record === oldKey) throw Error('missing endpoint-specific key')
+                localStorage.setItem(oldKey, localStorage.getItem(record))
+                localStorage.removeItem(record)
+            }""",
+            [user["tenant"], user["id"]],
+        )
+    restart_fdg()
+
+    with page.expect_response(RECEIPT) as recovered:
+        page.reload()
+    assert recovered.value.request.method == "GET"
+    assert recovered.value.json()["operation"] == op
+    expect(page.get_by_role("status")).to_have_text("待独立验收", timeout=12000)
+    assert len(writes) == 1 and page.url.endswith("/" + created[0])
+    assert op not in page.evaluate("JSON.stringify(localStorage)")
+    tasks = request(page, fdg_url + "/api/optimization")["runs"]
+    assert [(run["id"], run["used"]) for run in tasks] == [(created[0], 9)]
+    # One more reload after the queue answered must not create another run.
+    page.reload()
+    expect(page.get_by_role("status")).to_have_text("待独立验收", timeout=12000)
+    assert len(writes) == 1
+    page.goto(fdg_url + "/#automation")
+    expect(run_button(page)).to_be_enabled()
+
+
 def test_unwritten_creation_retry_requires_same_parameters(logged_page, fdg_url):
     page = logged_page()
     page.goto(fdg_url + "/#automation")
@@ -272,6 +341,63 @@ def test_creation_requires_a_durable_marker_before_post(logged_page, fdg_url):
     run_button(page).click()
     page.wait_for_url(re.compile("#automation/opt_"))
     assert len(writes) == 1
+
+
+def test_temporarily_unreadable_creation_does_not_lose_the_receipt(logged_page, fdg_url):
+    page = logged_page()
+    page.goto(fdg_url + "/#automation")
+    writes = []
+    page.on(
+        "request",
+        lambda r: writes.append(r) if r.url.endswith("/automated-runs") else None,
+    )
+    page.route(CREATE, lambda route: route.abort(), times=1)
+    run_button(page).click()
+    expect(page.locator("main")).to_contain_text("未查到建单回执")
+    operation = writes[0].post_data_json["operation"]
+    page.add_init_script("""(() => {
+        const get = Storage.prototype.getItem
+        Storage.prototype.getItem = function(key) {
+            if (key.startsWith('fdg.automation.')) throw new DOMException('SecurityError')
+            return get.call(this, key)
+        }
+        window.restoreRead = () => { Storage.prototype.getItem = get }
+    })()""")
+    page.reload()
+    expect(page.locator("main")).to_contain_text("无法读取本地建单记录")
+    expect(run_button(page)).to_be_disabled()
+    page.evaluate("window.restoreRead()")
+    with page.expect_response(RECEIPT) as recovered:
+        page.get_by_role("button", name="重新核对建单回执").click()
+    assert recovered.value.json()["operation"] == operation
+    assert len(writes) == 1
+
+
+def test_corrupt_creation_record_is_discarded_instead_of_blocking(logged_page, fdg_url):
+    # A record that no longer parses must not pin the entry in an unconfirmed
+    # loop with no exit. It is removed once and the entry becomes usable.
+    page = logged_page()
+    page.goto(fdg_url + "/#automation")
+    page.get_by_label("达标后自动提交一次独立验收").uncheck()
+    # First persist a real record by losing its reply.
+    page.route(CREATE, lambda route: route.abort(), times=1)
+    run_button(page).click()
+    expect(page.locator("main")).to_contain_text("未查到建单回执")
+    expect(page.locator("main")).to_contain_text("重新核对建单回执")
+    assert page.evaluate("""() => {
+        const keys = Object.keys(localStorage).filter((k) => k.startsWith('fdg.automation.'))
+        for (const key of keys) localStorage.setItem(key, '{broken')
+        return keys.length
+    }""") == 1
+    page.reload()
+    expect(run_button(page)).to_be_enabled()
+    page.get_by_label("任务名称", exact=True).fill("损坏记录恢复测试")
+    page.get_by_label("达标后自动提交一次独立验收").uncheck()
+    with page.expect_response(CREATE) as created:
+        run_button(page).click()
+    assert created.value.ok
+    page.wait_for_url(re.compile("#automation/opt_"))
+    assert len(request(page, fdg_url + "/api/optimization")["runs"]) == 1
 
 
 def test_creation_timeout_and_wrong_receipt_never_repost(logged_page, fdg_url):

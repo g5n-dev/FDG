@@ -731,13 +731,13 @@
   min-width: 0;
   min-height: 44px;
   padding: 0;
-  color: #345c50;
+  color: var(--dk-c4d9d2, #345c50);
   font-weight: 620;
 }
 .scoreButtons button[aria-pressed='true'] {
   background: var(--brand);
   border-color: var(--brand);
-  color: white;
+  color: var(--on-brand, white);
 }
 @container scores (min-width: 430px) {
   .ratingRow {

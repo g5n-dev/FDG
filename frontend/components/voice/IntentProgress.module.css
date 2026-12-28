@@ -36,7 +36,7 @@
   place-items: center;
   border-radius: 50%;
   color: var(--brand);
-  background: #f1f6ff;
+  background: var(--dk-1c2338, #f1f6ff);
 }
 .dial {
   position: absolute;
@@ -46,17 +46,17 @@
   transform: rotate(-90deg);
   fill: none;
   stroke-width: 3.4;
-  stroke: #dce7f8;
+  stroke: var(--dk-313f5b, #dce7f8);
 }
 .dial circle + circle {
   stroke: currentColor;
   stroke-linecap: round;
 }
 .dock[data-complete='true'] :is(.ring, .count b) {
-  color: #00856e;
+  color: var(--dk-85e0d2, #00856e);
 }
 .dock[data-complete='true'] .ring {
-  background: #e7faf3;
+  background: var(--dk-1c3831, #e7faf3);
 }
 .map {
   gap: 0;
@@ -73,10 +73,10 @@
   min-width: 32px;
   height: 32px;
   padding: 0 4px;
-  color: #566987;
-  background: #f7f9fd;
+  color: var(--dk-a1afc4, #566987);
+  background: var(--dk-1c2338, #f7f9fd);
   font-size: 12px;
-  border: 1px solid #d8e1ef;
+  border: 1px solid var(--dk-313f5b, #d8e1ef);
 }
 .map button + button {
   margin-left: 13px;
@@ -88,24 +88,24 @@
   width: 13px;
   height: 2px;
   top: calc(50% - 1px);
-  background: #dfe7f4;
+  background: var(--dk-1c2a3f, #dfe7f4);
   pointer-events: none;
 }
 .map button[aria-current],
 .map button:hover {
   color: var(--brand);
-  background: #eef5ff;
-  border-color: #5289e8;
+  background: var(--dk-1c2a38, #eef5ff);
+  border-color: var(--dk-385b93, #5289e8);
   box-shadow: 0 0 0 3px #e6efff;
 }
 .map button[data-marked='true'] {
-  color: #08755d;
-  background: #e3f8ef;
-  border-color: #7ad5bc;
+  color: var(--dk-85e0cb, #08755d);
+  background: var(--dk-1c382a, #e3f8ef);
+  border-color: var(--dk-389377, #7ad5bc);
 }
 .map button[aria-current][data-marked='true'] {
   box-shadow: 0 0 0 3px #d1f1e8;
-  border-color: #0d9975;
+  border-color: var(--dk-15e7af, #0d9975);
 }
 .map button svg {
   position: absolute;
@@ -120,15 +120,15 @@
 .award {
   gap: 5px;
   border-radius: 20px;
-  background: #fff3d8;
-  color: #8b550a;
+  background: var(--dk-38311c, #fff3d8);
+  color: var(--dk-e0bd85, #8b550a);
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 560;
 }
 .award svg {
-  stroke: #a25b00;
-  fill: #ffcf65;
+  stroke: var(--dk-f58c00, #a25b00);
+  fill: var(--dk-fcd985, #ffcf65);
 }
 .commands {
   margin-left: auto;
@@ -136,7 +136,7 @@
 }
 .next {
   color: var(--brand);
-  border-color: #bfd4f7;
+  border-color: var(--dk-313f5b, #bfd4f7);
 }
 @container (max-width: 945px) {
   .dock {

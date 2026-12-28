@@ -1380,8 +1380,14 @@ def native_previous_draft(page, monkeypatch, mismatch=""):
 
     area, draft, scan, save, load = native_personal_draft(page)
     change_southern_model(draft)
+    # The edits move the save button on a narrow screen. Finish the edit
+    # and focus it before timing the single save and the verified readback.
+    expect(save).to_be_enabled()
+    save.focus()
+    expect(save).to_be_focused()
     with page.expect_response("**/discovery/drafts") as first:
-        save.click()
+        save.press("Enter")
+    assert first.value.ok and first.value.request.method == "POST"
     expect(draft).to_contain_text("已保存 · v1")
     assert first.value.json()["saved_draft"]["revision"] == 1
     old = first.value.json()["model_version"]

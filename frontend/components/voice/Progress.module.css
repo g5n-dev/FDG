@@ -36,7 +36,7 @@
 .detail {
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--dk-151c15, white);
   min-width: 0;
 }
 .summary {
@@ -55,13 +55,13 @@
   padding-left: 20px;
 }
 .summary strong {
-  color: #1b4c9c;
+  color: var(--dk-85a8e0, #1b4c9c);
   font-size: 16px;
   font-weight: 650;
 }
 .target svg,
 .flow svg {
-  color: #2866c8;
+  color: var(--dk-548ce0, #2866c8);
 }
 .toolbar,
 .flow,
@@ -76,12 +76,12 @@
 }
 .filters button {
   padding: 6px 10px;
-  color: #405775;
+  color: var(--dk-9aafcb, #405775);
   background: transparent;
   border-color: transparent;
 }
 .filters button:hover {
-  background: #ecf2fb;
+  background: var(--dk-1c2a38, #ecf2fb);
 }
 .filters button span {
   font-size: 12px;
@@ -98,7 +98,7 @@
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: #7689a3;
+  color: var(--dk-a8b6c4, #7689a3);
   pointer-events: none;
 }
 .search input {
@@ -130,8 +130,8 @@
   padding: 12px 16px;
 }
 .columns {
-  color: #536884;
-  background: #f8fafd;
+  color: var(--dk-a1afc4, #536884);
+  background: var(--dk-1c2a38, #f8fafd);
   font-size: 12.5px;
   font-weight: 550;
   padding-block: 10px;
@@ -139,7 +139,7 @@
 .list .row {
   width: 100%;
   border: 0;
-  border-top: 1px solid #e8edf5;
+  border-top: 1px solid var(--dk-313f5b, #e8edf5);
   border-radius: 0;
   line-height: 1.5;
   transition: background 0.12s;
@@ -158,12 +158,12 @@
   font-size: 12px;
 }
 .row svg {
-  color: #9aacc1;
+  color: var(--dk-afbdcb, #9aacc1);
 }
 .list .row[aria-pressed='true'] {
-  background: #eff5ff;
+  background: var(--dk-1c2338, #eff5ff);
   box-shadow: inset 3px 0 #2264d6;
-  border-top-color: #dfe8f7;
+  border-top-color: var(--dk-313f5b, #dfe8f7);
 }
 .list .row[aria-pressed='true'] svg {
   color: var(--brand);
@@ -173,11 +173,11 @@
 }
 .enabled,
 .disabled {
-  color: #596d88;
+  color: var(--dk-a8b6c4, #596d88);
   font-size: 12.5px;
 }
 .enabled {
-  color: #087763;
+  color: var(--dk-85e0d2, #087763);
 }
 .detail {
   scroll-margin-top: 95px;
@@ -188,7 +188,7 @@
   padding: 16px 18px;
 }
 .detail > section {
-  border-top: 1px solid #e6ecf3;
+  border-top: 1px solid var(--dk-31465b, #e6ecf3);
 }
 .selectedHead {
   gap: 9px;
@@ -209,7 +209,7 @@
   padding: 6px 11px;
 }
 .flow {
-  background: #f8faff;
+  background: var(--dk-1c2338, #f8faff);
   gap: 12px;
 }
 .flow > div:first-child {
@@ -233,7 +233,7 @@
   display: grid;
   align-content: start;
   gap: 3px;
-  background: #f5f8fd;
+  background: var(--dk-1c2338, #f5f8fd);
   padding: 8px 10px;
   border-radius: 7px;
 }
@@ -243,12 +243,12 @@
 }
 .numbers b span {
   font-size: 12px;
-  color: #526984;
+  color: var(--dk-a1afc4, #526984);
   font-weight: 450;
 }
 .totals {
   font-size: 12.5px;
-  color: #566b85;
+  color: var(--dk-a8b6c4, #566b85);
   border-top: 1px dashed var(--line);
   padding-top: 10px;
   margin-top: 3px;
@@ -258,7 +258,7 @@
 }
 .detail .leads {
   gap: 6px;
-  background: #f6f9ff;
+  background: var(--dk-1c2338, #f6f9ff);
 }
 .leads a {
   padding: 4px 0;
@@ -283,10 +283,10 @@
 }
 .evidence a + a,
 .metrics > div + div {
-  border-top: 1px solid #edf1f6;
+  border-top: 1px solid var(--dk-313f5b, #edf1f6);
 }
 .evidence a span {
-  color: #516781;
+  color: var(--dk-a1afc4, #516781);
   font-size: 12px;
 }
 .metrics > div {

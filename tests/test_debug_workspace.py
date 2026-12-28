@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import pytest
 
@@ -148,6 +149,129 @@ def test_regression_and_missing_do_not_become_successes(app):
         assert follow["parent_id"] == reg["id"] and follow["outcome"] == "improved"
 
 
+def test_followup_surfaces_a_lost_fix_even_when_the_baseline_improves(app):
+    with client_for(app) as c:
+        base = batch(c)
+        records = [
+            {"单号": "M-01", "标准": 1.0, "原版": 1, "新版": 1.0},
+            {"单号": "M-02", "标准": "入库", "原版": "入库", "新版": "入库"},
+            {"单号": "M-03", "标准": "复检", "原版": "复检", "新版": "返工"},
+            {"单号": "M-04", "标准": 0, "原版": False, "新版": False},
+        ]
+        parent = ok(c.post(RUNS, json=dict(base, records=records)))
+        assert "vs_parent" not in parent
+        updated = [
+            {**row, "新版": value}
+            for row, value in zip(records, [1, "入库", "复检", 0], strict=True)
+        ]
+        payload = dict(
+            base, parent_id=parent["id"], candidate_version="v3", records=updated[::-1]
+        )
+        report = ok(c.post(RUNS, json=payload))
+        assert report["outcome"] == "improved" and report["summary"]["regressed"] == 0
+        assert report["vs_parent"] == {
+            "previous_version": "v2",
+            "paired": 4,
+            "previous_correct": 2,
+            "candidate_correct": 3,
+            "regressed": 1,
+            "fixed": 2,
+            "passed": 1,
+            "failed": 0,
+            "lost": 0,
+            "gained": 0,
+            "neither": 0,
+        }
+        assert [row["change"] for row in report["rows"]] == [
+            "fixed",
+            "fixed",
+            "passed",
+            "regressed",
+        ]
+        regression = report["rows"][-1]
+        assert regression["verdict"] == "failed"
+        assert regression["literals"]["previous"] == "1.0"
+        assert report["rows"][0]["previous"] is False
+
+        # Reordered idempotent retries keep the original order and comparison.
+        assert ok(c.post(RUNS, json=dict(payload, records=updated))) == report
+        assert ok(c.get(RUNS + "/" + report["id"])) == report
+        assert ok(c.get(RUNS + "/" + parent["id"])) == parent
+        history = ok(c.get(API))["runs"][0]
+        assert history["vs_parent"] == report["vs_parent"]
+        assert "rows" not in history
+        # Use the selected parent, even with an intervening sibling branch.
+        branch = ok(c.post(RUNS, json=dict(payload, candidate_version="branch")))
+        assert branch["vs_parent"] == report["vs_parent"]
+        again = ok(
+            c.post(
+                RUNS,
+                json=dict(
+                    payload,
+                    parent_id=report["id"],
+                    candidate_version="v4",
+                    records=records,
+                ),
+            )
+        )
+        assert again["vs_parent"]["previous_version"] == "v3"
+        assert again["vs_parent"]["regressed"] == 2
+        assert again["vs_parent"]["fixed"] == 1
+
+
+def test_rounds_count_changed_coverage_separately_and_read_old_reports(app):
+    with client_for(app) as c:
+        base = batch(c)
+        records = [
+            {"单号": str(n), "标准": 0, "原版": old, "新版": before}
+            for n, (old, before) in enumerate([(1, 0), (1, None), (1, ""), (None, 0)])
+        ]
+        parent = ok(c.post(RUNS, json=dict(base, records=records)))
+        updated = [
+            {**row, "新版": value}
+            for row, value in zip(records, [" ", 0, None, 1], strict=True)
+        ]
+        report = ok(
+            c.post(
+                RUNS,
+                json=dict(
+                    base,
+                    parent_id=parent["id"],
+                    candidate_version="v3",
+                    records=updated,
+                ),
+            )
+        )
+        assert report["summary"]["paired"] == 1
+        delta = report["vs_parent"]
+        assert (
+            delta["paired"]
+            == delta["previous_correct"]
+            == delta["candidate_correct"]
+            == 0
+        )
+        assert delta["fixed"] == delta["regressed"] == 0
+        assert delta["lost"] == delta["gained"] == 1 and delta["neither"] == 2
+        assert [r["change"] for r in report["rows"]] == [
+            "lost",
+            "gained",
+            "neither",
+            "neither",
+        ]
+        with app.state.connect(write=True) as db:
+            stored = db.execute(
+                "SELECT cases FROM debug_runs WHERE id=?", (report["id"],)
+            ).fetchone()[0]
+            assert all(
+                "previous" not in r and "change" not in r for r in json.loads(stored)
+            )
+            db.execute(
+                "UPDATE debug_runs SET meta=json_remove(meta, '$.vs_parent') WHERE id=?",
+                (report["id"],),
+            )
+        assert ok(c.get(RUNS + "/" + report["id"])) == report
+
+
 def test_visibility_scope_and_rebinding(app):
     with client_for(app) as c:
         payload = batch(c)
@@ -222,6 +346,48 @@ def test_automatic_mapping_csv_and_data_errors(app):
             ).status_code
             == 422
         )
+
+
+def test_inspection_does_not_reserve_the_database_writer(app):
+    with client_for(app) as c:
+        with patch.object(app.state, "connect", wraps=app.state.connect) as connect:
+            result = ok(c.post(API + "/inspect", json={"content": json.dumps(DATA)}))
+            assert result["total"] == 2
+            connect.assert_called_once_with(write=False)
+        assert (
+            c.post(
+                API + "/inspect", json={"content": json.dumps([DATA[0]] * 501)}
+            ).status_code
+            == 422
+        )
+
+
+def test_followup_never_shares_a_previous_output_or_accepts_another_author(app):
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE memberships SET role='fde' WHERE tenant='jc' AND user_id='expert1'"
+        )
+    with client_for(app) as owner, client_for(app, "expert1") as colleague:
+        base = batch(owner)
+        previous = [dict(DATA[0], 新版="仅上轮可见"), DATA[1]]
+        parent = ok(owner.post(RUNS, json=dict(base, records=previous)))
+        payload = dict(base, parent_id=parent["id"], candidate_version="v3")
+        assert colleague.post(RUNS, json=payload).status_code == 404
+        child = ok(owner.post(RUNS, json=payload))
+        path = RUNS + "/" + child["id"]
+        assert child["rows"][0]["previous"] == "仅上轮可见"
+        lesson = ok(owner.post(path + "/lessons", json=NOTE))
+        assert colleague.get(path).status_code == 404
+        shared = ok(colleague.get(API))
+        assert shared["runs"] == [] and shared["lessons"][0]["id"] == lesson["id"]
+        assert "仅上轮可见" not in str(shared) and "vs_parent" not in str(shared)
+        ok(owner.post(API + "/lessons/" + lesson["id"] + "/retire"))
+        assert ok(owner.get(path))["lesson_retired"] is True
+
+        with app.state.connect(write=True) as db:
+            db.execute("UPDATE tenants SET mode='io' WHERE id='jc'")
+        assert owner.get(path).status_code == 409
+        assert ok(owner.get(API))["runs"] == []
 
 
 def test_concurrent_same_input_creates_one_report(app):

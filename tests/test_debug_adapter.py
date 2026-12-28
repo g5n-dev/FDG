@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from fdg.debug_adapter import DebugBatch, evaluate
+from fdg.debug_adapter import DebugBatch, compare_rounds, evaluate
 
 FIELDS = {
     "case_id": "单号",
@@ -181,3 +181,38 @@ def test_valid_batch_boundaries():
     result = evaluate(batch(records=[record(n) for n in range(500)]))
     assert result["summary"]["fixed"] == 500
     assert result["rows"][0]["case_id"] == "0"
+
+
+def test_round_comparison_partitions_the_batch_and_reverses_by_id():
+    # Correct, incorrect and missing. A numeric 1 must not match boolean True.
+    values = [True, 1, None]
+    pairs = [(left, right) for left in values for right in values]
+
+    def evaluate_side(side):
+        return evaluate(
+            batch(
+                records=[
+                    record(i, True, False, pair[side]) for i, pair in enumerate(pairs)
+                ]
+            )
+        )["rows"]
+
+    before, after = evaluate_side(0), evaluate_side(1)
+    summary, rows = compare_rounds(before[::-1], after)
+    assert [r["change"] for r in rows] == [
+        "passed",
+        "regressed",
+        "lost",
+        "fixed",
+        "failed",
+        "lost",
+        "gained",
+        "gained",
+        "neither",
+    ]
+    assert summary["paired"] == 4
+    assert summary["previous_correct"] == summary["candidate_correct"] == 2
+    assert sum(summary[k] for k in ("paired", "lost", "gained", "neither")) == len(
+        pairs
+    )
+    assert all("change" not in r and "previous" not in r for r in before + after)

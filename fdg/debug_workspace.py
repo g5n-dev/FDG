@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .cap_alignment import decode_json, digest, load_rows, redact, reject
-from .core import actor, audit, dump, get_db, load, now, uid, require
-from .debug_adapter import DebugBatch, evaluate
+from .core import actor, audit, dump, get_db, load, now, read_only, require, uid
+from .debug_adapter import DebugBatch, compare_rounds, evaluate
 
 router = APIRouter(prefix="/api/debug")
 U, DB = Depends(actor), Depends(get_db)
@@ -111,7 +111,7 @@ def _present(meta, cases):
     return dict(**meta, rows=cases)
 
 
-def _report(db, u, targets, ident):
+def _read_run(db, u, targets, ident):
     row = db.execute(
         "SELECT * FROM debug_runs WHERE tenant=? AND id=? AND author=?",
         (u["tenant"], ident, u["id"]),
@@ -120,7 +120,12 @@ def _report(db, u, targets, ident):
         reject(MISSING, 404)
     if not _valid(row, targets):
         reject(CHANGED, 409)
-    return _present(load(row["meta"]), load(row["cases"]))
+    return load(row["meta"]), load(row["cases"])
+
+
+def _report(db, u, targets, ident):
+    meta, cases = _read_run(db, u, targets, ident)
+    return _present(*_with_parent(db, u, targets, meta, cases))
 
 
 def _lessons(db, u, targets):
@@ -198,7 +203,7 @@ def workspace(u=U, db=DB):
     )
 
 
-@router.post("/inspect")
+@router.post("/inspect", dependencies=[Depends(read_only)])
 def inspect(body: Source, u=U):
     require(u, "fde")
     records, columns = load_rows(body.content, body.format)
@@ -226,17 +231,26 @@ def _basis(cases):
     return digest(sorted((r["case_id"], r["expected"], r["baseline"]) for r in cases))
 
 
-def _check_reuse(db, u, targets, body, result, evidence):
-    if body.parent_id:
-        parent = _report(db, u, targets, body.parent_id)
-        if (
-            parent["target"] != body.target
-            or parent["source"] != body.source
-            or parent["baseline_version"] != body.baseline_version
-            or parent["candidate_version"] == body.candidate_version
-            or _basis(parent["rows"]) != _basis(result["rows"])
-        ):
-            reject("复调请保留相同的系统、原版和逐笔预期，只替换候选版本与输出。", 409)
+def _with_parent(db, u, targets, meta, cases):
+    if not meta.get("parent_id"):
+        return meta, cases
+    # Read only the selected direct parent, never a sibling or the whole lineage.
+    # Recheck access and the frozen basis on read, including for older reports.
+    parent, previous = _read_run(db, u, targets, meta["parent_id"])
+    if (
+        parent["target"] != meta["target"]
+        or parent["source"] != meta["source"]
+        or parent["baseline_version"] != meta["baseline_version"]
+        or parent["candidate_version"] == meta["candidate_version"]
+        or _basis(previous) != _basis(cases)
+    ):
+        reject("复调请保留相同的系统、原版和逐笔预期，只替换候选版本与输出。", 409)
+    delta, rows = compare_rounds(previous, cases)
+    delta["previous_version"] = parent["candidate_version"]
+    return dict(meta, vs_parent=delta), rows
+
+
+def _check_reuse(db, u, targets, body, evidence):
     if body.lesson_id:
         if body.lesson_id not in _lessons(db, u, targets):
             reject("经验已停用或来源变更，请重新选择。", 409)
@@ -275,7 +289,7 @@ def compare(body: Run, u=U, db=DB):
     )
     _check_text(value for row in cases for value in row.values())
     evidence = digest([body.binding, sorted(cases, key=lambda r: r["case_id"])])
-    _check_reuse(db, u, targets, body, result, evidence)
+    _check_reuse(db, u, targets, body, evidence)
     fields = body.model_dump(exclude={"format", "records"})
     ident = "dbg_" + digest([PROTOCOL, u["tenant"], u["id"], fields, evidence])
     if db.execute(
@@ -292,6 +306,9 @@ def compare(body: Run, u=U, db=DB):
         summary=result["summary"],
         outcome=result["outcome"],
     )
+    # Keep the original evidence and run ID independent of the presentation.
+    # History stores only counts, never a second copy of the parent's outputs.
+    meta, rows = _with_parent(db, u, targets, meta, cases)
     db.execute(
         "INSERT INTO debug_runs VALUES(?,?,?,?,?,?,?,?,?,?)",
         (
@@ -319,7 +336,7 @@ def compare(body: Run, u=U, db=DB):
             outcome=result["outcome"],
         ),
     )
-    return _present(meta, cases)
+    return _present(meta, rows)
 
 
 @router.post("/runs/{ident}/lessons")

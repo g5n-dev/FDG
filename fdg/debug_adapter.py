@@ -85,6 +85,45 @@ def _verdict(expected: Scalar, baseline: Scalar, candidate: Scalar) -> str:
     return "fixed" if _matches(candidate, expected) else "failed"
 
 
+def compare_rounds(
+    previous: list[dict], current: list[dict]
+) -> tuple[dict, list[dict]]:
+    """Compare candidates on the intersection of two validated, same-basis runs."""
+    by_id = {row["case_id"]: row for row in previous}
+    counts: Counter[str] = Counter()
+    rows = []
+    for row in current:
+        before = by_id[row["case_id"]]
+        # A missing reference or frozen baseline excludes the case in both rounds.
+        if before["verdict"] == "missing":
+            change = "neither" if row["verdict"] == "missing" else "gained"
+        elif row["verdict"] == "missing":
+            change = "lost"
+        else:
+            change = _verdict(row["expected"], before["candidate"], row["candidate"])
+        counts[change] += 1
+        rows.append(dict(row, previous=before["candidate"], change=change))
+
+    summary = {
+        key: counts[key]
+        for key in (
+            "fixed",
+            "regressed",
+            "passed",
+            "failed",
+            "lost",
+            "gained",
+            "neither",
+        )
+    }
+    summary.update(
+        paired=len(rows) - counts["lost"] - counts["gained"] - counts["neither"],
+        previous_correct=counts["passed"] + counts["regressed"],
+        candidate_correct=counts["passed"] + counts["fixed"],
+    )
+    return summary, rows
+
+
 def evaluate(body: DebugBatch) -> dict:
     """Reject ambiguous mappings, then score only the intersection of available cases."""
     _validate_batch(body)
