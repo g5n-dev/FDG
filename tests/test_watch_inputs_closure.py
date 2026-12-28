@@ -55,6 +55,7 @@ def test_watch_rechecks_documentation_and_ci_inputs_without_watching_generated_o
         "manual/intent-audit/probe_feishu_depth.py",
         "examples/booking-optimization.flow.yaml",
         "examples/delivery.json",
+        "examples/outcomes.json",
     ],
 )
 def test_watch_rechecks_simulator_and_workflow_on_loss_and_recovery(

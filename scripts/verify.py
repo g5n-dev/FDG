@@ -707,6 +707,7 @@ def sources():
             ".gitignore",
             "examples/booking-optimization.flow.yaml",
             "examples/delivery.json",
+            "examples/outcomes.json",
             "manual/intent-audit/probe_feishu_depth.py",
         )
     )

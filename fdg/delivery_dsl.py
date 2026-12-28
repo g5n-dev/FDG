@@ -98,6 +98,10 @@ def modules(task):
                 422, f"{task['id']} 的 {kind} 模块须绑定 {evidence} 凭据。"
             )
     for block in blocks:
+        if "metrics" in task and block.get("stage") == "handover":
+            raise HTTPException(
+                422, f"{task['id']} 指标契约以独立复测结束，请使用 verify 指引。"
+            )
         if (
             block["type"] == "comparison"
             and block.get("baseline_run")
@@ -120,8 +124,9 @@ def expand(spec):
 
 def check_bindings(db, user, spec):
     """Check references only. Reading a definition must never run an assessment."""
-    from .core import visible_sample
+    from .core import load, visible_sample
     from .debug_workspace import _read_run, _targets
+    from .reviews import require_current_gold
     from .workbench import require_evaluation_access
 
     targets = None
@@ -131,16 +136,21 @@ def check_bindings(db, user, spec):
             sample = visible_sample(db, user["tenant"], sid)
             require_evaluation_access(db, user, sid, block["mode"])
             latest = db.execute(
-                "SELECT max(revision) FROM gold WHERE tenant=? AND sample_id=?",
+                "SELECT * FROM gold WHERE tenant=? AND sample_id=? ORDER BY revision DESC LIMIT 1",
                 (user["tenant"], sid),
-            ).fetchone()[0]
+            ).fetchone()
             if (
-                latest != block["gold_version"]
+                not latest
+                or latest["revision"] != block["gold_version"]
                 or sample["revision"] != block["sample_revision"]
             ):
                 raise HTTPException(
                     409, f"{task['id']} 请核对当前样本及最新冻结金标版本。"
                 )
+            require_current_gold(db, sample, latest)
+            expected = load(latest["expectation"], {})
+            if not isinstance(expected, dict) or not expected:
+                raise HTTPException(409, f"{task['id']} 金标没有可执行的期望字段。")
         if block := find(task, "comparison"):
             if targets is None:
                 targets = _targets(db, user)

@@ -86,7 +86,7 @@ function explainChecks(panel, report) {
         0,
       )}
       <div data-trail aria-live="polite"></div>
-      <small>字段切换和结果筛选只改变查看范围。判定与保存始终包含全部字段和检查点，合同全期指标另计。</small>
+      <small>字段切换和结果筛选只改变查看范围。判定与保存始终包含全部字段和检查点，北极星和护栏按观察期另计。</small>
     </div>`
   const field = box.querySelector('select')
   const trail = box.querySelector('[data-trail]')
@@ -215,7 +215,7 @@ function comparisonResult(panel, report, url, retry, blocked) {
     <div class="dl-between">${blocked ? notice(blocked, 'warn') : tag('可提交独立验收', 'ok')}
       ${retry ? button('retryComparison', '用补证样例复跑 v3', 'primary') : link(url + '&parent=' + enc(report.id), '继续调试')}
       ${blocked ? '' : button('attachReport', '用此报告提交', 'primary')}</div>
-    <small>${prev ? '切换基准只改变查看范围，新增可比单列。提交时仍核对原版和上一轮。' : '按业务编号配对，类型和值均须相同。缺少预期、原输出或候选输出时单列缺证。'}离线对照不会更新合同全期统计。</small>`
+    <small>${prev ? '切换基准只改变查看范围，新增可比单列。提交时仍核对原版和上一轮。' : '按业务编号配对，类型和值均须相同。缺少预期、原输出或候选输出时单列缺证。'}离线对照不会改写观察期的指标。</small>`
 
   // The two sets of verdicts come from the same saved report. A newly
   // observed case is not a fix on the intersection of these two rounds.
@@ -282,7 +282,7 @@ async function comparison(ctx, task, block, next, panel, attach, contract) {
   if (signal.aborted) return
   const target = data.targets.find((t) => t.id === block.target)
   if (data.tenant !== user.tenant || !target || data.protocol !== 'fdg/debug@1') {
-    next.innerHTML = notice('目标或授权范围已变化，请核对合同版本。', 'warn')
+    next.innerHTML = notice('目标或授权范围已变化，请核对指标契约版本。', 'warn')
     return
   }
   const url = 'connections/debug?tenant=' + enc(user.tenant) + '&target=' + enc(target.id)
@@ -396,7 +396,7 @@ export async function evaluateTask(ctx, contract, attach) {
   const id = ctx.parts[2]
   const task = contract.definition.tasks.find((t) => t.id === id)
   const block = task?.modules.find((m) => ['evaluation', 'comparison'].includes(m.type))
-  const back = href(path(contract) + '/' + enc(id), '返回合同', 'ghost')
+  const back = href(path(contract) + '/' + enc(id), '返回契约', 'ghost')
   if (
     !block ||
     !Object.hasOwn(contract.task_actions, id) ||

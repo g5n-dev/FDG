@@ -556,6 +556,26 @@ def blueprint():
     )
 
 
+def outcomes(fde):
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "examples" / "outcomes.json"
+    batch = json.loads(path.read_text(encoding="utf-8"))
+    assert ok(fde.get(API + "/example/outcomes")) == batch
+    return batch
+
+
+def score(fde, c, batch, *, save=False):
+    data = dict(revision=c["revision"], outcomes=batch)
+    preview = ok(fde.post(path(c) + "/outcomes/preview", json=data))
+    if not save:
+        return preview
+    return act(
+        fde, c, "assess", outcomes=batch, preview_digest=preview["preview_digest"]
+    )
+
+
 def test_preview_validates_the_same_contract_without_persisting(team):
     app, fde, ap = team
     url = API + "/preview"
@@ -615,7 +635,7 @@ def test_preview_validates_the_same_contract_without_persisting(team):
         {"weight": 1},
         {"depends": ["T3"]},
         {"reviewer": "fde"},
-        {"clauses": ["C2"]},
+        {"metrics": ["missing"]},
     ):
         invalid = deepcopy(doc)
         invalid["definition"]["tasks"][0].update(changes)
@@ -689,10 +709,10 @@ def test_dsl_example_checks_actions_and_evidence_cascade(team):
     with client_for(app, "auditor") as auditor:
         assert not any(ok(auditor.get(path(c)))["task_actions"].values())
     c = accept(ap, c, 3)
-    from tests.test_debug_workspace import batch
+    from tests.test_debug_workspace import batch as debug_batch
 
     def compare(**fields):
-        body = {**batch(fde), **fields}
+        body = {**debug_batch(fde), **fields}
         return ok(fde.post("/api/debug/runs", json=body))["id"]
 
     attach(4, "debug", compare(), 409)
@@ -736,15 +756,28 @@ def test_dsl_example_checks_actions_and_evidence_cascade(team):
         ),
     )
     assert "周六" not in str(c["events"])
-    c = measure(fde, c, "C1", through=spec["end"], total=12)
+    batch = outcomes(fde)
+    missing = deepcopy(batch)
+    missing["rows"][10]["observed"]["success"] = None
+    c = score(fde, c, missing, save=True)
     assert not c["task_actions"]["T5"] and c["progress"]["weight"] == 60
-    c = measure(fde, c, "C1", through=spec["end"])
-    c = accept(ap, submit(fde, c, 5, checks=spec["tasks"][4]["modules"][2]["items"]), 5)
-    c = submit(fde, c, 6, signer=spec["signatory"], received="2026-04-02")
-    assert c["progress"]["submitted"] == 6 and c["progress"]["weight"] == 85
-    c = accept(ap, c, 6)
+    bad = deepcopy(batch)
+    bad["rows"][8]["observed"]["unauthorized"] = True
+    c = score(fde, c, bad, save=True)
+    assert c["progress"]["report"]["items"][0]["status"] == "pass"
+    assert c["progress"]["report"]["verdict"] == "fail"
+    assert not c["task_actions"]["T5"]
+    assert "未授权改期率" in c["progress"]["tasks"][-1]["blocker"]
+    c = score(fde, c, batch, save=True)
+    c = submit(fde, c, 5, checks=spec["tasks"][4]["modules"][2]["items"])
+    assert c["progress"]["submitted"] == 5 and c["progress"]["weight"] == 60
+    c = accept(ap, c, 5)
     assert c["progress"]["weight"] == 100
     assert c["progress"]["status"] == "demo" and not c["progress"]["fulfilled"]
+    assert not c["progress"]["signed"] and not c["progress"]["verified"]
+    assert "signatory" not in c["definition"]
+    with app.state.connect() as db:
+        assert not db.execute("SELECT 1 FROM delivery_signatures").fetchone()
     c = act(fde, c, "withdraw", task="T3", note="重新检查样本")
     assert c["progress"]["weight"] == 25
     recent_url = path(c) + "/references/T3/evaluation"
@@ -873,3 +906,206 @@ def test_io_baseline_keeps_the_unseen_checkpoint_in_coverage(team):
     assert claim["assessment"] == dict(
         kind="evaluation", passed=1, known=2, total=3, failed=1, unknown=1, errors=0
     )
+
+
+def test_minimal_metric_contract_generates_tasks_and_verifies_without_signature(team):
+    app, fde, ap = team
+    raw = blueprint()["definition"]
+    d = {key: raw[key] for key in ("project", "start", "end", "north_star", "guards")}
+    checked = ok(
+        fde.post(API + "/preview", json=dict(format="fdg.delivery/v1", definition=d))
+    )["definition"]
+    assert checked["number"].startswith("KPI-") and checked["owner"] == "fde"
+    large = dict(d, north_star=dict(d["north_star"], minimum=5001))
+    oversized = dict(format="fdg.delivery/v1", definition=large)
+    assert fde.post(API + "/preview", json=oversized).status_code == 422
+    large["collection"] = "totals"
+    assert (
+        ok(fde.post(API + "/preview", json=oversized))["definition"]["collection"]
+        == "totals"
+    )
+    assert checked["title"] == d["north_star"]["metric"]
+    legacy_step = deepcopy(checked)
+    legacy_step["tasks"][-1]["modules"][0]["stage"] = "handover"
+    response = fde.post(
+        API + "/preview", json=dict(format="fdg.delivery/v1", definition=legacy_step)
+    )
+    assert response.status_code == 422 and "verify" in response.text
+    assert not {"customer", "signatory", "document", "clauses"} & set(checked)
+    assert [t["kind"] for t in checked["tasks"]] == ["work"] * 4 + ["review"]
+    assert all(
+        t["metrics"] == ["success", "unauthorized"]
+        and t["modules"][-1]["type"] == "approval"
+        for t in checked["tasks"]
+    )
+    draft = post(fde, URL, definition=d)
+    assert checked == draft["definition"]
+    assert (
+        ok(fde.get(URL, params={"q": "改期成功率"}))["contracts"][0]["id"]
+        == draft["id"]
+    )
+    c = act(fde, draft, "activate")
+    for i in range(1, 5):
+        c = accept(ap, submit(fde, c, i), i)
+    assert (
+        c["progress"]["report"]["verdict"] == "unknown" and not c["task_actions"]["T5"]
+    )
+    batch = outcomes(fde)
+    c = score(fde, c, batch, save=True)
+    assert c["task_actions"]["T5"] == ["submit"]
+    submit(fde, c, 5, 422, signer="代表", received="2026-04-02")
+    c = accept(ap, submit(fde, c, 5), 5)
+    assert c["progress"]["verified"] and c["progress"]["status"] == "verified"
+    assert not c["progress"]["signed"] and not c["progress"]["fulfilled"]
+    totals = ok(fde.get(API + "?section=overview"))["totals"]
+    assert totals["verified"] == 1 and totals["signed"] == 0
+    # A later adverse write must reopen review even if the main KPI still passes.
+    batch["rows"][9]["observed"]["unauthorized"] = True
+    c = score(fde, c, batch, save=True)
+    assert not c["progress"]["verified"] and c["progress"]["weight"] == 60
+    assert c["events"][0]["detail"]["expired"] == ["T5"]
+    assert not c["task_actions"]["T5"]
+    assert ok(fde.get(API + "?section=overview"))["totals"]["failed"] == 1
+    card = ok(fde.get(URL))["contracts"][0]
+    assert card["verdict"] == "fail" and card["guard_failures"] == 1
+    assert card["metric_value"] > 80 and card["primary"]["threshold"] == 80
+    act(fde, c, "retract", 422, clause="unauthorized", note="不能单独撤回护栏")
+    c = act(fde, c, "retract", note="来源换版，整批重新核对")
+    assert c["progress"]["report"]["verdict"] == "unknown" and not c["measures"]
+    assert score(fde, c, batch, save=True)["measures"]["success"]["revision"] == 3
+
+
+def test_metric_batch_denominators_permissions_preview_and_input_binding(team):
+    app, fde, ap = team
+    spec = blueprint()["definition"]
+    c = act(fde, post(fde, URL, definition=spec), "activate")
+    url = path(c) + "/outcomes/preview"
+    batch = outcomes(fde)
+    batch["rows"][0]["id"] = "PRIVATE-ROW-881"
+
+    def check(client, code, data):
+        response = client.post(url, json=dict(revision=c["revision"], outcomes=data))
+        assert response.status_code == code, response.text
+
+    check(ap, 403, batch)
+    assert ap.get(API + "/example/outcomes").status_code == 403
+    with client_for(app, tenant="hl") as other:
+        check(other, 404, batch)
+    for invalid in (
+        {"success": 1, "unauthorized": False},
+        {"success": True},
+        {"extra": False, "success": True, "unauthorized": False},
+    ):
+        altered = deepcopy(batch)
+        altered["rows"][0]["observed"] = invalid
+        check(fde, 422, altered)
+    check(fde, 422, dict(batch, rows=batch["rows"] * 2))
+    check(fde, 422, dict(batch, through="2026-04-01"))
+    check(fde, 422, dict(batch, rows=[]))
+    partial = score(fde, c, dict(batch, through="2026-03-30"))
+    assert partial["report"]["verdict"] == "unknown"
+    with app.state.connect(write=True):
+        preview = score(fde, c, batch)
+    assert ok(fde.get(path(c)))["revision"] == c["revision"]
+    primary, guard = preview["report"]["items"]
+    assert primary["role"] == "north_star" and primary["numerator"] == 9
+    assert primary["known"] == 11 and primary["total"] == 12
+    assert primary["required_known"] == 11 and primary["target_count"] == 9
+    assert guard["required_known"] == 12 and guard["target_count"] == 0
+    assert guard["role"] == "guard" and guard["numerator"] == 0 and guard["known"] == 12
+    assert preview["report"]["verdict"] == "pass"
+    assert preview["issues"] == [
+        dict(id="R-09", adverse=["success"], missing=[]),
+        dict(id="R-10", adverse=["success"], missing=[]),
+        dict(id="R-12", adverse=[], missing=["success"]),
+    ]
+    changed = deepcopy(batch)
+    changed["rows"][1]["observed"]["unauthorized"] = None
+    unknown = score(fde, c, changed)["report"]
+    assert unknown["verdict"] == "unknown"
+    assert unknown["items"][1]["known"] == 11 and unknown["items"][1]["value"] == 0
+    act(
+        fde,
+        c,
+        "assess",
+        409,
+        outcomes=changed,
+        preview_digest=preview["preview_digest"],
+    )
+    act(fde, c, "assess", 422, outcomes=batch)
+    act(
+        fde,
+        c,
+        "measure",
+        422,
+        clause="success",
+        measure=dict(
+            total=11, known=11, numerator=11, through=spec["end"], reference="manual"
+        ),
+    )
+    payload = dict(
+        operation="preview-2026",
+        revision=c["revision"],
+        action="assess",
+        outcomes=batch,
+        preview_digest=preview["preview_digest"],
+    )
+    recorded = ok(fde.post(path(c), json=payload))
+    assert recorded == ok(fde.post(path(c), json=payload))
+    assert "PRIVATE-ROW-881" not in str(recorded)
+    assert (
+        recorded["measures"]["success"]["rows_digest"]
+        == recorded["measures"]["unauthorized"]["rows_digest"]
+    )
+    assert recorded["measures"]["unauthorized"]["revision"] == 1
+    check(fde, 409, batch)
+    with app.state.connect() as db:
+        for table in ("delivery_operations", "delivery_contracts", "delivery_events"):
+            assert all(
+                "PRIVATE-ROW-881" not in str(tuple(row))
+                for row in db.execute(f"SELECT * FROM {table}")
+            )
+
+
+def test_metric_contract_validation_and_aggregate_only_mode(team):
+    app, fde, ap = team
+    spec = blueprint()["definition"]
+    url = API + "/preview"
+
+    def attempt(d, code=422):
+        result = fde.post(url, json=dict(format="fdg.delivery/v1", definition=d))
+        assert result.status_code == code, result.text
+
+    for edit in (
+        {"north_star": None},
+        {"guards": [spec["north_star"]]},
+        {"guards": [dict(spec["guards"][0], metric="改期成功率")]},
+        {"guards": [dict(spec["guards"][0], unit="秒")]},
+        {"guards": [dict(spec["guards"][0], id="voice")]},
+        {"collection": "arbitrary"},
+        {"signatory": "无关的签署人"},
+    ):
+        attempt({**spec, **edit})
+    for edit in (
+        {"kind": "signoff"},
+        {"metrics": ["success"]},
+        {"depends": []},
+        {"due": spec["end"]},
+    ):
+        d = deepcopy(spec)
+        d["tasks"][-1].update(edit)
+        attempt(d)
+    c = act(fde, post(fde, URL, definition=dict(spec, collection="totals")), "activate")
+    body = dict(revision=c["revision"], outcomes=outcomes(fde))
+    assert fde.post(path(c) + "/outcomes/preview", json=body).status_code == 409
+    c = measure(fde, c, "success", through=spec["end"])
+    assert c["progress"]["report"]["verdict"] == "unknown"
+    c = measure(fde, c, "unauthorized", through=spec["end"], total=10, numerator=1)
+    assert c["progress"]["report"]["verdict"] == "fail"
+    c = measure(fde, c, "unauthorized", through=spec["end"], total=10, numerator=0)
+    assert c["progress"]["report"]["verdict"] == "pass"
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE gold SET source='campaign-unbound' WHERE tenant='jc' AND sample_id='MC-01'"
+        )
+    attempt(spec, 409)

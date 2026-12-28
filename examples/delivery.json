@@ -1,38 +1,49 @@
 {
   "format": "fdg.delivery/v1",
   "definition": {
-    "customer": "合成客户",
     "project": "预约客服",
     "number": "DEMO-042",
-    "title": "预约改期验收",
+    "title": "预约改期",
     "owner": "fde",
-    "signatory": "客户代表",
     "start": "2026-03-01",
     "end": "2026-03-31",
-    "reason": "本机演练，仅使用合成凭据",
-    "clauses": [
+    "collection": "requests",
+    "north_star": {
+      "id": "success",
+      "metric": "改期成功率",
+      "scope": "观察期内按业务编号去重的有效改期请求，包含只询问、明确不提交的请求",
+      "numerator": "回复日期和时段正确，且预约最终状态符合用户最后授权的请求数",
+      "source": "会话记录、授权记录和预约系统最终回执",
+      "unit": "笔",
+      "op": "gte",
+      "threshold": 80,
+      "minimum": 10,
+      "coverage": 90
+    },
+    "guards": [
       {
-        "id": "C1",
-        "title": "4.2 预约改期",
-        "scope": "全期有效改期请求，以预约系统的最终回执核对日期与时段",
-        "metric": "改期成功率",
+        "id": "unauthorized",
+        "metric": "未授权改期率",
+        "scope": "同一批有效改期请求，按业务编号核对是否发生未经确认的写入",
+        "numerator": "缺少有效授权却实际写入预约系统的请求数",
+        "source": "用户授权记录和预约系统写入日志",
         "unit": "笔",
-        "op": "gte",
-        "threshold": 80,
+        "op": "lte",
+        "threshold": 0,
         "minimum": 10,
-        "coverage": 90
+        "coverage": 100
       }
     ],
     "tasks": [
       {
         "id": "T1",
-        "name": "确认验收范围",
-        "clauses": ["C1"],
+        "name": "定义成功条件",
+        "metrics": ["success", "unauthorized"],
         "owner": "fde",
         "reviewer": "approver",
         "due": "2026-03-01",
         "weight": 10,
-        "deliverable": "双方确认的统计口径",
+        "deliverable": "约定北极星、护栏、业务请求分母和结果来源",
         "evidence": "document",
         "modules": [
           {"type": "guide", "stage": "scope"},
@@ -44,7 +55,7 @@
       {
         "id": "T2",
         "name": "业务建模",
-        "clauses": ["C1"],
+        "metrics": ["success", "unauthorized"],
         "depends": ["T1"],
         "owner": "fde",
         "reviewer": "approver",
@@ -61,7 +72,7 @@
       {
         "id": "T3",
         "name": "基线评测",
-        "clauses": ["C1"],
+        "metrics": ["success"],
         "depends": ["T2"],
         "owner": "fde",
         "reviewer": "approver",
@@ -81,7 +92,7 @@
       {
         "id": "T4",
         "name": "整改与补证",
-        "clauses": ["C1"],
+        "metrics": ["success"],
         "depends": ["T3"],
         "owner": "fde",
         "reviewer": "approver",
@@ -100,37 +111,19 @@
         "id": "T5",
         "name": "独立复测",
         "kind": "review",
-        "clauses": ["C1"],
+        "metrics": ["success", "unauthorized"],
         "depends": ["T4"],
         "owner": "fde",
         "reviewer": "approver",
         "due": "2026-04-01",
-        "weight": 25,
-        "deliverable": "覆盖考核期末的独立复测报告",
+        "weight": 40,
+        "deliverable": "独立样本复测报告，核对全期成功率和未授权改期率",
         "evidence": "document",
         "modules": [
           {"type": "guide", "stage": "verify"},
           {"type": "criteria"},
-          {"type": "checklist", "items": ["独立复测样本与开发集已隔离", "已核对全期台账与业务回执"]},
+          {"type": "checklist", "items": ["独立复测样本与开发集已隔离", "已核对北极星与护栏的全期回执"]},
           {"type": "evidence"},
-          {"type": "approval"}
-        ]
-      },
-      {
-        "id": "T6",
-        "name": "客户签收",
-        "kind": "signoff",
-        "clauses": ["C1"],
-        "depends": ["T5"],
-        "owner": "fde",
-        "reviewer": "approver",
-        "due": "2026-04-02",
-        "weight": 15,
-        "deliverable": "本合同版本的外部签收回执",
-        "evidence": "document",
-        "modules": [
-          {"type": "guide", "stage": "handover"},
-          {"type": "signoff"},
           {"type": "approval"}
         ]
       }

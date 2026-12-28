@@ -64,7 +64,7 @@ def seed(app, stage, start, stop):
                 )
                 c = act(c, reviewer, "accept", task=task, note="已独立复核")
             if c["progress"]["accepted"] != stage:
-                raise RuntimeError("压测合同未通过预期任务")
+                raise RuntimeError("压测契约未通过预期任务")
             if target is None:
                 target = f"{URL}/{c['id']}/{c['version']}"
         return target
@@ -108,7 +108,7 @@ async def compare(client, url, count, runs, view):
             for response in responses:
                 response.raise_for_status()
                 if response.headers.get("X-FDG-View") != view:
-                    raise RuntimeError("合同读取未绑定当前登录会话")
+                    raise RuntimeError("契约读取未绑定当前登录会话")
             name = method.__name__
             results[name] = [r.json() for r in responses]
             sizes[name] = sum(len(r.content) for r in responses)
@@ -129,7 +129,7 @@ async def compare(client, url, count, runs, view):
             open=queue["open"],
         )
         if len(index["contracts"]) != count or results["workspace"] != [expected]:
-            raise RuntimeError("两种路径的合同、版本、成员或待办统计不一致")
+            raise RuntimeError("两种路径的契约、版本、成员或待办统计不一致")
         page, summary = results["first_page"]
         if (
             page["contracts"] != index["contracts"][:24]
@@ -211,7 +211,7 @@ CLICK = """async action => {
     const detail = action === 'detail';
     const link = '[data-contracts] article a[href^="#delivery/contract/"]';
     const source = document.querySelector(detail ? link : 'a[href="#delivery/contracts"].btn');
-    const ready = detail ? '[data-task-row="T6"]' : link;
+    const ready = detail ? '[data-task-row="T5"]' : link;
     if (!source) throw Error('missing ' + action + ' control');
     return await new Promise((resolve, reject) => {
         let start;
@@ -277,7 +277,7 @@ async def measure_browser(app, args):
                         if action == "detail":
                             text = await page.locator(".dl-root").inner_text()
                             valid = (
-                                row["tasks"] == 6
+                                row["tasks"] == 5
                                 and row["requests"] == 1
                                 and f"PERF-{count - 1:05}" in text
                             )
@@ -318,11 +318,11 @@ def main():
     if args.contracts is None:
         args.contracts = [1000] if args.browser else [1, 100, 1000]
     if args.contracts != sorted(set(args.contracts)) or args.contracts[0] < 1:
-        parser.error("合同数须为严格递增的正整数")
+        parser.error("契约数须为严格递增的正整数")
     if args.runs < 1 or not 1 <= args.concurrency <= 32:
         parser.error("轮次必须为正数，并发用户数应在 1 到 32 之间")
     if args.browser and len(args.contracts) != 1:
-        parser.error("浏览器复测每次只指定一个合同规模")
+        parser.error("浏览器复测每次只指定一个契约规模")
     with TemporaryDirectory(prefix="fdg-delivery-") as tmp:
         if args.browser:
             os.environ["FDG_FRONTEND"] = "next"

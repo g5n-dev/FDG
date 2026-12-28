@@ -35,7 +35,7 @@ from .delivery_store import (
     today,
 )
 
-router = APIRouter(prefix="/api/delivery", tags=["合同、任务与进度"])
+router = APIRouter(prefix="/api/delivery", tags=["指标契约、任务与复测"])
 router.include_router(delivery_work.router)
 router.include_router(delivery_site.router)
 router.include_router(delivery_promotion.router)
@@ -71,15 +71,20 @@ def init(db):
 
 class Blueprint(Strict):
     format: Literal["fdg.delivery/v1"]
-    definition: model.Definition
+    definition: model.Contract
 
 
 class Save(Command):
-    definition: model.Definition
+    definition: model.Contract
     id: Key | None = None
     version: Version | None = None
     revision: Version | None = None
     revise: bool = False
+
+
+class OutcomePreview(Strict):
+    revision: Version
+    outcomes: model.Outcomes
 
 
 class Action(Command):
@@ -88,6 +93,7 @@ class Action(Command):
         "activate",
         "discard",
         "measure",
+        "assess",
         "retract",
         "submit",
         "accept",
@@ -98,6 +104,12 @@ class Action(Command):
     task: Key | None = None
     clause: Key | None = None
     measure: model.Measure | None = None
+    outcomes: model.Outcomes | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    preview_digest: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$", exclude_if=lambda v: v is None
+    )
     evidence: model.Evidence | None = None
     note: str = Field(default="", max_length=500)
 
@@ -113,7 +125,7 @@ def _get(db, u, ident, version):
         (u["tenant"], ident, version, u["mode"]),
     ).fetchone()
     if not row:
-        raise HTTPException(404, "合同版本不存在或不在授权范围。")
+        raise HTTPException(404, "契约版本不存在或不在授权范围。")
     return _read(row)
 
 
@@ -127,12 +139,12 @@ def _owner(db, u, contract):
             (u["tenant"], owner),
         ).fetchone()
         if active:
-            raise HTTPException(403, "只有合同负责人可执行此操作。")
+            raise HTTPException(403, "只有契约负责人可执行此操作。")
 
 
 def _check(contract, revision):
     if contract["revision"] != revision:
-        raise HTTPException(409, "合同或任务已变化，请刷新后核对最新依据。")
+        raise HTTPException(409, "契约或任务已变化，请刷新后核对最新依据。")
 
 
 def _update(db, u, c, action, detail):
@@ -156,7 +168,7 @@ def _update(db, u, c, action, detail):
             c["revision"],
         ),
     ).rowcount:
-        raise HTTPException(409, "合同已被更新。")
+        raise HTTPException(409, "契约已被更新。")
     c.update(revision=c["revision"] + 1, updated_at=at)
     record(
         db,
@@ -187,9 +199,15 @@ def _view(db, u, c, *, summary=False, people=None):
     )
     result = {k: c[k] for k in allowed}
     spec = c["definition"]
-    result.update(
-        {k: spec[k] for k in ("title", "customer", "project", "owner", "start", "end")}
-    )
+    result.update({k: spec[k] for k in ("title", "project", "owner", "start", "end")})
+    result["customer"] = spec.get("customer", "")
+    if "north_star" in spec:
+        result["metric_contract"] = True
+        if goal := spec.get("north_star"):
+            result["primary"] = {
+                k: goal[k] for k in ("id", "metric", "threshold", "op")
+            }
+            result["guard_count"] = len(spec["guards"])
     if c["state"] in ("active", "archived"):
         progress = c["runtime"].get("frozen") or model.progress(db, u, c, people=people)
         if summary:
@@ -219,6 +237,17 @@ def _view(db, u, c, *, summary=False, people=None):
             result["unavailable"] = progress["report"]["unavailable"]
             result["metrics_passed"] = progress["report"]["passed"]
             result["metrics_total"] = len(progress["report"]["items"])
+            if "north_star" in spec:
+                report = progress["report"]
+                result["verdict"] = report["verdict"]
+                if report["items"]:
+                    first = report["items"][0]
+                    result["metric_value"] = first["value"]
+                    result["metric_unit"] = first["unit"]
+                    result["metric_label"] = first["label"]
+                    result["guard_failures"] = sum(
+                        x["status"] == "fail" for x in report["items"][1:]
+                    )
         else:
             result["progress"] = progress
     if not summary:
@@ -229,7 +258,7 @@ def _view(db, u, c, *, summary=False, people=None):
         }
         result["events"] = events(db, u["tenant"], "contract", c["id"], c["version"])
         result["measures"] = c["runtime"].get("measures", {})
-        if c["state"] == "draft" and spec.get("voice"):
+        if c["state"] == "draft" and (spec.get("voice") or "north_star" in spec):
             result["preview"] = model.metrics(db, u["tenant"], spec, c["runtime"])
     return result
 
@@ -271,7 +300,9 @@ def _summaries(db, u, query, args, *, cursor=None, batch_size=128):
 
 
 def _totals(contracts):
-    totals = dict(active=0, drafts=0, pending=0, overdue=0, signed=0)
+    totals = dict(
+        active=0, drafts=0, pending=0, overdue=0, signed=0, verified=0, failed=0
+    )
     for item in contracts:
         if item["state"] == "draft":
             totals["drafts"] += 1
@@ -280,6 +311,8 @@ def _totals(contracts):
             totals["pending"] += item["mine"]
             totals["overdue"] += item["progress"]["overdue"]
             totals["signed"] += int(item["progress"]["fulfilled"])
+            totals["verified"] += int(item["progress"].get("verified", False))
+            totals["failed"] += int(not item["demo"] and item.get("verdict") == "fail")
     return totals
 
 
@@ -297,7 +330,7 @@ def directory(
     """Seek by the last authorized edition. Always search before limiting the page."""
     human(u, "fde", "approver", "auditor")
     if (after is None) != (version is None):
-        raise HTTPException(422, "请同时提供上一页末尾的合同与版本。")
+        raise HTTPException(422, "请同时提供上一页末尾的契约与版本。")
     cursor = _get(db, u, after, version) if after else None
     query = _LIST + (_CURRENT if current else "")
     args = [u["tenant"], u["mode"]]
@@ -305,8 +338,9 @@ def directory(
         # SQLite's built-in lower() only covers ASCII. Treat % and _ literally.
         db.create_function("fdg_fold", 1, str.casefold, deterministic=True)
         query += """ AND instr(fdg_fold(json_extract(definition,'$.title') || ' ' ||
-            number || ' ' || json_extract(definition,'$.customer') || ' ' ||
-            json_extract(definition,'$.project')), ?) > 0"""
+            number || ' ' || coalesce(json_extract(definition,'$.customer'),'') || ' ' ||
+            json_extract(definition,'$.project') || ' ' ||
+            coalesce(json_extract(definition,'$.north_star.metric'),'')), ?) > 0"""
         args.append(q.strip().casefold())
     if state in ("draft", "active", "archived", "discarded"):
         query += " AND state=?"
@@ -354,6 +388,8 @@ def index(
     human(u, "fde", "approver", "auditor")
     voice: list[dict] = []
     if section in ("all", "editor") and u["mode"] == "full" and u["role"] == "fde":
+        from .voice import METRICS
+
         for row in db.execute(
             """SELECT payload FROM voice_contracts v WHERE tenant=? AND version=(
             SELECT max(version) FROM voice_contracts x WHERE x.tenant=v.tenant AND x.project_id=v.project_id)
@@ -376,6 +412,20 @@ def index(
                     )
                 }
             )
+            if section == "editor":
+                voice[-1].update(
+                    min_calls=doc["min_calls"],
+                    min_coverage=doc["min_coverage"],
+                    goals=[
+                        dict(
+                            label=METRICS[g["key"]][0],
+                            unit=METRICS[g["key"]][1],
+                            op=METRICS[g["key"]][2],
+                            threshold=g["threshold"],
+                        )
+                        for g in [doc["north_star"], *doc["guards"]]
+                    ],
+                )
     contracts: list[dict] = []
     args = (u["tenant"], u["mode"])
     if section == "overview":
@@ -498,7 +548,24 @@ def references(
 
 def _prepare(db, u, definition):
     tenant = u["tenant"]
-    spec = definition.model_dump()
+    spec = definition.model_dump(by_alias=True)
+    primary = None
+    if "north_star" in spec:
+        primary = (
+            spec["north_star"]["metric"] if spec["north_star"] else "语音项目北极星"
+        )
+        spec["title"] = spec["title"] or primary
+        spec["owner"] = spec["owner"] or u["id"]
+        if spec["north_star"]:
+            spec["collection"] = spec["collection"] or "requests"
+        if not spec["number"]:
+            identity = [
+                spec["project"],
+                spec["north_star"]["id"],
+                primary,
+                spec["start"],
+            ]
+            spec["number"] = "KPI-" + stamp(identity)[:12].upper()
     person(db, tenant, spec["owner"], "fde")
     if spec.get("voice"):
         if u["mode"] != "full":
@@ -510,11 +577,16 @@ def _prepare(db, u, definition):
         )
         if not reviewer:
             raise HTTPException(409, "本租户尚无可用的独立业务审批人。")
-        clauses = [x["id"] for x in spec["clauses"]] + (
+        clauses = [x["id"] for x in model.goals(spec)] + (
             ["voice"] if spec.get("voice") else []
         )
         spec["tasks"] = model.template(
-            spec["start"], spec["end"], spec["owner"], reviewer, clauses
+            spec["start"],
+            spec["end"],
+            spec["owner"],
+            reviewer,
+            clauses,
+            primary=primary,
         )
     return dsl.expand(spec)
 
@@ -524,7 +596,7 @@ def example(u=U):
     human(u, "fde")
     path = Path(__file__).resolve().parents[1] / "examples" / "delivery.json"
     return Blueprint.model_validate_json(path.read_bytes()).model_dump(
-        exclude_unset=True
+        exclude_unset=True, by_alias=True
     )
 
 
@@ -532,6 +604,13 @@ def example(u=U):
 def comparison_example(u=U):
     human(u, "fde")
     return dict(baseline_version="v1", records=dsl.EXAMPLE_CASES)
+
+
+@router.get("/example/outcomes")
+def outcomes_example(u=U):
+    human(u, "fde")
+    path = Path(__file__).resolve().parents[1] / "examples" / "outcomes.json"
+    return model.Outcomes.model_validate_json(path.read_bytes())
 
 
 @router.post("/preview", dependencies=[Depends(pooled_read)])
@@ -551,10 +630,10 @@ def _save(db, u, body):
         _owner(db, u, previous)
         _check(previous, body.revision)
         if any(
-            spec[k] != previous["definition"][k]
+            spec.get(k) != previous["definition"].get(k)
             for k in ("project", "customer", "number")
         ):
-            raise HTTPException(409, "合同编号、客户和所属项目已经绑定，请另建合同。")
+            raise HTTPException(409, "标识、所属项目和契约类型已绑定，请新建定义。")
         if not body.revise:
             if previous["state"] != "draft":
                 raise HTTPException(409, "已冻结版本只能发起修订。")
@@ -567,7 +646,7 @@ def _save(db, u, body):
                 (tenant, body.id),
             ).fetchone()
         ):
-            raise HTTPException(409, "请从生效版发起修订，同一合同只能保留一份草案。")
+            raise HTTPException(409, "请从生效版发起修订，同一契约只能保留一份草案。")
         ident = body.id
         version = db.execute(
             "SELECT max(version)+1 FROM delivery_contracts WHERE tenant=? AND id=?",
@@ -581,10 +660,10 @@ def _save(db, u, body):
             "SELECT 1 FROM delivery_contracts WHERE tenant=? AND number=? AND state!='discarded'",
             (tenant, spec["number"]),
         ).fetchone():
-            raise HTTPException(409, "该合同编号已登记，请在原合同内修订。")
+            raise HTTPException(409, "该编号已登记，请在原契约内修订。")
         ident = uid("dc_")
         version = 1
-        key = tenant, spec["customer"], spec["project"]
+        key = tenant, spec.get("customer", ""), spec["project"]
         db.execute(
             "INSERT OR IGNORE INTO delivery_projects VALUES(?,?,?,?,?)",
             (tenant, uid("dp_"), *key[1:], now()),
@@ -666,11 +745,69 @@ def _activate(db, u, c):
     )
 
 
+def _compute_outcomes(db, u, c, batch):
+    _owner(db, u, c)
+    spec = c["definition"]
+    if c["state"] != "active" or spec.get("collection") != "requests":
+        raise HTTPException(409, "请从按业务请求评测的生效指标契约核对回执。")
+    if not spec["start"] <= batch.through <= min(today(), spec["end"]):
+        raise HTTPException(422, "统计截止日须在观察期内且不晚于今天。")
+    measures, issues = model.aggregate(spec, batch)
+    history = c["runtime"].get("measure_versions", {})
+    for key, measure in measures.items():
+        measure.update(actor=u["id"], revision=history.get(key, 0) + 1)
+    report = model.metrics(db, u["tenant"], spec, dict(measures=measures))
+    # Bind the unrounded counts, input rows and live revision to this actor.
+    # Only the digest and per-metric totals enter the durable records.
+    digest = stamp([u["tenant"], u["id"], _receipt(c), batch.model_dump(), report])
+    return measures, dict(report=report, issues=issues, preview_digest=digest)
+
+
+@router.post(
+    "/contracts/{ident}/{version}/outcomes/preview",
+    dependencies=[Depends(pooled_read)],
+)
+def preview_outcomes(ident: str, version: Version, body: OutcomePreview, u=U, db=DB):
+    human(u, "fde")
+    c = _get(db, u, ident, version)
+    _check(c, body.revision)
+    _, preview = _compute_outcomes(db, u, c, body.outcomes)
+    return preview
+
+
+def _assess(db, u, c, body):
+    if not body.outcomes or not body.preview_digest:
+        raise HTTPException(422, "请先预览本次回执和指标判定。")
+    measures, preview = _compute_outcomes(db, u, c, body.outcomes)
+    if preview["preview_digest"] != body.preview_digest:
+        raise HTTPException(409, "回执或判定依据已变化，请重新预览。")
+    runtime = c["runtime"]
+    prior = runtime.get("measures", {})
+    if all(
+        key in prior
+        and all(prior[key].get(k) == v for k, v in measure.items() if k != "revision")
+        for key, measure in measures.items()
+    ):
+        raise HTTPException(409, "本批回执已登记。")
+    runtime["measures"] = measures
+    runtime["measure_versions"] = {
+        key: value["revision"] for key, value in measures.items()
+    }
+    return dict(measures=measures, verdict=preview["report"]["verdict"])
+
+
 def _measure(u, c, body):
     definition = c["definition"]
     runtime = c["runtime"]
-    if body.clause not in {x["id"] for x in definition["clauses"]}:
-        raise HTTPException(422, "请指定本合同的手工核验条款，语音指标由原项目计算。")
+    if definition.get("collection") == "requests":
+        if body.action == "measure":
+            raise HTTPException(422, "本版按请求评测，请提交同一批业务回执。")
+        if body.clause or not body.note or not runtime.get("measures"):
+            raise HTTPException(422, "撤回整批回执需填写原因，不能单独移除护栏。")
+        runtime.pop("measures")
+        return dict(note=body.note, batch=True)
+    if body.clause not in {x["id"] for x in model.goals(definition)}:
+        raise HTTPException(422, "请指定本版本可手工核验的指标，语音指标由原项目计算。")
     current = runtime.setdefault("measures", {})
     history = runtime.setdefault("measure_versions", {})
     item = body.measure
@@ -726,7 +863,7 @@ def _task_action(db, u, c, body, progress):
         if body.action == "withdraw":
             human(u, "fde")
             if u["id"] not in (c["definition"]["owner"], task["owner"]):
-                raise HTTPException(403, "只有执行人或合同负责人可以撤回。")
+                raise HTTPException(403, "只有执行人或契约负责人可以撤回。")
             if key not in proofs:
                 raise HTTPException(409, "该任务没有可撤回的凭据。")
         else:
@@ -737,6 +874,8 @@ def _task_action(db, u, c, body, progress):
                 raise HTTPException(409, task["blocker"] or "当前没有可验收的交付物。")
         if body.action == "accept":
             proofs[key]["accepted"] = dict(actor=u["id"], at=now(), note=body.note)
+            if task["kind"] == "review" and "north_star" in c["definition"]:
+                runtime.pop("reopened", None)
             if task["kind"] == "signoff":
                 runtime.pop("reopened", None)
                 detail["external_receipt"] = proofs[key]["proof"]["reference"]
@@ -762,9 +901,12 @@ def _act(db, u, c, body):
         c["state"] = "discarded"
         return _update(db, u, c, action, dict(note=body.note))
     if c["state"] != "active":
-        raise HTTPException(409, "请在当前生效的合同版本上办理。")
+        raise HTTPException(409, "请在当前生效的契约版本上办理。")
     progress = model.progress(db, u, c)
-    if action in ("measure", "retract"):
+    if action == "assess":
+        detail = _assess(db, u, c, body)
+        progress = model.progress(db, u, c)
+    elif action in ("measure", "retract"):
         _owner(db, u, c)
         detail = _measure(u, c, body)
         progress = model.progress(db, u, c)

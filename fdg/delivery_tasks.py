@@ -1,17 +1,19 @@
-"""Frozen task graphs, clause-level denominators and evidence-derived progress."""
+"""Metric contracts, frozen task graphs and evidence-derived progress."""
 
 from datetime import date, timedelta
 from decimal import Decimal
+from math import ceil, floor
 from typing import Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import Field, model_validator
+from pydantic import Discriminator, Field, Tag, model_validator
 
 from . import delivery_dsl as dsl
 from .delivery_evidence import resolve
 from .delivery_store import Day, Key, Strict, Text, Version, person, stamp, today
 
 Code = Annotated[str, Field(pattern=r"^[A-Za-z0-9_\-]{1,40}$")]
+MAX_OUTCOMES = 5000
 
 
 class Voice(Strict):
@@ -93,6 +95,98 @@ class Definition(Strict):
         return self
 
 
+class Goal(Strict):
+    """A rate over unique business requests. True means the numerator occurred."""
+
+    id: Code
+    metric: Key
+    scope: Text
+    numerator: Text
+    source: Text
+    unit: Key = "笔"
+    op: Literal["gte", "lte"]
+    threshold: float = Field(ge=0, le=100)
+    minimum: int = Field(ge=1, le=10**9)
+    coverage: float = Field(ge=0, le=100)
+
+
+class MetricTask(Task):
+    # The legacy task schema and retry digest must keep their original field order.
+    clauses: list[Code] = Field(alias="metrics", min_length=1, max_length=6)
+    kind: Literal["work", "review"] = "work"
+
+
+class MetricDefinition(Strict):
+    project: Key
+    number: Key | None = None
+    title: Key | None = None
+    owner: Key | None = None
+    start: Day
+    end: Day
+    collection: Literal["requests", "totals"] | None = None
+    north_star: Goal | None = None
+    guards: list[Goal] = Field(default_factory=list, max_length=5)
+    voice: Voice | None = None
+    tasks: list[MetricTask] = Field(default_factory=list, max_length=60)
+    reason: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def check(self):
+        if date.fromisoformat(self.end) == date.max:
+            raise ValueError("须为期末独立复测预留日期")
+        if date.fromisoformat(self.start) > date.fromisoformat(self.end):
+            raise ValueError("观察期结束日早于开始日")
+        if self.voice:
+            if self.north_star or self.guards or self.collection:
+                raise ValueError("语音项目直接读取绑定版本的北极星和护栏，不能另填目标")
+            if not self.number:
+                raise ValueError("请沿用语音来源的指标编号")
+        elif self.north_star is None:
+            raise ValueError("请定义一个北极星指标")
+        else:
+            goals = [self.north_star, *self.guards]
+            if self.collection != "totals":
+                if len({g.unit for g in goals}) != 1:
+                    raise ValueError("同批回执应使用同一单位，分母不同请改用逐项汇总")
+                if any(g.minimum > MAX_OUTCOMES for g in goals):
+                    raise ValueError("逐笔评测上限为 5,000 笔，超过上限请使用逐项汇总")
+            ids = {goal.id for goal in goals}
+            names = {goal.metric.casefold() for goal in goals}
+            if len(ids) != len(goals) or len(names) != len(goals) or "voice" in ids:
+                raise ValueError("北极星和护栏的标识、名称须各自唯一，voice 为保留标识")
+        for task in self.tasks:
+            date.fromisoformat(task.due)
+        return self
+
+
+def _schema(value):
+    if (
+        isinstance(value, Definition)
+        or isinstance(value, dict)
+        and "signatory" in value
+    ):
+        return "legacy"
+    return "metrics"
+
+
+Contract = Annotated[
+    Annotated[MetricDefinition, Tag("metrics")] | Annotated[Definition, Tag("legacy")],
+    Discriminator(_schema),
+]
+
+
+def goals(definition):
+    if "north_star" not in definition:
+        return definition["clauses"]
+    if definition.get("voice"):
+        return []
+    return [definition["north_star"], *definition["guards"]]
+
+
+def bindings(task):
+    return task["metrics"] if "metrics" in task else task["clauses"]
+
+
 class Evidence(Strict):
     kind: Literal[
         "document",
@@ -130,8 +224,92 @@ class Measure(Strict):
         return self
 
 
-def template(start, end, owner, reviewer, clauses):
+class Outcome(Strict):
+    id: Key
+    observed: dict[Code, bool | None] = Field(min_length=1, max_length=6)
+
+
+class Outcomes(Strict):
+    through: Day
+    reference: Text
+    rows: list[Outcome] = Field(min_length=1, max_length=MAX_OUTCOMES)
+
+    @model_validator(mode="after")
+    def unique_requests(self):
+        date.fromisoformat(self.through)
+        if len({row.id for row in self.rows}) != len(self.rows):
+            raise ValueError("业务编号重复，须核对原始回执后再评测")
+        return self
+
+
+def aggregate(definition, batch):
+    """Score a shared population. Unknown observations stay in its denominator."""
+    targets = {g["id"]: g for g in goals(definition)}
+    if len({g["unit"] for g in targets.values()}) != 1:
+        raise HTTPException(422, "批量评测须使用相同的样本单位，其他情况请逐项登记。")
+    known = dict.fromkeys(targets, 0)
+    hits = dict.fromkeys(targets, 0)
+    issues = []
+    for n, row in enumerate(batch.rows, 1):
+        if row.observed.keys() != targets.keys():
+            raise HTTPException(422, f"第 {n} 笔须覆盖所有指标，缺证请填 null。")
+        missing, adverse = [], []
+        for key, goal in targets.items():
+            value = row.observed[key]
+            if value is None:
+                missing.append(key)
+                continue
+            known[key] += 1
+            hits[key] += int(value)
+            if value != (goal["op"] == "gte"):
+                adverse.append(key)
+        if missing or adverse:
+            issues.append(dict(id=row.id, missing=missing, adverse=adverse))
+    digest = stamp(sorted((row.id, sorted(row.observed.items())) for row in batch.rows))
+    measures = {
+        key: dict(
+            reference=batch.reference,
+            through=batch.through,
+            total=len(batch.rows),
+            known=known[key],
+            numerator=hits[key],
+            rows_digest=digest,
+        )
+        for key in targets
+    }
+    return measures, issues
+
+
+def template(start, end, owner, reviewer, clauses, *, primary=None):
     first, last = date.fromisoformat(start), date.fromisoformat(end)
+    steps = [
+        ("确认合同与验收范围", 10, "work", "双方确认的条款与验收口径", "scope"),
+        ("业务系统与数据建模", 15, "work", "租户业务映射、字段与用例", "data"),
+        ("基线评测", 15, "work", "基线评测报告与缺证清单", "baseline"),
+        ("整改与补证", 20, "work", "整改版本及补证回执", "improve"),
+        ("独立复测", 25, "review", "逐条复核合同期报告及护栏", "verify"),
+        ("客户签收", 15, "signoff", "客户代表签收凭据编号", "handover"),
+    ]
+    if primary:
+        steps = [
+            ("定义成功条件", 10, "work", f"核对{primary}的分子、分母和护栏", "scope"),
+            (
+                "对齐业务回执",
+                15,
+                "work",
+                "按业务编号去重，核对数据来源和缺证规则",
+                "data",
+            ),
+            ("测量基线", 15, "work", "固定金标与版本，区分失败和缺证", "baseline"),
+            ("整改与回归", 20, "work", "按同一批业务请求核对改进和护栏退化", "improve"),
+            (
+                "独立复测",
+                40,
+                "review",
+                "检查留出样本、观察期北极星及全部护栏",
+                "verify",
+            ),
+        ]
     return [
         dict(
             id=f"T{i}",
@@ -144,27 +322,21 @@ def template(start, end, owner, reviewer, clauses):
             due=(first + timedelta(days=(last - first).days * (i - 1) // 4)).isoformat()
             if i <= 4
             else (last + timedelta(days=i - 4)).isoformat(),
-            clauses=clauses,
+            **{"metrics" if primary else "clauses": clauses},
             depends=[f"T{i - 1}"] if i > 1 else [],
             evidence="document" if i == 6 else "any",
             modules=[
                 {"type": "guide", "stage": stage},
-                *([{"type": "criteria"}] if stage in ("scope", "verify") else []),
+                *(
+                    [{"type": "criteria"}]
+                    if primary or stage in ("scope", "verify")
+                    else []
+                ),
                 {"type": "signoff" if kind == "signoff" else "evidence"},
                 {"type": "approval"},
             ],
         )
-        for i, (name, weight, kind, result, stage) in enumerate(
-            [
-                ("确认合同与验收范围", 10, "work", "双方确认的条款与验收口径", "scope"),
-                ("业务系统与数据建模", 15, "work", "租户业务映射、字段与用例", "data"),
-                ("基线评测", 15, "work", "基线评测报告与缺证清单", "baseline"),
-                ("整改与补证", 20, "work", "整改版本及补证回执", "improve"),
-                ("独立复测", 25, "review", "逐条复核合同期报告及护栏", "verify"),
-                ("客户签收", 15, "signoff", "客户代表签收凭据编号", "handover"),
-            ],
-            1,
-        )
+        for i, (name, weight, kind, result, stage) in enumerate(steps, 1)
     ]
 
 
@@ -190,7 +362,7 @@ def graph(tasks):
 
 def validate(db, tenant, definition):
     tasks = definition["tasks"]
-    clauses = {c["id"] for c in definition["clauses"]}
+    clauses = {c["id"] for c in goals(definition)}
     if definition.get("voice"):
         clauses.add("voice")
     if sum(t["weight"] for t in tasks) != 100:
@@ -199,11 +371,11 @@ def validate(db, tenant, definition):
     for t in tasks:
         dsl.modules(t)
         if (
-            not set(t["clauses"]) <= clauses
-            or len(set(t["clauses"])) != len(t["clauses"])
+            not set(bindings(t)) <= clauses
+            or len(set(bindings(t))) != len(bindings(t))
             or len(set(t["depends"])) != len(t["depends"])
         ):
-            raise HTTPException(422, "任务的条款或前置项缺失或重复。")
+            raise HTTPException(422, "关联指标或前置任务缺失或重复。")
         if t["evidence"] == "voice_job" and not definition.get("voice"):
             raise HTTPException(422, "指定语音评测凭据的任务须先引用相应语音合同。")
         if t["owner"] == t["reviewer"]:
@@ -216,6 +388,20 @@ def validate(db, tenant, definition):
         person(db, tenant, ident, "fde")
     for ident in {t["reviewer"] for t in tasks}:
         person(db, tenant, ident, "approver")
+    if "north_star" in definition:
+        review = ordered[-1]
+        if (
+            review["kind"] != "review"
+            or any(t["kind"] != "work" for t in ordered[:-1])
+            or len(parents[review["id"]]) != len(tasks) - 1
+            or set(bindings(review)) != clauses
+            or review["due"] <= definition["end"]
+        ):
+            raise HTTPException(
+                422,
+                "最后须有一项独立复测，汇集全部任务、覆盖北极星与所有护栏，截止日在观察期之后。",
+            )
+        return
     if (
         len(tasks) < 2
         or any(t["kind"] != "work" for t in ordered[:-2])
@@ -335,7 +521,7 @@ def voice_metrics(db, tenant, definition):
 def metrics(db, tenant, definition, runtime):
     items = [
         manual_metric(c, runtime.get("measures", {}).get(c["id"]), definition["end"])
-        for c in definition["clauses"]
+        for c in goals(definition)
     ]
     cycle = None
     demo = False
@@ -362,7 +548,7 @@ def metrics(db, tenant, definition, runtime):
         reason = "全期指标未全部达标或缺少覆盖期末的证据"
     if not reason and cycle and cycle["status"] != "pass":
         reason = "最新整改复测未通过或仍在补样，请核对新增复测结果"
-    return dict(
+    report = dict(
         items=items,
         cycle=cycle,
         demo=demo,
@@ -371,6 +557,40 @@ def metrics(db, tenant, definition, runtime):
         passed=sum(x["status"] == "pass" for x in items),
         unavailable=bool(error),
     )
+    if "north_star" in definition:
+        # Keep the legacy report byte-for-byte stable. Its digest is part of
+        # each saved review. Only metric contracts carry a metric verdict.
+        for i, item in enumerate(items):
+            item["role"] = "north_star" if i == 0 else "guard"
+            # Explain the boundary as counts for a fixed population. Never
+            # use rounded percentages, or treat missing evidence as a miss.
+            if item["clause"] != "voice":
+                coverage = Decimal(str(item["coverage"])) * item["total"] / 100
+                target = Decimal(str(item["threshold"])) * item["known"] / 100
+                item["required_known"] = max(item["minimum"], ceil(coverage))
+                item["target_count"] = (ceil if item["op"] == "gte" else floor)(target)
+        failed = [item for item in items if item["status"] == "fail"]
+        if failed and not error:
+            report["blocker"] = "、".join(
+                ("北极星" if x["role"] == "north_star" else "护栏")
+                + "「"
+                + x["label"]
+                + "」未达标"
+                for x in failed
+            )
+        elif not ready and not error and today() > definition["end"]:
+            missing = [
+                x["label"]
+                for x in items
+                if x["status"] == "unknown" or not x["complete"]
+            ]
+            report["blocker"] = (
+                "全期指标未全部达标，请补齐" + "、".join(missing) + "的证据"
+            )
+        report["verdict"] = (
+            "fail" if failed else "pass" if report["ready"] else "unknown"
+        )
+    return report
 
 
 def progress(db, u, contract, *, report=None, people=None):
@@ -459,9 +679,10 @@ def progress(db, u, contract, *, report=None, people=None):
             }
         )
     count = len(ordered)
-    signoff = bool(
+    completed = bool(
         count and len(accepted) == count and report["ready"] and weight == 100
     )
+    metric_contract = "north_star" in definition
     next_steps = [r["id"] for r in rows if r["state"] not in ("accepted", "blocked")]
     return dict(
         tasks=rows,
@@ -477,15 +698,16 @@ def progress(db, u, contract, *, report=None, people=None):
         next=next_steps,
         invalid=invalid,
         report=report,
-        signed=signoff,
-        fulfilled=signoff and not report["demo"],
+        signed=completed and not metric_contract,
+        fulfilled=completed and not report["demo"] and not metric_contract,
+        **({"verified": completed and not report["demo"]} if metric_contract else {}),
         status="demo"
-        if signoff and report["demo"]
-        else "signed"
-        if signoff
+        if completed and report["demo"]
+        else ("verified" if metric_contract else "signed")
+        if completed
         else "recheck"
         if invalid or runtime.get("reopened")
-        else "awaiting_signoff"
+        else ("awaiting_review" if metric_contract else "awaiting_signoff")
         if count and rows[-1]["state"] in ("ready", "submitted")
         else "active",
     )

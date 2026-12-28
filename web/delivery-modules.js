@@ -17,18 +17,21 @@ import {
   download,
 } from './delivery-ui.js'
 
+import { isMetric, goals, bound } from './delivery-metrics.js'
+
 const format = 'fdg.delivery/v1'
 const encode = (definition) => JSON.stringify({ format, definition }, null, 2)
 export const exportDsl = (c) =>
   download(encode(c.definition), 'FDG-' + c.id + '-v' + c.version + '.json', 'application/json')
 
 function criteria(spec, task) {
-  const rows = task.clauses.map((id) => {
+  const rows = bound(task).map((id) => {
     if (id === 'voice' && spec.voice) return '语音合同 v' + spec.voice.version + ' · 全期指标及护栏'
-    const c = spec.clauses.find((x) => x.id === id)
+    const c = goals(spec).find((x) => x.id === id)
+    const role = isMetric(spec) ? (spec.north_star?.id === id ? '北极星' : '护栏') : id
     return c
-      ? `${c.id} · ${c.metric} ${c.op === 'gte' ? '≥' : '≤'} ${c.threshold}%　可判 ≥ ${c.minimum} ${c.unit}　覆盖 ≥ ${c.coverage}%`
-      : id + ' · 条款待核对'
+      ? `${role} · ${c.metric} ${c.op === 'gte' ? '≥' : '≤'} ${c.threshold}%　可判 ≥ ${c.minimum} ${c.unit}　覆盖 ≥ ${c.coverage}%`
+      : id + ' · 指标待核对'
   })
   return `<div class="dl-criteria">${rows.map((x) => `<div>${e(x)}</div>`).join('')}</div>`
 }
@@ -102,7 +105,7 @@ const stages = {
     title: '独立复测并核对全期指标',
     steps: [
       '使用未参与调优的独立样本，按冻结规则检查成功率、覆盖率和保护指标。',
-      '在下方登记全期统计。开发集结果单列，缺少全期证据时先补证。涉及线上实验须独立审批并核对恢复回执。',
+      '在指标区核对全期证据。开发集结果单列，缺少回执时先补证。涉及线上实验须独立审批并核对恢复回执。',
     ],
     links: [
       ['insights', '评测与分析'],
@@ -151,7 +154,7 @@ const catalog = {
       ),
   },
   criteria: {
-    name: '验收条款',
+    name: '指标口径',
     fields: (_, spec, task) => criteria(spec, task),
     summary: (spec, task) => criteria(spec, task),
   },
@@ -217,7 +220,7 @@ export const submissionFields = (ctx, spec, task) =>
 export function moduleEditor(task) {
   const items = task.modules.find((m) => m.type === 'checklist')?.items || []
   return `<fieldset class="dl-stack"><legend>任务页面</legend>
-    <label><input type="checkbox" data-criteria ${task.modules.some((m) => m.type === 'criteria') ? 'checked' : ''}> 展示关联条款的指标与门槛</label>
+    <label><input type="checkbox" data-criteria ${task.modules.some((m) => m.type === 'criteria') ? 'checked' : ''}> 展示关联指标与门槛</label>
     <label class="field">提交前核对清单（可选，每行一项，最多 12 项）<textarea rows="2" data-list>${e(items.join('\n'))}</textarea></label>
     <small>${task.modules
       .filter((m) => !['criteria', 'checklist'].includes(m.type))
@@ -284,7 +287,7 @@ export function editDsl(ctx, spec, original, back) {
     ${head('交付 DSL', 'fdg.delivery/v1　·　校验不会写入数据，应用后仍需保存草稿。', button('cancelDsl', '取消编辑', 'ghost') + button('previewDsl', '校验并预览') + button('applyDsl', '应用到表单', 'primary'))}
     <div class="dl-dsl-columns">
       <div class="dl-stack">
-        <div class="dl-between"><label for="dl-source"><b>合同定义</b> · <span role="status" data-result></span></label>
+        <div class="dl-between"><label for="dl-source"><b>契约定义</b> · <span role="status" data-result></span></label>
         <div class="dl-tools">${original ? '' : button('exampleDsl', '填入示例')}${button('fileDsl', '导入 JSON')}</div></div>
         <input type="file" accept=".json,application/json" hidden data-file>
         <textarea id="dl-source" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
@@ -305,8 +308,8 @@ export function editDsl(ctx, spec, original, back) {
     current = null
     apply.disabled = true
     status.textContent = '尚未校验'
-    target.innerHTML = `<h3>任务页面预览</h3><p class="muted">校验后可切换任务，查看条款、清单和凭据字段。</p>
-      ${notice('未填写 tasks 或使用空数组时，系统按考核期生成六项任务。')}`
+    target.innerHTML = `<h3>任务页面预览</h3><p class="muted">校验后可切换任务，核对指标、清单和凭据字段。</p>
+      ${notice('定义 north_star 和 guards。省略 tasks 时，系统按观察期生成五项任务，最后一项为独立复测。')}`
   }
   source.value = encode(spec)
   source.oninput = reset
@@ -351,7 +354,7 @@ export function editDsl(ctx, spec, original, back) {
       original &&
       ['customer', 'number', 'project'].some((k) => doc.definition[k] !== original.definition[k])
     )
-      throw Error('合同编号、客户和所属项目已绑定，请在原定义上修改。')
+      throw Error('标识、所属项目和契约类型已绑定，请在原定义上修改。')
     preview(ctx, target, doc.definition, source)
     current = doc.definition
     status.textContent = '校验通过 · 尚未保存'

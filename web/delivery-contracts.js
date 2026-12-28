@@ -26,6 +26,16 @@ import {
 } from './delivery-ui.js'
 import { evaluateTask } from './delivery-evaluate.js'
 import {
+  isMetric,
+  newGoal,
+  goals,
+  bound,
+  metricForm,
+  metricResults,
+  displayValue,
+  outcomesPage,
+} from './delivery-metrics.js'
+import {
   editDsl,
   exportDsl,
   moduleEditor,
@@ -74,7 +84,7 @@ function checks(label, name, items, selected) {
 }
 
 function taskEditor(ctx, t, spec, opened) {
-  const clauses = spec.clauses.map((x) => [x.id, x.title])
+  const clauses = goals(spec).map((x) => [x.id, isMetric(spec) ? x.metric : x.title])
   if (spec.voice) clauses.unshift(['voice', '语音合同全期指标'])
   return `<details class="dl-box" data-task="${e(t.id)}" data-kind="${e(t.kind)}" ${opened ? 'open' : ''}>
     <summary>${e(t.id)}　${e(t.name || '新增任务')} <small>${e(kinds[t.kind])} · ${e(t.weight)}% · ${e(ctx.person(t.owner))}</small></summary>
@@ -95,7 +105,7 @@ function taskEditor(ctx, t, spec, opened) {
     )}
     ${textarea('deliverable', '交付物与验收要求', t.deliverable, 'required maxlength="500" rows="2"')}
     ${moduleEditor(t)}
-    ${checks('支持条款', 'clauses', clauses, t.clauses)}
+    ${checks(isMetric(spec) ? '关联指标' : '支持条款', 'clauses', clauses, bound(t))}
     ${checks(
       '前置任务 · 全部验收后才可提交',
       'depends',
@@ -125,9 +135,24 @@ function readEditor(form, spec) {
       modules: readModules(x, spec.tasks[i]),
       ...fields(x),
       depends: picked('depends'),
-      clauses: picked('clauses'),
+      [isMetric(spec) ? 'metrics' : 'clauses']: picked('clauses'),
     }
   })
+  if (isMetric(spec)) {
+    const [north_star, ...guards] = [...form.querySelectorAll('[data-goal]')].map((node) => ({
+      id: node.dataset.goal,
+      ...fields(node),
+    }))
+    return {
+      ...spec,
+      ...values,
+      number: values.number || null,
+      title: values.title || null,
+      north_star: north_star || null,
+      guards,
+      tasks,
+    }
+  }
   return { ...spec, ...values, clauses, tasks }
 }
 const nextId = (prefix, items) =>
@@ -136,10 +161,11 @@ const nextId = (prefix, items) =>
 export async function editContract(ctx) {
   const { parts, route, index, user, get, main, actions, root, safe, send, finish } = ctx
   const [id, version] = parts
-  const original = route === 'new' ? null : await get('/contracts/' + enc(id) + '/' + enc(version))
+  const original =
+    route === 'new' || route === 'legacy' ? null : await get('/contracts/' + enc(id) + '/' + enc(version))
   const revise = route === 'revise'
   if (original && original.state !== (revise ? 'active' : 'draft'))
-    return main(notice('该版本已冻结或不可编辑，请返回合同管理核对。'))
+    return main(notice('该版本已冻结或不可编辑，请返回指标契约列表核对。'))
   const blank = (id) => ({
     id,
     title: '',
@@ -153,21 +179,36 @@ export async function editContract(ctx) {
   })
   let spec = original
     ? structuredClone(original.definition)
-    : {
-        title: '',
-        project: '',
-        number: '',
-        customer: '',
-        signatory: '',
-        start: index.today,
-        end: day(index.today, 30),
-        reason: '首次登记',
-        document: '',
-        owner: user.id,
-        voice: null,
-        clauses: [blank('C1')],
-        tasks: [],
-      }
+    : route !== 'legacy'
+      ? {
+          title: '',
+          project: '',
+          number: '',
+          start: index.today,
+          end: day(index.today, 30),
+          owner: user.id,
+          north_star: newGoal('success', true),
+          guards: [],
+          tasks: [],
+          reason: '',
+          voice: null,
+          collection: 'requests',
+        }
+      : {
+          title: '',
+          project: '',
+          number: '',
+          customer: '',
+          signatory: '',
+          start: index.today,
+          end: day(index.today, 30),
+          reason: '首次登记',
+          document: '',
+          owner: user.id,
+          voice: null,
+          clauses: [blank('C1')],
+          tasks: [],
+        }
   if (revise) spec.reason = ''
   const binding = () =>
     spec.voice
@@ -185,35 +226,51 @@ export async function editContract(ctx) {
       }
       spec.start = v.start_date
       spec.end = v.end_date
-      if (spec.clauses.length === 1 && !spec.clauses[0].title && !spec.clauses[0].metric) spec.clauses = []
-    } else if (!spec.clauses.length) spec.clauses = [blank('C1')]
+    }
+    if (isMetric(spec)) {
+      spec.north_star = v ? null : newGoal('success', true)
+      spec.guards = []
+      spec.collection = v ? null : 'requests'
+      for (const t of spec.tasks) t.metrics = [v ? 'voice' : 'success']
+      return
+    }
+    if (v && spec.clauses.length === 1 && !spec.clauses[0].title && !spec.clauses[0].metric)
+      spec.clauses = []
+    else if (!v && !spec.clauses.length) spec.clauses = [blank('C1')]
     for (const t of spec.tasks)
       t.clauses = [...new Set([...t.clauses.filter((x) => x !== 'voice'), ...(v ? ['voice'] : [])])]
   }
   if (parts[0] && route === 'new') {
     if (!preselected || (version && String(preselected.version) !== version))
-      return main(notice('语音合同已换版或不可用，请从当前版本进入交付工作台。'))
+      return main(notice('语音指标已换版或不可用，请从当前版本进入交付工作台。'))
     const matches = index.contracts.filter(
       (x) => x.number === preselected.contract_no && ['draft', 'active'].includes(x.state),
     )
     if (matches.length) {
-      main(`<section class="panel dl-stack">${head('该合同已登记', '请在已有合同上继续建模或发起修订。', href('contracts', '合同列表'))}
-        ${matches.map((x) => `<div class="dl-line">${badge(x.state)}${href(path(x), x.title + ' · ' + x.number + ' v' + x.version)}<span>${e(x.customer)} · ${e(x.project)}</span></div>`).join('')}</section>`)
+      main(`<section class="panel dl-stack">${head('该指标契约已登记', '请在已有版本上继续建模或发起修订。', href('contracts', '契约列表'))}
+        ${matches.map((x) => `<div class="dl-line">${badge(x.state)}${href(path(x), x.title + ' · ' + x.number + ' v' + x.version)}<span>${x.customer ? e(x.customer) + ' · ' : ''}${e(x.project)}</span></div>`).join('')}</section>`)
       return
     }
     useVoice(preselected)
   }
   const form = () => root.querySelector('[data-editor]')
+  let generation = 0
   const read = () => {
     spec = readEditor(form(), spec)
   }
-  const current = () => [...form().querySelectorAll('details[open]')].map((x) => x.dataset.task)
+  const current = () => [...form().querySelectorAll('details[open][data-task]')].map((x) => x.dataset.task)
   const locked = 'required maxlength="128" readonly'
   function paint(open = [], anchor = '') {
     const v = binding()
+    const metric = isMetric(spec)
     const voices = index.voice.filter((x) => !original || x.contract_no === spec.number)
     const total = spec.tasks.reduce((v, t) => v + Number(t.weight), 0)
     main(`<form data-editor class="dl-stack">
+    ${
+      metric
+        ? `<section class="panel dl-stack">${head(revise ? '修订指标契约' : original ? '编辑指标与任务' : '定义指标契约', '用一个北极星衡量业务结果。护栏单独判定，覆盖不足时保留未知。', button('editDsl', '编辑 DSL') + href(original ? path(original) : 'contracts', '返回', 'ghost'))}
+      ${metricForm(spec, members(ctx, 'fde'), original, voices, v)}</section>`
+        : `
     <section class="panel dl-stack">${head(revise ? '创建修订版' : original ? '编辑合同与任务' : '登记交付合同', revise ? '沿用任务定义，重新核实全部证据和签收。旧版继续有效至新版启用。' : '草稿可修改。启用时冻结条款、人员、任务依赖和验收权重。', button('editDsl', '编辑 DSL') + href(original ? path(original) : 'contracts', '返回', 'ghost'))}
     ${voices.length ? select('voice', '引用语音合同（可选）', [['', '通用合同 · 按条款登记全期统计'], ...voices.map((x) => [x.project_id, x.contract_no + ' · ' + x.name + ' v' + x.version + (x.demo ? ' · 演练' : '')])], v?.project_id || '', 'data-voice') : ''}
     ${v ? notice((v.demo ? '演练合同，结果不计正式履约。' : '') + v.clause) : spec.voice ? notice('语音合同已换版，请选择最新可用版本。', 'warn') : ''}
@@ -224,15 +281,18 @@ export async function editContract(ctx) {
     ${input('reason', '登记或变更原因', spec.reason, 'text', 'required maxlength="500"')}</div></section>
     <section class="panel dl-stack">${head('验收条款', '每条指标分别核对可判量、覆盖率和原始分数。', button('addClause', '＋ 增加条款'))}
     ${v ? tag('语音全期指标与护栏 · 从原项目读取', 'ok') : ''}
-    ${spec.clauses.map(clauseEditor).join('')}</section>
-    <section class="panel dl-stack" data-builder>${head('任务建模', spec.tasks.length ? '前置任务可并行。复测必须汇集全部交付，签收排在期末之后。' : '首次保存时生成以下六项任务，启用前可逐项调整。', spec.tasks.length ? button('addTask', '＋ 新增任务') : '')}
+    ${spec.clauses.map(clauseEditor).join('')}</section>`
+    }
+    <section class="panel dl-stack" data-builder>${head('任务建模', metric ? '用任务检查指标的证据链。所有任务最终汇入独立复测。' : spec.tasks.length ? '前置任务可并行。复测必须汇集全部交付，签收排在期末之后。' : '首次保存时生成以下六项任务，启用前可逐项调整。', spec.tasks.length ? button('addTask', '＋ 新增任务') : metric ? button('generateTasks', '预览生成的任务') : '')}
     ${
       spec.tasks.length
         ? `<div data-weight>${tag('合计 ' + total + '% / 100%', total === 100 ? 'ok' : 'warn')}</div>
       ${spec.tasks.map((t) => taskEditor(ctx, t, spec, open.includes(t.id))).join('')}`
-        : `<div class="dl-template">${['确认范围', '业务建模', '基线评测', '整改补证', '独立复测', '客户签收'].map((x, i) => `<div><b>${x}</b><small>${[10, 15, 15, 20, 25, 15][i]}%</small></div>`).join('')}</div>`
+        : metric
+          ? `<div class="dl-template dl-five">${['定义成功条件', '对齐业务回执', '测量基线', '整改与回归', '独立复测'].map((x, i) => `<div><b>${x}</b><small>${[10, 15, 15, 20, 40][i]}%</small></div>`).join('')}</div>`
+          : `<div class="dl-template">${['确认范围', '业务建模', '基线评测', '整改补证', '独立复测', '客户签收'].map((x, i) => `<div><b>${x}</b><small>${[10, 15, 15, 20, 25, 15][i]}%</small></div>`).join('')}</div>`
     }
-    </section><div class="dl-save"><span>${spec.tasks.length ? '保存后可核对并启用' : '编号、客户与项目保存后绑定'}</span><button type="submit" class="primary">${original || spec.tasks.length ? '保存草稿' : '保存并生成任务'}</button></div></form>`)
+    </section><div class="dl-save"><span>${spec.tasks.length ? '保存后可核对并启用' : metric ? '保存前也可预览任务，不写入数据' : '编号、客户与项目保存后绑定'}</span><button type="submit" class="primary">${original || spec.tasks.length ? '保存草稿' : '保存并生成任务'}</button></div></form>`)
     if (ctx.signal.aborted) return
     const editor = form()
     if (anchor) editor.querySelector(anchor)?.scrollIntoView({ block: 'center' })
@@ -242,6 +302,7 @@ export async function editContract(ctx) {
       paint(current())
     })
     editor.oninput = (ev) => {
+      generation++
       if (ev.target.name === 'weight') {
         const sum = [...editor.querySelectorAll('[name=weight]')].reduce(
           (v, input) => v + Number(input.value),
@@ -266,8 +327,8 @@ export async function editContract(ctx) {
       safe(async () => {
         read()
         if (spec.start > spec.end) throw Error('请核对考核期开始与结束日期。')
-        if (!spec.voice && !spec.clauses.length) throw Error('请至少填写一条验收条款。')
-        if (spec.tasks.some((t) => !t.clauses.length)) throw Error('每个任务都需要关联验收条款。')
+        if (!spec.voice && !goals(spec).length) throw Error('请先定义指标。')
+        if (spec.tasks.some((t) => !bound(t).length)) throw Error('每个任务都需要关联指标。')
         const saved = await send('/contracts', {
           definition: spec,
           ...(original ? { ...keys(original), revise } : {}),
@@ -275,6 +336,18 @@ export async function editContract(ctx) {
         if (!ctx.signal.aborted) finish('草稿已保存，尚未启用', path(saved))
       }, ev.submitter)
     }
+  }
+  actions.generateTasks = async () => {
+    if (!form().reportValidity()) return
+    read()
+    const editor = form()
+    const ticket = generation
+    const body = { format: 'fdg.delivery/v1', definition: spec }
+    const result = await ctx.api('/api/delivery/preview', { method: 'POST', body })
+    if (ctx.signal.aborted || editor !== form()) return
+    if (ticket !== generation) throw Error('指标已修改，请重新预览生成的任务。')
+    spec = result.definition
+    paint([], '[data-builder]')
   }
   actions.editDsl = () => {
     read()
@@ -287,6 +360,16 @@ export async function editContract(ctx) {
   }
   actions.addClause = () => {
     read()
+    if (isMetric(spec)) {
+      let n = 1
+      while (goals(spec).some((g) => g.id === 'guard' + n)) n++
+      const id = 'guard' + n
+      spec.guards.push({ ...newGoal(id), unit: spec.north_star.unit })
+      for (const t of spec.tasks) t.metrics.push(id)
+      paint(current(), `[data-goal="${id}"]`)
+      form().querySelector(`[data-goal="${id}"] [name=metric]`).focus()
+      return
+    }
     const id = nextId('C', spec.clauses)
     spec.clauses.push(blank(id))
     for (const task of spec.tasks) task.clauses.push(id)
@@ -294,6 +377,12 @@ export async function editContract(ctx) {
   }
   actions.removeClause = (id) => {
     read()
+    if (isMetric(spec)) {
+      spec.guards = spec.guards.filter((g) => g.id !== id)
+      for (const t of spec.tasks) t.metrics = t.metrics.filter((m) => m !== id)
+      paint(current(), '[data-goal]')
+      return
+    }
     if (!spec.voice && spec.clauses.length <= 1) throw Error('请保留至少一条验收口径。')
     spec.clauses = spec.clauses.filter((c) => c.id !== id)
     for (const task of spec.tasks) task.clauses = task.clauses.filter((x) => x !== id)
@@ -331,13 +420,6 @@ export async function editContract(ctx) {
   paint()
 }
 
-// Preserve the side of the threshold. 89.9999% must never read as 90% passed.
-function displayedMeasure(value, threshold, digits = 3) {
-  if (value == null) return '—'
-  const rounded = Number(value.toFixed(digits))
-  return Math.sign(rounded - threshold) === Math.sign(value - threshold) ? format(rounded) : String(value)
-}
-
 function previewMeasure(form, clause, contract, today) {
   const result = form.querySelector('[data-estimate]')
   function refresh() {
@@ -353,7 +435,7 @@ function previewMeasure(form, clause, contract, today) {
     const missing = []
     const score = known ? (100 * numerator) / known : null
     const coverage = total ? (100 * known) / total : null
-    const percent = (rate, target) => (rate == null ? '不可计算' : displayedMeasure(rate, target, 2) + '%')
+    const percent = (rate, target) => (rate == null ? '不可计算' : displayValue(rate, target) + '%')
     const op = clause.op === 'gte' ? '≥' : '≤'
     if (known < clause.minimum) missing.push('可判量还差 ' + (clause.minimum - known) + ' ' + clause.unit)
     if (coverage === null || coverage < clause.coverage) missing.push('覆盖率不足')
@@ -378,9 +460,9 @@ function measureList(ctx, c, items, editable) {
       const measured = measures[x.clause]
       const clause = definition.clauses.find((f) => f.id === x.clause)
       return `<div class="dl-fact"><div><b>${e(x.label)}</b> ${badge(x.status)}<small>${clause ? e(clause.title) + ' · ' + e(clause.scope) : '语音合同 v' + definition.voice.version + ' · 全期'}</small></div>
-      <div><strong>${displayedMeasure(x.value, x.threshold)}${x.value != null ? e(x.unit) : ''}</strong><small>目标 ${x.op === 'gte' ? '≥' : '≤'} ${e(x.threshold)}${e(x.unit)}</small></div>
+      <div><strong>${displayValue(x.value, x.threshold, 3)}${x.value != null ? e(x.unit) : ''}</strong><small>目标 ${x.op === 'gte' ? '≥' : '≤'} ${e(x.threshold)}${e(x.unit)}</small></div>
       <div><b>${x.numerator == null ? '' : e(x.numerator) + ' / '}${e(x.known)} 可判</b><small>总计 ${x.total} ${e(clause?.unit || '通')} · 最少 ${x.minimum}</small></div>
-      <div><b>覆盖 ${x.total ? displayedMeasure((x.known * 100) / x.total, x.coverage) + '%' : '—'}</b><small>要求 ≥ ${x.coverage}%</small></div>
+      <div><b>覆盖 ${x.total ? displayValue((x.known * 100) / x.total, x.coverage, 3) + '%' : '—'}</b><small>要求 ≥ ${x.coverage}%</small></div>
       ${editable && clause ? `<div class="dl-tools">${button('measure:' + x.clause, '登记统计')}${measured ? button('retract:' + x.clause, '撤回', 'ghost') : ''}</div>` : ''}
       ${measured ? `<small class="dl-wide">依据 ${e(measured.reference)} · 第 ${measured.revision} 版 · 截至 ${e(measured.through)} ${x.complete ? '' : ' · 尚未覆盖期末'}</small>` : ''}
     </div>`
@@ -389,12 +471,18 @@ function measureList(ctx, c, items, editable) {
 }
 
 function summaryPanel(ctx, c, report, owner) {
+  const metric = isMetric(c.definition)
   const cycle = report.cycle
   const obs = cycle?.observation?.north_star
-  return `<section class="panel dl-stack" id="dl-measures">${head('全期指标与证据', '逐项按原始分数比较。可判量或覆盖率不足时保留待核实。', badge(report.ready ? 'pass' : report.items.some((x) => x.status === 'fail') ? 'fail' : 'unknown'))}
-    ${report.demo ? notice('来源为演练项目，签收演练不会计入正式履约。', 'warn') : ''}
+  const editBatch = metric && owner && c.definition.collection === 'requests'
+  const controls = editBatch
+    ? href('outcomes/' + enc(c.id) + '/' + c.version, '按回执评测', 'primary') +
+      (report.items.some((x) => x.reference) ? button('retract', '撤回整批', 'ghost') : '')
+    : ''
+  return `<section class="panel dl-stack" id="dl-measures">${head(metric ? '北极星与护栏' : '全期指标与证据', '逐项核对分母、覆盖率和原始分数。指标结果与任务进度分别计算。', badge(report.verdict || (report.ready ? 'pass' : report.items.some((x) => x.status === 'fail') ? 'fail' : 'unknown')) + controls)}
+    ${report.demo ? notice(metric ? '演练项目，独立复测结果单列。' : '来源为演练项目，签收演练不会计入正式履约。', 'warn') : ''}
     ${report.blocker ? notice(report.blocker, 'warn') : ''}
-    ${measureList(ctx, c, report.items, owner)}
+    ${metric ? metricResults(report, c.definition, { edit: owner }) : measureList(ctx, c, report.items, owner)}
     ${
       cycle
         ? `<div class="dl-notice"><b>最近整改复测窗口</b>　${badge(cycle.status)} ${obs ? e(obs.label) + ' ' + format(obs.value) + e(obs.unit) + ' · ' + obs.known + ' / ' + obs.total + ' 可判' : ''}
@@ -443,7 +531,7 @@ function taskRows(ctx, c) {
       <div><div class="dl-tools"><b>${e(t.name)}</b>${t.state ? badge(t.state) : tag(kinds[t.kind])}${t.overdue ? tag('逾期', 'bad') : ''}</div>
       <p>${e(t.deliverable)}</p>${summary}
       <small>${e(person(t.owner))} 执行 → ${e(person(t.reviewer))} 验收　·　${e(t.due)} 截止</small>
-      <small>${e(t.id)} · ${t.depends.length ? '前置 ' + e(t.depends.join('、')) : '无前置'} · 条款 ${e(t.clauses.join('、'))} · ${e(proofKinds[t.evidence])}</small>
+      <small>${e(t.id)} · ${t.depends.length ? '前置 ' + e(t.depends.join('、')) : '无前置'} · 指标 ${e(bound(t).join('、'))} · ${e(proofKinds[t.evidence])}</small>
       ${t.blocker || t.returned ? `<p class="dl-risk">${e(t.blocker || t.returned)}</p>` : ''}
       ${
         proof
@@ -466,16 +554,18 @@ function exportProgress(c, person) {
   const rows = [
     ['#', plain(c.title), '·', plain(c.number), 'v' + c.version].join(' '),
     '',
-    [plain(c.customer), plain(c.project), c.start + ' 至 ' + c.end, status[c.state], status[p.status]].join(
-      ' · ',
-    ),
+    [plain(c.customer), plain(c.project), c.start + ' 至 ' + c.end, status[c.state], status[p.status]]
+      .filter(Boolean)
+      .join(' · '),
     '负责人 ' +
       plain(person(c.owner)) +
       ' · 版本修订 ' +
       c.revision +
       ' · 导出时间 ' +
       new Date().toISOString(),
-    ...(p.report.demo ? ['演练数据，仅供验证流程，未计入正式履约。'] : []),
+    ...(p.report.demo
+      ? [c.metric_contract ? '演练数据，未计入正式复测。' : '演练数据，仅供验证流程，未计入正式履约。']
+      : []),
     ...(c.state === 'archived' ? ['历史版本，按归档时的进度展示。'] : []),
     '',
     '执行 ' +
@@ -490,7 +580,7 @@ function exportProgress(c, person) {
       p.overdue +
       ' 项',
     '',
-    p.report.blocker || '全期指标满足约定',
+    plain(p.report.blocker || '全期指标满足约定'),
     '已验收 ' + p.accepted + ' 项 · 阻塞 ' + p.blocked + ' 项 · 下一步 ' + (p.next.join('、') || '无'),
     ...(p.report.cycle
       ? [
@@ -508,8 +598,10 @@ function exportProgress(c, person) {
       (x) =>
         '- ' +
         [
+          x.role === 'north_star' ? '北极星' : x.role === 'guard' ? '护栏' : '',
           x.label,
-          format(x.value) + x.unit,
+          displayValue(x.value, x.threshold, 3) + x.unit,
+          x.numerator != null ? '分子 ' + x.numerator : '',
           '阈值 ' + (x.op === 'gte' ? '≥' : '≤') + x.threshold + x.unit,
           '可判 ' + x.known + '/' + x.total,
           '至少 ' + x.minimum + ' · 最低覆盖率 ' + x.coverage + '%',
@@ -656,15 +748,18 @@ export async function contractPage(ctx) {
   const owner =
     user.role === 'fde' &&
     (user.id === spec.owner || !index.members.some((m) => m.id === spec.owner && m.role === 'fde'))
+  const metric = isMetric(spec)
+  if (ctx.route === 'outcomes')
+    return owner ? outcomesPage(ctx, c) : main(notice('仅负责人可登记业务回执。', 'warn'))
   const draft = c.state === 'draft'
   const route = enc(id) + '/' + version
-  const buttons = [href('contracts', '合同列表', 'ghost')]
+  const buttons = [href('contracts', metric ? '契约列表' : '合同列表', 'ghost')]
   if (user.role === 'fde') buttons.push(button('exportDsl', '导出 DSL'))
   if (p) buttons.push(button('export', '导出进度'))
   if (draft && owner)
     buttons.push(
       button('discard', '废弃草稿', 'ghost'),
-      href('edit/' + route, '编辑合同与任务', ''),
+      href('edit/' + route, metric ? '编辑指标与任务' : '编辑合同与任务', ''),
       button('activate', '启用本版', 'primary'),
     )
   if (c.state === 'active' && owner && !all.some((x) => x.state === 'draft'))
@@ -675,10 +770,11 @@ export async function contractPage(ctx) {
   const weight = spec.tasks.reduce((v, t) => v + t.weight, 0)
   main(`<section class="panel dl-stack">
     <div class="dl-between"><div class="dl-tools">${badge(c.state === 'active' ? p.status : c.state)} <small>${e(c.number)} · v${c.version}</small></div><div class="dl-tools">${buttons.join('')}</div></div>
-    <div><h2 class="dl-title">${e(c.title)}</h2><p>${e(c.customer)}　/　${e(c.project)}</p></div>
-    <div class="dl-meta"><span>考核期 <b>${e(c.start)} 至 ${e(c.end)}</b></span><span>负责人 <b>${e(person(c.owner))}</b></span><span>客户代表 <b>${e(spec.signatory)}</b></span></div>
+    <div><h2 class="dl-title">${e(c.title)}</h2><p>${c.customer ? e(c.customer) + '　/　' : ''}${e(c.project)}</p></div>
+    <div class="dl-meta"><span>观察期 <b>${e(c.start)} 至 ${e(c.end)}</b></span><span>负责人 <b>${e(person(c.owner))}</b></span>${spec.signatory ? `<span>客户代表 <b>${e(spec.signatory)}</b></span>` : ''}</div>
     ${spec.document ? `<small>商务台账 · ${e(spec.document)}</small>` : ''}
     ${all.length > 1 ? `<div class="dl-tools">${all.map((x) => href(path(x), 'v' + x.version + ' ' + status[x.state], x.version === c.version ? 'primary' : 'ghost')).join('')}</div>` : ''}</section>
+    ${metric && report ? summaryPanel(ctx, c, report, c.state === 'active' && owner) : ''}
     ${
       p
         ? metrics([
@@ -691,7 +787,7 @@ export async function contractPage(ctx) {
             ],
             ['验收进度', p.weight + '%', p.accepted + ' 项通过 · 计划应验收 ' + p.planned + '%', p.weight],
             [
-              '合同指标',
+              '指标达标数',
               report.unavailable ? '待核实' : report.passed + ' / ' + report.items.length,
               report.ready ? '全期达标' : report.blocker,
             ],
@@ -707,15 +803,20 @@ export async function contractPage(ctx) {
             ],
           ])
         : notice(
-            '版本说明 · ' + spec.reason + '。共 ' + spec.tasks.length + ' 项任务，权重 ' + weight + '%。',
+            (spec.reason ? '版本说明 · ' + spec.reason + '。' : '') +
+              '共 ' +
+              spec.tasks.length +
+              ' 项任务，权重 ' +
+              weight +
+              '%。',
           )
     }
     ${c.state === 'archived' ? notice('历史版本保留归档时的进度，仅供追溯。') : ''}
     ${p?.invalid.length ? notice('依据变化，已暂停计入 ' + p.invalid.join('、') + ' 的进度，请重新核实。', 'warn') : ''}
     <section class="panel dl-stack">${head(draft ? '任务模型' : '交付任务', '所有前置任务通过后才能提交。执行人提交，指定验收人独立核验。', draft && owner ? href('edit/' + route, '编辑任务', 'ghost') : '')}
     ${taskRows(ctx, c)}</section>
-    ${report ? summaryPanel(ctx, c, report, c.state === 'active' && owner) : ''}
-    ${draft && spec.clauses.length ? `<section class="panel dl-stack"><h2>条款口径</h2>${spec.clauses.map((x) => `<div><b>${e(x.title)} · ${e(x.metric)} ${x.op === 'gte' ? '≥' : '≤'} ${x.threshold}%</b><p>${e(x.scope)} · 最少 ${x.minimum} ${e(x.unit)} · 覆盖率 ≥ ${x.coverage}%</p></div>`).join('')}</section>` : ''}
+    ${!metric && report ? summaryPanel(ctx, c, report, c.state === 'active' && owner) : ''}
+    ${draft && spec.clauses?.length ? `<section class="panel dl-stack"><h2>条款口径</h2>${spec.clauses.map((x) => `<div><b>${e(x.title)} · ${e(x.metric)} ${x.op === 'gte' ? '≥' : '≤'} ${x.threshold}%</b><p>${e(x.scope)} · 最少 ${x.minimum} ${e(x.unit)} · 覆盖率 ≥ ${x.coverage}%</p></div>`).join('')}</section>` : ''}
     <details class="panel"><summary>进度记录 · ${c.events.length} 条</summary>${timeline(c.events, person)}</details>`)
   const focus = parts[2]
   if (focus && !ctx.signal.aborted) {
@@ -742,7 +843,7 @@ export async function contractPage(ctx) {
   }
   actions.activate = () =>
     dialog(
-      '启用交付合同',
+      metric ? '启用指标契约' : '启用交付合同',
       `<p>确认冻结 ${e(c.number)} v${c.version} 的 ${spec.tasks.length} 项任务与 ${weight}% 权重。启用后原版将归档，新版须重新提交全部凭据。</p>`,
       () => perform({ action: 'activate' }),
       '确认启用',
@@ -774,21 +875,25 @@ export async function contractPage(ctx) {
   }
   actions.retract = (clause) =>
     dialog(
-      '撤回条款统计',
-      notice('复测及签收结果将重新核实。', 'warn') + note(),
+      clause ? '撤回指标统计' : '撤回整批回执',
+      notice(
+        metric ? '北极星与护栏将重新核对，相关的复测结果失效。' : '复测及签收结果将重新核实。',
+        'warn',
+      ) + note(),
       (v) => perform({ action: 'retract', clause, ...v }),
       '撤回',
     )
   actions.measure = (id) => {
-    const x = spec.clauses.find((row) => row.id === id)
+    const x = goals(spec).find((row) => row.id === id)
     const m = c.measures[id] || {}
     const form = dialog(
       '登记全期累计统计',
-      `<p>${e(x.title)} · ${e(x.metric)} · ${e(x.scope)}</p>
+      `<p>${e(x.title || x.id)} · ${e(x.metric)} · ${e(x.scope)}</p>
+      ${x.numerator ? `<p>分子 · ${e(x.numerator)}</p><small>依据 · ${e(x.source)}</small>` : ''}
       ${grid(number('total', '总量（' + x.unit + '）', m.total), number('known', '可判量', m.known), number('numerator', '符合指标条件的数量', m.numerator))}
       ${dueInput('through', '自考核期起累计至', c.end < index.today ? c.end : index.today)}${input('reference', '统计凭据编号')}
       <div data-estimate class="dl-estimate" role="status" aria-live="polite"></div>
-      <small>预览仅供核对，以保存后的原始分数判定为准。重新登记将触发复测与签收重验。</small>`,
+      <small>预览仅供核对，以保存后的原始分数判定为准。重新登记会触发独立复测。</small>`,
       (v) =>
         perform({
           action: 'measure',

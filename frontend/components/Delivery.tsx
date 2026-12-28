@@ -93,7 +93,8 @@ function Agenda({ index, user }: { index: Directory; user: User }) {
                 <div>
                   <strong>{task.name}</strong>
                   <small>
-                    {c.customer} · {c.number} v{c.version} · {c.title}
+                    {c.customer ? c.customer + ' · ' : ''}
+                    {c.number} v{c.version} · {c.title}
                   </small>
                 </div>
                 <div>
@@ -223,7 +224,7 @@ export default function Delivery({ api, user, hash, go, toast, refresh }: Worksp
           </div>
         ) : (
           <p role="status" className="muted">
-            正在核对全部生效合同的交付日程…
+            正在核对全部生效契约的交付日程…
           </p>
         ))}
       <div ref={host} />

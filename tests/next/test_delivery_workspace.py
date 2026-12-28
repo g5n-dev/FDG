@@ -85,7 +85,7 @@ def test_agenda_includes_my_tasks_outside_the_first_page(
     view(page, fdg_url, "/tasks")
     expect(page.locator("[data-contracts] article")).to_have_count(24)
     expect(page.locator("[data-contracts]")).not_to_contain_text("CT-A")
-    expect(page.get_by_text("正在核对全部生效合同的交付日程…")).to_be_visible()
+    expect(page.get_by_text("正在核对全部生效契约的交付日程…")).to_be_visible()
     assert len(pending_reads) == 1
     pending_reads.pop().continue_()
     agenda = page.get_by_role("region", name="交付日程")

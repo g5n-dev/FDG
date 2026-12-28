@@ -124,6 +124,7 @@ ONBOARDING = [
     "manual/10-replay.md",
     "manual/11-delivery.md",
     "examples/delivery.json",
+    "examples/outcomes.json",
     "manual/01-data.md",
     "scripts/replay_demo.py",
 ]
@@ -251,6 +252,7 @@ ENTRYPOINTS = [
     "web/delivery-contracts.js",
     "web/delivery-evaluate.js",
     "web/delivery-mappings.js",
+    "web/delivery-metrics.js",
     "web/delivery-modules.js",
     "web/delivery-ui.js",
     "web/delivery-work.js",

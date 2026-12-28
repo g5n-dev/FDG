@@ -1,18 +1,21 @@
 import { badge, button, e, enc, head, href, metrics, meter, path, tag, notice } from './delivery-ui.js'
+import { displayValue } from './delivery-metrics.js'
 import { contractPage, editContract } from './delivery-contracts.js'
 import { workPage, proposalPage, datePage } from './delivery-work.js'
 import { mappingPage } from './delivery-mappings.js'
 
 const base = '/api/delivery'
 export const pageLabels = {
-  home: '进度总览',
-  contracts: '合同管理',
+  home: '指标总览',
+  contracts: '指标契约',
   tasks: '任务建模',
   work: '复验待办',
   mappings: '业务口径',
 }
 const selectedPage = {
   contract: 'contracts',
+  outcomes: 'contracts',
+  legacy: 'contracts',
   edit: 'contracts',
   evaluate: 'contracts',
   new: 'contracts',
@@ -26,31 +29,35 @@ const stage = (c) => (c.state === 'active' ? c.progress.status : c.state)
 
 function counters({ totals, today }) {
   return metrics([
-    ['生效合同', totals?.active ?? '…', totals ? '另有 ' + totals.drafts + ' 份草案' : '正在核对全部合同…'],
+    ['生效契约', totals?.active ?? '…', totals ? '另有 ' + totals.drafts + ' 份草案' : '正在核对全部契约…'],
     ['我的下一步', totals?.pending ?? '…', '当前可提交或待我验收的任务'],
     ['逾期任务', totals?.overdue ?? '…', '按上海时间统计 · ' + today],
-    ['签收已核验', totals?.signed ?? '…', '仅统计正式生效版本'],
+    [
+      '复测已通过',
+      totals ? totals.verified + totals.signed : '…',
+      totals ? '另有 ' + totals.failed + ' 份指标未达标 · 演练单列' : '正在核对全部指标…',
+    ],
   ])
 }
 
 function overview(ctx) {
   const { index, user, queue, root, route } = ctx
   const isFde = user.role === 'fde'
-  const mode = route === 'home' ? '交付进度' : pageLabels[route]
-  const fresh = isFde ? href('new', '＋ 新建合同', 'primary') : ''
+  const mode = route === 'home' ? '指标进展' : pageLabels[route]
+  const fresh = isFde ? href('new', '＋ 新建指标契约', 'primary') : ''
   const empty = `<div class="dl-empty"><svg width="54" height="54" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="7" y="4" width="29" height="38" rx="4"/><path d="M14 14h14m-14 7h11m-11 7h6"/><circle cx="34" cy="33" r="10" fill="var(--surface,#fff)"/><path d="m29 33 3 3 6-6"/></svg>
-    <h2>${isFde ? '从第一份交付合同开始' : '暂无可查看的交付合同'}</h2>
-    <p>${isFde ? '登记客户、考核期和验收条款，生成六项可编辑的交付任务。' : '合同负责人登记项目后，可在此核对进度和验收记录。'}</p>
+    <h2>${isFde ? '先定义一个北极星指标' : '暂无可查看的指标契约'}</h2>
+    <p>${isFde ? '写清目标值、分母、证据和护栏，自动生成五项可编辑的评测任务。' : '负责人定义指标后，可在此核对评测结果和任务记录。'}</p>
     ${fresh}</div>`
   const list = index.contracts
   const attention = queue.items.filter((x) => !done.has(x.status)).slice(0, 4)
   ctx.main(`${route === 'home' ? `<div data-dl-counts aria-live="polite">${counters(index)}</div>` : ''}
     <section class="panel dl-stack">
-    ${head(mode, route === 'tasks' ? '从合同草案编辑任务依赖、责任人、交付物和验收权重。' : route === 'contracts' ? '项目可关联多份合同，历史版本保留原交付凭据。' : '按每份合同的当前版本计算，验收权重在启用后冻结。', list.length ? fresh : '')}
+    ${head(mode, route === 'tasks' ? '选择指标契约，核对每项任务的目标、依赖、负责人和评测依据。' : route === 'contracts' ? '按项目管理北极星、护栏、观察期和任务版本。' : '先看北极星是否达到目标，再检查护栏和证据覆盖率。任务进度单独计算。', list.length ? fresh : '')}
     ${
       list.length
-        ? `<div class="dl-filters"><input type="search" maxlength="600" placeholder="搜索合同编号、客户或项目" aria-label="搜索合同" data-search>
-      <select data-filter aria-label="合同状态">${[
+        ? `<div class="dl-filters"><input type="search" maxlength="600" placeholder="搜索北极星、标识或项目" aria-label="搜索契约" data-search>
+      <select data-filter aria-label="契约状态">${[
         ['', '全部状态'],
         ['active', '已生效'],
         ['draft', '草稿'],
@@ -66,7 +73,7 @@ function overview(ctx) {
         .map(([v, l]) => `<option value="${v}">${l}</option>`)
         .join('')}</select></div>
       <div class="dl-contracts" data-contracts></div>
-      <nav class="dl-between" aria-label="合同分页" data-pages hidden>
+      <nav class="dl-between" aria-label="契约分页" data-pages hidden>
         <button type="button" class="ghost" data-prev>上一页</button>
         <small role="status" data-range></small>
         <button type="button" class="ghost" data-next>下一页</button>
@@ -106,17 +113,21 @@ function overview(ctx) {
               : path(c)
           return `<article class="dl-contract">
         <div><div class="dl-tools">${badge(stage(c))}${c.demo ? tag('演练', 'warn') : ''}<small>${e(c.number)} · v${c.version}</small></div>
-        <h3>${href(destination, c.title)}</h3><small>${e(c.customer)} · ${e(c.project)}</small></div>
+        <h3>${href(destination, c.title)}</h3><small>${c.customer ? e(c.customer) + ' · ' : ''}${e(c.project)}</small></div>
         ${
-          p
-            ? `<div><div class="dl-between"><span>执行</span><b>${p.submitted} / ${p.total}</b></div>${meter(p.execution, 'blue')}</div>
+          c.metric_contract && p
+            ? `<div><small>北极星 · ${e(c.metric_label || c.primary?.metric || '来源待核实')}</small><strong>${c.metric_value == null ? '待取证' : e(displayValue(c.metric_value, c.primary?.threshold || 0)) + e(c.metric_unit)}</strong></div>
+              <div><small>北极星与护栏</small><div class="dl-tools">${badge(c.verdict)}${c.guard_failures ? tag('护栏越线 ' + c.guard_failures, 'bad') : ''}</div></div>
+              <div><div class="dl-between"><span>任务验收</span><b>${p.weight}%</b></div>${meter(p.weight)}<small>${c.mine ? '待我处理 ' + c.mine + ' 项' : '截至 ' + e(c.end)}</small></div>`
+            : p
+              ? `<div><div class="dl-between"><span>执行</span><b>${p.submitted} / ${p.total}</b></div>${meter(p.execution, 'blue')}</div>
         <div><div class="dl-between"><span>验收</span><b>${p.weight}%</b></div>${meter(p.weight)}</div>
         <div><strong>${c.unavailable ? '部分依据不可用' : c.metrics_passed + ' / ' + c.metrics_total + ' 项达标'}</strong><small>${p.overdue ? tag(p.overdue + ' 项逾期', 'bad') : c.mine ? tag('待我处理 ' + c.mine, 'warn') : '截至 ' + e(c.end)}</small></div>`
-            : `<p class="muted dl-span">${e(c.start)} 至 ${e(c.end)} · ${e(ctx.person(c.owner))} 负责</p>`
+              : `<p class="muted dl-span">${e(c.start)} 至 ${e(c.end)} · ${e(ctx.person(c.owner))} 负责</p>`
         }
         <div>${href(destination, route === 'tasks' && isFde && c.state === 'draft' ? '编辑任务' : '查看详情', 'ghost')}</div></article>`
         })
-        .join('') || notice('没有匹配的合同，请调整筛选条件。')
+        .join('') || notice('没有匹配的契约，请调整筛选条件。')
   }
   browse(ctx, list, cards, paint)
 }
@@ -160,7 +171,10 @@ function browse({ root, index, api, signal, actions, route }, list, cards, paint
       // Small directories are already complete. Keep their filters instant.
       const rows = list.filter(
         (c) =>
-          [c.title, c.number, c.customer, c.project].join(' ').toLocaleLowerCase().includes(q) &&
+          [c.title, c.number, c.customer, c.project, c.primary?.metric]
+            .join(' ')
+            .toLocaleLowerCase()
+            .includes(q) &&
           (!state ||
             c.state === state ||
             (state === 'mine' && c.mine) ||
@@ -173,7 +187,7 @@ function browse({ root, index, api, signal, actions, route }, list, cards, paint
     const controller = new AbortController()
     pending = controller
     cards.setAttribute('aria-busy', 'true')
-    cards.innerHTML = notice('正在查询合同…')
+    cards.innerHTML = notice('正在查询契约…')
     pager.hidden = true
     timer = setTimeout(async () => {
       const params = new URLSearchParams({ ...cursors[number], q, state })
@@ -207,7 +221,7 @@ function browse({ root, index, api, signal, actions, route }, list, cards, paint
 // authorized navigation counts. Both hosts use this exact request plan.
 export async function loadDelivery(api, hash) {
   const [, route, id, version] = hash.split('/')
-  if (route === 'contract' || route === 'evaluate') {
+  if (route === 'contract' || ['evaluate', 'outcomes'].includes(route)) {
     const key = [id, version].map((value) => enc(decodeURIComponent(value))).join('/')
     const { contract, versions, members, today, open } = await api(
       base + '/contracts/' + key + '/workspace',
@@ -217,7 +231,7 @@ export async function loadDelivery(api, hash) {
   let directory = '?section=navigation'
   if (!route || ['home', 'tasks'].includes(route)) directory = '/contracts?current=true'
   if (route === 'contracts') directory = '/contracts'
-  if (['new', 'edit', 'revise'].includes(route)) {
+  if (['new', 'legacy', 'edit', 'revise'].includes(route)) {
     directory = '?section=editor'
     if (route === 'new' && id) directory += '&voice_project=' + enc(decodeURIComponent(id))
   }
@@ -334,11 +348,12 @@ export async function render(ctx) {
     finish,
   }
   if (['home', 'contracts', 'tasks'].includes(route)) return overview(page)
-  if (['new', 'edit', 'revise'].includes(route) && user.role === 'fde') return editContract(page)
-  if (route === 'contract' || (route === 'evaluate' && user.role === 'fde')) return contractPage(page)
+  if (['new', 'legacy', 'edit', 'revise'].includes(route) && user.role === 'fde') return editContract(page)
+  if (route === 'contract' || (['evaluate', 'outcomes'].includes(route) && user.role === 'fde'))
+    return contractPage(page)
   if (route === 'work') return workPage(page)
   if (route === 'proposal') return proposalPage(page)
   if (route === 'date') return datePage(page)
   if (route === 'mappings' && full) return mappingPage(page)
-  main(notice('没有此页面的访问权限，请返回进度总览。'))
+  main(notice('没有此页面的访问权限，请返回指标总览。'))
 }
