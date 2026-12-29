@@ -302,6 +302,35 @@ def test_obsolete_approval_request_cannot_survive_original_decision(users, actio
     assert len(ok(fde.get(URL))["runs"]) == 1
 
 
+@pytest.mark.parametrize("payload", [None, "[]"])
+def test_incomplete_approval_alert_cannot_block_stop(users, payload):
+    from fdg import delivery_work
+    from tests.test_delivery_work import WORK, items
+
+    app, fde, _ = users
+    run = plan(fde)
+    shift_source(app, 1)
+    with app.state.connect(write=True) as db:
+        delivery_work.approval_alerts(db)
+    (alert,) = items(fde, "approval")
+    path = WORK + "/" + alert["id"]
+    original = ok(fde.get(path))["events"]
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE delivery_work SET payload=? WHERE tenant='jc' AND id=?",
+            (payload, alert["id"]),
+        )
+    assert act(fde, run, "stop")["state"] == "stopped"
+    with app.state.connect(write=True) as db:
+        delivery_work.approval_alerts(db)
+    closed = ok(fde.get(path))
+    assert closed["status"] == "linked" and closed["revision"] == 2
+    assert not closed["payload"].get("requested")
+    assert "附加信息" in closed["events"][0]["detail"]["note"]
+    assert closed["events"][1:] == original
+    assert fde.post(path + "/preview", json={}).status_code == 409
+
+
 def test_approval_alert_tracks_expiry_without_undoing_manual_decisions(users):
     from tests.test_delivery_contracts import post
     from tests.test_delivery_work import WORK, handle, items

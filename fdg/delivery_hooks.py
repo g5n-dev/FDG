@@ -11,13 +11,19 @@ def retire_approval(db, item, *, current=False):
         if current
         else "原计划已结束审批，失效提醒已撤下"
     )
+    note = reason
+    if not isinstance(load(item["payload"]), dict):
+        # The original decision must still commit if an old alert lacks
+        # metadata. Never reconstruct a rebuild request from incomplete data.
+        item = dict(item, payload="{}")
+        note += "。原提醒的附加信息无法读取，未沿用重建申请。"
     change(
         db,
         system(item["tenant"]),
         item,
         "linked",
         "approval_return",
-        note=reason,
+        note=note,
         reason=reason,
         extra={"requested": None, "adjustment": {}, "confirmation": None},
     )

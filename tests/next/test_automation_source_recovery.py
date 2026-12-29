@@ -72,7 +72,10 @@ def test_storage_retry_describes_only_the_next_authorized_step(
     screenshot(page, f"storage-retry-{width}")
     page.goto(fdg_url + "/#optimization/" + ident)
     expect(page.locator(".opt-root [role=status]")).to_contain_text(step)
-    expect(page.locator("[data-open] option:checked")).to_contain_text(label)
+    expect(page.locator(".opt-track .current")).to_have_count(0 if review_only else 1)
+    selected = page.locator("[data-open] option:checked")
+    expect(selected).to_contain_text(label)
+    assert selected.inner_text().startswith(label + " · ")
     expect(page.locator("[data-opt=search]")).to_be_disabled()
     fits(page)
     page.goto(fdg_url + "/#automation")
@@ -91,6 +94,10 @@ def test_storage_retry_describes_only_the_next_authorized_step(
     assert "storage_retry" not in final and final["used"] == (0 if review_only else 9)
     assert ("gate" in final) == (not review_only)
     assert final["target"]["pct"] == 0
+    page.goto(fdg_url + "/#optimization/" + ident)
+    expect(page.locator(".opt-kicker").first).to_contain_text(ident)
+    expect(page.locator(".opt-track .current")).to_have_count(0 if review_only else 1)
+    expect(page.locator("[data-open] option:checked")).not_to_contain_text(label)
 
 
 @pytest.mark.parametrize("width", [390, 1440])

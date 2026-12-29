@@ -264,6 +264,8 @@ export async function render(ctx){
     const warning=!exp&&summary?.flagged?' · '+intentSummary(summary):'';
     const record=current?run:item;
     const status=unverified(record)?'回执待核对':retryStatus(record)?.label||reviewLabels[record.eligibility]||dispositionLabel(record)||labels[record.state];
+    // The native picker clips the end of long names on narrow screens.
+    if(record.storage_retry)return e(status+' · '+item.id.slice(-6)+' · '+item.name+warning);
     return e(item.name+' · '+item.id.slice(-6)+' · '+status+warning);
   }
   function paint(){

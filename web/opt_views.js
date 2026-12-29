@@ -112,7 +112,8 @@ export function automationNotice(ctx,r){
 export function progress(r){
   const steps=['冻结样本','搜索与回放','独立验收','独立审批','暂存核验','观察与恢复'];
   const idx=r.restore?.verified?6:r.verified?5:r.approved_by?4:verifiedRun(r)?3:r.winner?2:1;
-  return `<ol class="opt-track">${steps.map((label,i)=>`<li class="${i<idx?'done':i===idx?'current':''}">
+  const paused=r.storage_retry?.review_only||['review','stopped','rejected','stable'].includes(r.state);
+  return `<ol class="opt-track">${steps.map((label,i)=>`<li class="${i<idx?'done':i===idx&&!paused?'current':''}">
     <span>${i<idx?'✓':i+1}</span>${label}</li>`).join('')}</ol>`;
 }
 export function log(ctx,r){
