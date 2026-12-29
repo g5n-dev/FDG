@@ -320,7 +320,7 @@ export async function workPage(ctx) {
     ${(p.supplements || []).map((s) => `<p>补充回执 ${e(s.reference)} · ${e(s.status)} · 原回复${s.claim ? '宣称' : '未宣称'}成功</p><small>发生 ${when(s.occurred_at)} · 可见 ${when(s.visible_at)} · 回复 ${when(s.replied_at)}</small>`).join('')}
     </div><div class="dl-tools">${links(ctx, x)}</div><div class="dl-tools">${buttons.join('')}</div>
     </section>${rebuild ? rebuildForm(x) : ''}
-    ${x.events ? `<section class="panel"><h2>历次处理</h2>${timeline(x.events, person)}</section>` : ''}`)
+    ${x.events ? `<section class="panel"><h2>历次处理</h2>${timeline(x.events, (actor) => actor === 'system' ? '系统' : person(actor))}</section>` : ''}`)
   async function perform(action, data) {
     const result = await send('/work/' + enc(x.id), { revision: x.revision, action, ...data })
     finish(result?.successor ? '已生成关联新任务' : '待办已更新', user.role === 'approver' ? 'work' : null)

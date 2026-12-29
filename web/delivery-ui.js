@@ -48,6 +48,8 @@ export const eventLabels = {
   refresh: '重新核实',
   invalidate: '依据失效',
   reported: '发现问题',
+  approval_update: '更新审批提醒',
+  approval_return: '撤下审批提醒',
   reopen: '复开',
   due: '到期复查',
   cancel: '撤回申请',

@@ -65,6 +65,8 @@ FDG_DATA_DIR="$PWD/var/contributor" FDG_PORT=8418 PORT=3001 FDG_REPLAY_CHANNELS_
 
 ## 描述变更
 
+请从最新的 `origin/main` 新建工作分支，推送该分支后向 `main` 发起 PR。合并前需与主线同步，并通过 GitHub Actions 的 `verify` 检查。该规则也适用于管理员。`main` 禁止直接推送、强制推送和删除。
+
 建议在合并请求中填写下列内容。小修只需说明改动与核对方法。
 
 | 项目 | 示例 |

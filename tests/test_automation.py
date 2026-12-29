@@ -1,6 +1,7 @@
 """Durable, opt-in, local optimization. All requests and workers use temporary DBs."""
 
 import asyncio
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -420,8 +421,6 @@ def test_invalid_preexisting_candidate_never_reaches_gate(ops):
 def test_transient_storage_error_retries_same_round_without_budget_loss(
     ops, monkeypatch
 ):
-    import sqlite3
-
     app, client = ops
     run = ok(action(client, create(client), auto_gate=True))
     real_search = opt.engine.search
@@ -451,6 +450,175 @@ def test_transient_storage_error_retries_same_round_without_budget_loss(
     asyncio.run(exercise())
     finished = read(client, run)
     assert calls == 3 and finished["used"] == 9 and len(finished["rounds"]) == 2
+
+
+def catalog_run(client, run):
+    return next(r for r in ok(client.get(URL))["runs"] if r["id"] == run["id"])
+
+
+@pytest.mark.parametrize("during_gate", [False, True])
+def test_record_conflict_rolls_back_whole_step_and_releases_queue(ops, during_gate):
+    app, client = ops
+    first = ok(action(client, create(client, strategy="strict"), auto_gate=True))
+    if during_gate:
+        assert tick(app)
+    before = read(client, first)
+    other = ok(action(client, create(client), auto_gate=True))
+    # Fail the final write, after the new history, audit and optional gate.
+    with app.state.connect(write=True) as db:
+        db.execute(f"""CREATE TRIGGER fail_checkpoint BEFORE UPDATE ON opt_automations
+            WHEN NEW.run_id='{first["id"]}' AND json_extract(NEW.payload,'$.status')!='failed'
+            BEGIN SELECT RAISE(ABORT, 'private record conflict'); END""")
+    drain(app)
+    failed = read(client, first)
+    assert failed["state"] == "review" and failed["automation"]["status"] == "failed"
+    assert failed["history"][0]["action"] == "auto_failed"
+    assert failed["history"][1:] == before["history"]
+    assert failed["used"] == before["used"] and failed["rounds"] == before["rounds"]
+    assert "gate" not in failed and "private record conflict" not in str(failed)
+    assert read(client, other)["state"] == "approval"
+    with app.state.connect() as db:
+        assert [r[0] for r in db.execute("SELECT run_id FROM opt_gates")] == [
+            other["id"]
+        ]
+        assert (
+            db.execute(
+                "SELECT count(*) FROM events WHERE resource=? AND action=?",
+                (
+                    first["id"],
+                    "optimization.auto_gate"
+                    if during_gate
+                    else "optimization.auto_step",
+                ),
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            db.execute(
+                "SELECT count(*) FROM delivery_work WHERE origin=? AND kind='review'",
+                (first["id"],),
+            ).fetchone()[0]
+            == 1
+        )
+
+
+@pytest.mark.parametrize("stop", [False, True])
+def test_failed_review_receipt_survives_restart_without_reexecuting(
+    ops, monkeypatch, stop
+):
+    app, client = ops
+    first = ok(action(client, create(client, strategy="strict"), auto_gate=True))
+    assert tick(app)
+    before = read(client, first)
+    other = ok(action(client, create(client), auto_gate=True))
+    with app.state.connect(write=True) as db:
+        db.execute(f"""CREATE TRIGGER fail_review BEFORE INSERT ON delivery_work
+            WHEN NEW.origin='{first["id"]}' AND NEW.kind='review'
+            BEGIN SELECT RAISE(ABORT, 'private review conflict'); END""")
+
+    real = opt.engine.acceptance
+
+    def interrupted(db, tenant, run):
+        real(db, tenant, run)
+        raise RuntimeError("internal test details")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(opt.engine, "acceptance", interrupted)
+        assert tick(app)
+    waiting = read(client, first)
+    retry = waiting.pop("storage_retry")
+    assert waiting == before
+    assert retry["review_only"] is True and retry["attempts"] == 1 and retry["next_at"]
+    assert catalog_run(client, first)["storage_retry"] == retry
+    assert "private" not in str(retry) and "internal" not in str(retry)
+    with app.state.connect(write=True) as db:
+        assert not db.execute("SELECT 1 FROM opt_gates").fetchone()
+        db.execute("UPDATE opt_retries SET next_at='2000-01-01'")
+
+    restarted = create_app(
+        Path(app.state.tmpdir.name) / "test.sqlite3", testing=True, workers=False
+    )
+    assert tick(restarted)
+    assert read(client, first)["storage_retry"]["attempts"] == 2
+    drain(restarted)
+    assert read(client, other)["state"] == "approval"
+    if stop:
+        ok(action(client, before, "stop"))
+    with app.state.connect(write=True) as db:
+        db.execute("DROP TRIGGER fail_review")
+        db.execute("UPDATE opt_retries SET next_at='2000-01-01'")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        assert sum(pool.map(tick, [app, restarted, app])) == int(not stop)
+    result = read(client, first)
+    assert result["state"] == ("stopped" if stop else "review")
+    assert result["automation"]["status"] == ("cancelled" if stop else "failed")
+    assert result["history"][1:] == before["history"]
+    assert result["used"] == before["used"] and "gate" not in result
+    assert "storage_retry" not in result and "storage_retry" not in catalog_run(
+        client, first
+    )
+    with app.state.connect() as db:
+        assert not db.execute("SELECT 1 FROM opt_retries").fetchone()
+        assert [r[0] for r in db.execute("SELECT run_id FROM opt_gates")] == [
+            other["id"]
+        ]
+        assert db.execute(
+            "SELECT count(*) FROM delivery_work WHERE origin=? AND kind='review'",
+            (first["id"],),
+        ).fetchone()[0] == int(not stop)
+
+
+def test_legacy_storage_retry_keeps_schedule_and_scope_on_upgrade(ops, monkeypatch):
+    app, client = ops
+    first = ok(action(client, create(client), auto_gate=True))
+    with app.state.connect(write=True) as db:
+        db.execute("DROP TABLE opt_retries")
+        db.execute("""CREATE TABLE opt_retries (
+            tenant TEXT,run_id TEXT,version INTEGER,attempts INTEGER NOT NULL,next_at TEXT NOT NULL,
+            PRIMARY KEY (tenant,run_id,version),
+            FOREIGN KEY (tenant,run_id,version) REFERENCES opt_automations(tenant,run_id,version))""")
+        db.execute(
+            "INSERT INTO opt_retries VALUES ('jc',?,?,1,'2099-01-01')",
+            (first["id"], first["automation"]["version"]),
+        )
+    restarted = create_app(
+        Path(app.state.tmpdir.name) / "test.sqlite3", testing=True, workers=False
+    )
+    assert not tick(restarted)
+    expected = {"attempts": 1, "next_at": "2099-01-01"}
+    assert read(client, first)["storage_retry"] == expected
+    assert catalog_run(client, first)["storage_retry"] == expected
+    with app.state.connect(write=True) as db:
+        original = db.execute(
+            "SELECT meta FROM samples WHERE tenant='jc' AND id='MC-01'"
+        ).fetchone()[0]
+        db.execute(
+            "UPDATE samples SET meta=json_set(meta,'$.holdout',1) WHERE tenant='jc' AND id='MC-01'"
+        )
+    assert "storage_retry" not in read(client, first)
+    assert "storage_retry" not in catalog_run(client, first)
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE samples SET meta=? WHERE tenant='jc' AND id='MC-01'", (original,)
+        )
+        db.execute("UPDATE opt_retries SET next_at='2000-01-01'")
+    with monkeypatch.context() as patch:
+
+        def conflict(*args, **kwargs):
+            raise sqlite3.OperationalError("temporary")
+
+        patch.setattr(opt.engine, "search", conflict)
+        assert tick(restarted)
+    assert read(client, first)["storage_retry"]["attempts"] == 2
+    assert (
+        catalog_run(client, first)["storage_retry"]
+        == read(client, first)["storage_retry"]
+    )
+    with app.state.connect(write=True) as db:
+        db.execute("UPDATE opt_retries SET next_at='2000-01-01'")
+    drain(restarted)
+    assert read(client, first)["state"] == "approval"
+    assert "storage_retry" not in catalog_run(client, first)
 
 
 def test_parallel_atomic_creation_request_creates_one_run(ops):

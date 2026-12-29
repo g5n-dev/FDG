@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sqlite3
 import threading
 
 import pytest
@@ -27,6 +28,69 @@ def deferred_worker(monkeypatch):
 
     monkeypatch.setattr(optimization, "automation_worker", delayed)
     return release
+
+
+@pytest.mark.parametrize("width,review_only", [(390, True), (1440, False)])
+def test_storage_retry_describes_only_the_next_authorized_step(
+    deferred_worker, logged_page, fdg_url, tmp_path, monkeypatch, width, review_only
+):
+    page = logged_page(width=width)
+    database = tmp_path / "browser.sqlite3"
+    page.goto(fdg_url + "/#automation")
+    run = create(page, True)
+    ident = run["id"]
+
+    def fail(*args, **kwargs):
+        if review_only:
+            raise RuntimeError("internal error")
+        raise sqlite3.OperationalError("internal error")
+
+    with connect(database, write=True) as db:
+        db.execute("""CREATE TRIGGER reject_review BEFORE INSERT ON delivery_work
+                      WHEN NEW.kind='review' BEGIN SELECT RAISE(ABORT,'private error'); END""")
+    with monkeypatch.context() as changes:
+        changes.setattr(optimization.engine, "search", fail)
+        assert optimization.run_automation_once(lambda **kw: connect(database, **kw))
+    label = "复核回执待写入" if review_only else "等待重试"
+    step = "仅重试写入复核回执" if review_only else "重试原步骤"
+    expect(page.get_by_role("status")).to_have_text(label)
+    expect(page.locator("main")).to_contain_text(step)
+    expect(button(page, "启动后台迭代")).to_have_count(0)
+    field = page.get_by_label("追问本次任务")
+    field.fill("什么时候重试？")
+    field.press("Enter")
+    answer = page.locator("[data-run-answer]")
+    expect(answer).to_contain_text(step)
+    expect(answer).to_contain_text("第 1 次重试时间")
+    expect(page.locator("main")).not_to_contain_text("internal error")
+    expect(page.locator("main")).not_to_contain_text("由服务端继续执行")
+    if review_only:
+        button(page, "停止任务").click()
+        expect(page.locator("main")).to_contain_text("取消补写本次复核回执")
+        button(page, "取消").click()
+    fits(page)
+    screenshot(page, f"storage-retry-{width}")
+    page.goto(fdg_url + "/#optimization/" + ident)
+    expect(page.locator(".opt-root [role=status]")).to_contain_text(step)
+    expect(page.locator("[data-open] option:checked")).to_contain_text(label)
+    expect(page.locator("[data-opt=search]")).to_be_disabled()
+    fits(page)
+    page.goto(fdg_url + "/#automation")
+    row = page.locator(f'a[href="#automation/{ident}"]')
+    expect(row).to_contain_text(label)
+    row.click()
+    expect(page.get_by_role("status")).to_have_text(label)
+    with connect(database, write=True) as db:
+        db.execute("DROP TRIGGER reject_review")
+        db.execute("UPDATE opt_retries SET next_at='2000-01-01'")
+    deferred_worker.set()
+    expect(page.get_by_role("status")).to_have_text(
+        "待复核" if review_only else "待审批", timeout=12000
+    )
+    final = request(page, fdg_url, "/" + ident).json()
+    assert "storage_retry" not in final and final["used"] == (0 if review_only else 9)
+    assert ("gate" in final) == (not review_only)
+    assert final["target"]["pct"] == 0
 
 
 @pytest.mark.parametrize("width", [390, 1440])

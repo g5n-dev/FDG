@@ -50,11 +50,25 @@ def approval_alerts(db, tenant_id=None):
         [(tenant_id,)]
         if tenant_id
         else db.execute(
-            "SELECT DISTINCT tenant FROM opt_runs WHERE state='approval'"
+            """SELECT tenant FROM opt_runs WHERE state='approval'
+               UNION SELECT tenant FROM delivery_work WHERE source='optimization'
+               AND kind='approval' AND status NOT IN ('linked','resolved','dismissed')"""
         ).fetchall()
     )
     for (tenant,) in tenants:
-        for rid, state in approval_queue(db, tenant).items():
+        states = approval_queue(db, tenant)
+        # Include pre-upgrade warnings whose original plan already left approval.
+        for item in db.execute(
+            """SELECT w.* FROM delivery_work w JOIN opt_runs r
+               ON r.tenant=w.tenant AND r.id=w.origin WHERE w.tenant=? AND w.source='optimization'
+               AND w.kind='approval' AND w.status NOT IN ('linked','resolved','dismissed')""",
+            (tenant,),
+        ).fetchall():
+            state = states.get(item["origin"])
+            if state is None or state == "current":
+                with review_item(db, "审批提醒"):
+                    delivery_hooks.retire_approval(db, item, current=state == "current")
+        for rid, state in states.items():
             if state in ("current", "superseded"):
                 continue
             with review_item(db, "审批计划"):
@@ -65,7 +79,7 @@ def approval_alerts(db, tenant_id=None):
                     and run.get("config")
                     and run.get("created_by")
                 ):
-                    delivery_hooks.optimization(db, tenant, run, eligibility=state)
+                    delivery_hooks.approval_alert(db, tenant, run, state)
 
 
 @router.post("/work/recheck")
@@ -313,6 +327,15 @@ def _preview(db, u, item, adjust):
     if opt_store.superseded(db, u["tenant"], item["origin"]):
         raise HTTPException(409, "已有后继快照，请从新任务继续核对。")
     old = opt_store.fetch(db, u["tenant"], item["origin"])
+    if item["kind"] == "approval":
+        from .optimization import approval_eligibility
+
+        if (
+            item["status"] in DONE
+            or old["state"] != "approval"
+            or approval_eligibility(db, u["tenant"], old) == "current"
+        ):
+            raise HTTPException(409, "原计划已恢复或结束审批，请刷新并核对原计划。")
     if old["state"] in (
         "running",
         "staged",

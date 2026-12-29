@@ -1,4 +1,4 @@
-import {intentDetail, intentReport, dateObjective, successObjective, dateNote, successNote, successTitle, verifiedRun, historicalLabel, historicalSummary, dateVerdict} from './opt_intent.js';
+import {intentDetail, intentReport, dateObjective, successObjective, dateNote, successNote, successTitle, verifiedRun, historicalLabel, historicalSummary, dateVerdict, retryStatus} from './opt_intent.js';
 
 export const apiBase='/api/optimization';
 export const labels={ready:'开发集搜索', candidate:'待独立验收',approval:'待审批',approved:'已批准',
@@ -100,9 +100,10 @@ export function automationNotice(ctx,r){
   if(!job||r.restricted)return '';
   const active=isAutomating(r);
   const track=ctx.automationEnabled===true&&ctx.user.role==='fde'&&ctx.user.mode==='full';
-  const message=!r.storage_retry&&(active||(job.auto_gate?r.eligibility==='current':r.state==='candidate'))?ctx.esc(job.message):'';
+  const retry=retryStatus(r);
+  const message=retry?.message||(active||(job.auto_gate?r.eligibility==='current':r.state==='candidate')?job.message:'');
   return `<div class="opt-between opt-help" role="status">
-    <div><b>后台迭代 · ${jobLabels[job.status]}</b>　${message}
+    <div><b>后台迭代 · ${retry?.label||jobLabels[job.status]}</b>　${ctx.esc(message)}
       <small>由 ${ctx.esc(job.requested_by)} 发起 · ${when(job.updated_at)} 更新</small></div>
     ${active?(track?jump('automation/'+r.id,'跟踪后台进度','primary'):button('refresh','刷新进度')):''}
   </div>`;
