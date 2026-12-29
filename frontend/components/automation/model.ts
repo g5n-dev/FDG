@@ -1,4 +1,4 @@
-import { dispositionLabel } from '../../../web/opt_intent.js'
+import { dispositionLabel, retryStatus } from '../../../web/opt_intent.js'
 
 export const base = '/api/optimization'
 export const states: Record<string, string> = {
@@ -80,7 +80,7 @@ export type Summary = {
   traffic_verified?: boolean
   eligibility?: 'current' | 'expired' | 'stale' | 'unverified' | 'superseded'
   disposition?: string
-  storage_retry?: { attempts: number; next_at: string }
+  storage_retry?: { attempts: number; next_at: string; review_only?: boolean }
   updated_at: string
   automation: Job | null
   intent_summary?: IntentSummary
@@ -185,7 +185,8 @@ export function approvalIssue(r: Summary | Run) {
 }
 
 export function label(r: Summary | Run) {
-  if (r.storage_retry) return '等待重试'
+  const retry = retryStatus(r)
+  if (retry) return retry.label
   if (active(r)) return r.automation?.status === 'queued' ? '已排队' : '后台运行中'
   return approvalIssue(r) ?? dispositionLabel(r) ?? trafficStatus(r)?.label ?? states[r.state] ?? r.state
 }

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { MessagesSquare, Send } from 'lucide-react'
-import { dateObjective, historicalSummary, verifiedRun } from '../../../web/opt_intent.js'
+import { dateObjective, historicalSummary, retryStatus, verifiedRun } from '../../../web/opt_intent.js'
 import { active, approvalIssue, label, trafficStatus, type Run } from './model'
 import s from './PlanningChat.module.css'
 
 function nextStep(run: Run) {
-  if (run.storage_retry) return '后台正在等待存储重试。本轮预算已保留。'
+  const retry = retryStatus(run)
+  if (retry) return retry.message
   if (run.eligibility === 'superseded') return '请在交付待办中打开后继快照，旧计划已停止审批。'
   if (approvalIssue(run)) return '请在交付待办中核实依据并重建快照，旧计划无法批准。'
   if (active(run)) return '后台仍在执行，结果会自动刷新。'
@@ -58,7 +59,9 @@ function answer(run: Run, question: string) {
     )
   }
   if (
-    /进度|状态|哪一步|到哪|下一步|接下来|怎么做|怎么办|为什么|原因|停|审批|验收|卡住|失败|回执|租约/.test(q)
+    /进度|状态|哪一步|到哪|下一步|接下来|怎么做|怎么办|为什么|原因|停|审批|验收|卡住|失败|回执|租约|重试/.test(
+      q,
+    )
   ) {
     if (receipt) return receipt
     const reason = approvalIssue(run) || run.storage_retry ? null : run.reason || run.automation?.message

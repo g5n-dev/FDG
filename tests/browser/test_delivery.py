@@ -208,6 +208,39 @@ def test_budget_approval_creates_one_linked_successor(fdg_url, logged_page, tmp_
         assert len(ok(client.get("/api/optimization"))["runs"]) == 2
 
 
+@pytest.mark.parametrize("width", [390, 1440])
+def test_recovered_approval_returns_to_original_plan(fdg_url, logged_page, tmp_path, width):
+    from tests.test_delivery_experiments import plan, shift_source
+
+    app = create_app(tmp_path / "browser.sqlite3", testing=True, workers=False)
+    with client_for(app) as fde:
+        run = plan(fde)
+    shift_source(app, 1)
+    page = logged_page(width=width)
+    view(page, fdg_url, "/work/" + run["id"])
+    command(page, "核对失效审批")
+    rows = page.locator("[data-work-list]")
+    expect(rows).to_contain_text("审批依据变化")
+    shift_source(app, -1)
+    command(page, "核对失效审批")
+    expect(rows).not_to_contain_text("审批依据变化")
+    expect(rows).to_contain_text("补齐证据")
+    page.locator("[data-view]").select_option("done")
+    expect(rows).to_contain_text("审批依据已恢复")
+    rows.get_by_role("link", name="审批依据已恢复", exact=False).click()
+    expect(page.locator(".dl-root")).to_contain_text("已交接")
+    expect(page.locator(".dl-timeline")).to_contain_text("撤下审批提醒 · 系统")
+    expect(page.locator("[data-rebuild]")).to_have_count(0)
+    expect(page.get_by_role("link", name="后继任务")).to_have_count(0)
+    fits(page)
+    if os.environ.get("FDG_DELIVERY_UI"):
+        expect(page.locator(".toast")).not_to_be_visible()
+        picture(page, "approval-return")
+    page.get_by_role("link", name="原始快照", exact=True).click()
+    expect(page.locator(".opt-kicker").first).to_contain_text(run["id"])
+    expect(page.locator(".opt-root")).to_contain_text("待审批")
+
+
 def test_imported_observations_and_ineligible_approval(fdg_url, logged_page, tmp_path):
     import json
     from tests.test_delivery_experiments import launch, plan

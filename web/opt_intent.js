@@ -8,6 +8,16 @@ const outcomes = {
   unknown: ['证据不足', 'warn'],
 };
 
+// A pending failure receipt must never look like a queued search or gate.
+export function retryStatus(r) {
+  const retry = r.storage_retry;
+  if (!retry) return;
+  const label = retry.review_only ? '复核回执待写入' : '等待重试';
+  const step = retry.review_only ? '搜索和验收已停止，仅重试写入复核回执' : '本轮存储失败，将重试原步骤';
+  const at = new Date(retry.next_at).toLocaleString('zh-CN');
+  return {label, message:step + '。本轮预算已保留。第 ' + retry.attempts + ' 次重试时间 ' + at + '。'};
+}
+
 // The frozen experiment state does not change when its separate business review moves on.
 export function dispositionLabel(r) {
   if (r.state !== 'pending_promotion' || !r.disposition) return;

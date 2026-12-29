@@ -1,5 +1,5 @@
 import {editor,workflowLog} from './opt_editor.js';
-import {dispositionLabel, intentSummary, verifiedRun, dateObjective, dateNote, successNote, dateTitle, successTitle} from './opt_intent.js';
+import {dispositionLabel, intentSummary, retryStatus, verifiedRun, dateObjective, dateNote, successNote, dateTitle, successTitle} from './opt_intent.js';
 import {apiBase,labels,observed,status,actions,arms,verdicts,pct,when,badge,state,button,jump,help,tile,optionNum,policyLabel,table,setup,sampleOptions,progress,automationNotice,log,gate,playback,optimize,historical,sourceSummary} from './opt_views.js';
 
 // Keep the stored run state intact so a missing receipt never hides stop/recovery.
@@ -263,7 +263,9 @@ export async function render(ctx){
     const summary=current?run.intent_check:item.intent_summary;
     const warning=!exp&&summary?.flagged?' · '+intentSummary(summary):'';
     const record=current?run:item;
-    const status=unverified(record)?'回执待核对':reviewLabels[record.eligibility]||dispositionLabel(record)||labels[record.state];
+    const status=unverified(record)?'回执待核对':retryStatus(record)?.label||reviewLabels[record.eligibility]||dispositionLabel(record)||labels[record.state];
+    // The native picker clips the end of long names on narrow screens.
+    if(record.storage_retry)return e(status+' · '+item.id.slice(-6)+' · '+item.name+warning);
     return e(item.name+' · '+item.id.slice(-6)+' · '+status+warning);
   }
   function paint(){
@@ -303,13 +305,12 @@ export async function render(ctx){
      ${isNew?setup(ctx,data,requested==='case'?data.issue.sample_id:requested==='new'&&source?decodeURIComponent(source):null,copy):
        run?`<section class="panel opt-stack">
          <div class="opt-between"><div><div class="opt-kicker">${e(run.id)} · v${run.version}</div>
-           <h2>${e(run.config.name)}</h2></div><div class="row">${unverified(run)?badge('回执待核对','warn'):reviewLabels[run.eligibility]?badge(reviewLabels[run.eligibility],'warn'):dispositionLabel(run)?badge(dispositionLabel(run),'warn'):state(run.state)}
+           <h2>${e(run.config.name)}</h2></div><div class="row">${unverified(run)?badge('回执待核对','warn'):run.storage_retry?badge(retryStatus(run).label,'warn'):reviewLabels[run.eligibility]?badge(reviewLabels[run.eligibility],'warn'):dispositionLabel(run)?badge(dispositionLabel(run),'warn'):state(run.state)}
            ${canStop?button('stop',run.restore&&!run.restore.verified?'重新核实恢复回执':run.stage?'立即止流并恢复':'停止任务','danger'):''}</div></div>
          ${exp?trafficReceipt(ctx,run):''}
          ${!run.restricted&&run.state!=='handoff'?progress(run):''}
          ${sourceSummary(ctx,run)}
          ${automationNotice(ctx,run)}
-         ${run.storage_retry?help('存储暂不可用，已保留本轮预算。第 '+run.storage_retry.attempts+' 次重试时间 '+when(run.storage_retry.next_at)):''}
          ${!run.restricted&&run.predecessor&&fde?jump('optimization/'+encodeURIComponent(run.predecessor.run_id),'核对前序快照'):''}
          ${!run.restricted&&run.proposal?jump('delivery/proposal/'+encodeURIComponent(run.id),'提案处置与外部回执'):''}
          ${!run.restricted&&run.field===dateObjective&&user.mode==='full'?jump('delivery/date/'+encodeURIComponent(run.id),'日期继承复验'):''}

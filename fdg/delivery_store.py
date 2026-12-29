@@ -81,6 +81,8 @@ def init(db):
       PRIMARY KEY(tenant,id),UNIQUE(tenant,kind,scope));
     CREATE INDEX IF NOT EXISTS delivery_work_status ON delivery_work(tenant,status,due);
     CREATE INDEX IF NOT EXISTS delivery_work_source ON delivery_work(tenant,source,current);
+    CREATE INDEX IF NOT EXISTS delivery_open_approvals ON delivery_work(tenant,source,kind,origin)
+      WHERE source='optimization' AND kind='approval' AND status NOT IN ('linked','resolved','dismissed');
     CREATE TABLE IF NOT EXISTS delivery_voice_progress(
       tenant TEXT,kind TEXT,scope TEXT,position INTEGER NOT NULL,PRIMARY KEY(tenant,kind,scope));
     CREATE TABLE IF NOT EXISTS delivery_debug_heads(
@@ -271,13 +273,15 @@ def receive(
     return ident
 
 
-def change(db, u, item, status, action, *, note, owner=None, due=None, extra=None):
+def change(
+    db, u, item, status, action, *, note, owner=None, due=None, extra=None, reason=None
+):
     version = item["revision"] + 1
     owner = owner or item["owner"]
     due = due or item["due"]
     payload = {**load(item["payload"]), **(extra or {})}
     if not db.execute(
-        """UPDATE delivery_work SET status=?,revision=?,owner=?,due=?,updated_at=?,payload=?
+        """UPDATE delivery_work SET status=?,revision=?,owner=?,due=?,updated_at=?,payload=?,reason=coalesce(?,reason)
         WHERE tenant=? AND id=? AND revision=?""",
         (
             status,
@@ -286,6 +290,7 @@ def change(db, u, item, status, action, *, note, owner=None, due=None, extra=Non
             due,
             now(),
             dump(payload),
+            reason,
             u["tenant"],
             item["id"],
             item["revision"],

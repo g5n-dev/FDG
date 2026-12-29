@@ -217,3 +217,175 @@ def test_stale_approval_alert_is_durable_and_rebuild_is_bound_to_new_inputs(user
     assert retired["eligibility"] == "superseded"
     post(fde, WORK + "/recheck")
     assert items(fde, "approval")[0]["status"] == "linked"
+
+
+def shift_source(app, delta):
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE samples SET revision=revision+? WHERE tenant='jc' AND id='MC-01'",
+            (delta,),
+        )
+
+
+def test_recovered_approval_retires_only_its_alert_and_can_drift_again(users):
+    from fdg import delivery
+    from tests.test_delivery_contracts import post
+    from tests.test_delivery_work import WORK, handle, items
+
+    app, fde, approver = users
+    run = plan(fde)
+    (evidence,) = items(fde, "evidence")
+    shift_source(app, 1)
+    post(fde, WORK + "/recheck")
+    (original,) = items(fde, "approval")
+    path = WORK + "/" + original["id"]
+    preview = ok(fde.post(path + "/preview", json={}))
+    shift_source(app, -1)
+    # Re-read eligibility on write, even before the next maintenance sweep.
+    assert fde.post(path + "/preview", json={}).status_code == 409
+    handle(fde, original, "rebuild", 409, confirmation=preview["confirmation"])
+    with app.state.connect(write=True) as db:
+        delivery.reconcile(db)
+        delivery.reconcile(db)
+    returned = ok(fde.get(path))
+    assert returned["status"] == "linked" and returned["revision"] == 2
+    assert "恢复" in returned["reason"] and "successor" not in returned["payload"]
+    assert returned["events"][0]["actor"] == "system"
+    assert ok(fde.get(WORK))["open"] == 1 and items(fde, "evidence") == [evidence]
+    assert ok(fde.get(URL))["summary"]["waiting"] == 1
+    assert ok(fde.get(URL + "/" + run["id"])) == run
+
+    shift_source(app, 1)
+    post(fde, WORK + "/recheck")
+    post(fde, WORK + "/recheck")
+    (again,) = items(fde, "approval")
+    assert again["id"] == original["id"] and again["revision"] == 3
+    assert again["status"] == "open" and "变化" in again["reason"]
+    assert ok(fde.get(WORK))["open"] == 2
+    handle(fde, original, "rebuild", 409, confirmation=preview["confirmation"])
+    shift_source(app, -1)
+    act(approver, run, "approve")
+    assert ok(fde.get(path))["status"] == "linked"
+    assert items(fde, "evidence") == [evidence]
+    assert len(ok(fde.get(URL))["runs"]) == 1
+
+
+@pytest.mark.parametrize("action", ["stop", "reject"])
+def test_obsolete_approval_request_cannot_survive_original_decision(users, action):
+    from tests.test_delivery_contracts import post
+    from tests.test_delivery_work import WORK, handle, items
+
+    app, fde, reviewer = users
+    run = plan(fde, max_replays=100)
+    shift_source(app, 1)
+    post(fde, WORK + "/recheck")
+    (alert,) = items(fde, "approval")
+    path = WORK + "/" + alert["id"]
+    adjustment = {"max_replays": 200}
+    preview = ok(fde.post(path + "/preview", json=adjustment))
+    handle(
+        fde,
+        alert,
+        "rebuild",
+        adjustment=adjustment,
+        confirmation=preview["confirmation"],
+    )
+    (pending,) = items(reviewer, "approval")
+    act(fde if action == "stop" else reviewer, run, action)
+    assert not items(reviewer, "approval")
+    handle(reviewer, pending, "authorize", 404)
+    post(fde, WORK + "/recheck")
+    closed = ok(fde.get(path))
+    assert closed["status"] == "linked" and not closed["payload"].get("requested")
+    assert closed["revision"] == pending["revision"] + 1
+    assert fde.post(path + "/preview", json={}).status_code == 409
+    assert len(ok(fde.get(URL))["runs"]) == 1
+
+
+@pytest.mark.parametrize("payload", [None, "[]"])
+def test_incomplete_approval_alert_cannot_block_stop(users, payload):
+    from fdg import delivery_work
+    from tests.test_delivery_work import WORK, items
+
+    app, fde, _ = users
+    run = plan(fde)
+    shift_source(app, 1)
+    with app.state.connect(write=True) as db:
+        delivery_work.approval_alerts(db)
+    (alert,) = items(fde, "approval")
+    path = WORK + "/" + alert["id"]
+    original = ok(fde.get(path))["events"]
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE delivery_work SET payload=? WHERE tenant='jc' AND id=?",
+            (payload, alert["id"]),
+        )
+    assert act(fde, run, "stop")["state"] == "stopped"
+    with app.state.connect(write=True) as db:
+        delivery_work.approval_alerts(db)
+    closed = ok(fde.get(path))
+    assert closed["status"] == "linked" and closed["revision"] == 2
+    assert not closed["payload"].get("requested")
+    assert "附加信息" in closed["events"][0]["detail"]["note"]
+    assert closed["events"][1:] == original
+    assert fde.post(path + "/preview", json={}).status_code == 409
+
+
+def test_approval_alert_tracks_expiry_without_undoing_manual_decisions(users):
+    from tests.test_delivery_contracts import post
+    from tests.test_delivery_work import WORK, handle, items
+
+    app, fde, _ = users
+    run = plan(fde)
+    shift_source(app, 1)
+    post(fde, WORK + "/recheck")
+    (alert,) = items(fde, "approval")
+    handle(fde, alert, "observe", due="2099-01-01")
+    with app.state.connect(write=True) as db:
+        db.execute(
+            "UPDATE opt_runs SET data=json_set(data,'$.approval_deadline','2001-01-01') WHERE id=?",
+            (run["id"],),
+        )
+    post(fde, WORK + "/recheck")
+    post(fde, WORK + "/recheck")
+    (expired,) = items(fde, "approval")
+    assert expired["id"] == alert["id"] and expired["revision"] == 3
+    assert "过期" in expired["reason"] and expired["status"] == "observing"
+    assert expired["due"] == "2099-01-01"
+    handle(fde, expired, "dismiss")
+    post(fde, WORK + "/recheck")
+    assert items(fde, "approval")[0]["status"] == "dismissed"
+
+
+def test_orphaned_approval_from_upgrade_closes_without_scanning_history(
+    users, monkeypatch
+):
+    from fdg import delivery_hooks, delivery_work
+    from tests.test_delivery_work import items
+
+    app, fde, _ = users
+    run = plan(fde)
+    shift_source(app, 1)
+    with app.state.connect(write=True) as db:
+        delivery_work.approval_alerts(db)
+    (alert,) = items(fde, "approval")
+    # An older worker stopped the plan without closing its approval alert.
+    with monkeypatch.context() as patch:
+        patch.setattr(delivery_hooks, "optimization", lambda *args: None)
+        act(fde, run, "stop")
+    with app.state.connect(write=True) as db:
+        db.execute("""WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000)
+            INSERT INTO delivery_work(tenant,id,scope,source,origin,kind,status)
+            SELECT 'jc','archive-'||i,'scope-'||i,'optimization','old-'||i,
+                   CASE WHEN i%2 THEN 'approval' ELSE 'evidence' END,'linked' FROM n""")
+        db.set_progress_handler(lambda: 1, 10000)
+        try:
+            delivery_work.approval_alerts(db)
+            delivery_work.approval_alerts(db)
+        finally:
+            db.set_progress_handler(None, 0)
+        row = db.execute(
+            "SELECT status,revision FROM delivery_work WHERE tenant='jc' AND id=?",
+            (alert["id"],),
+        ).fetchone()
+        assert tuple(row) == ("linked", 2)

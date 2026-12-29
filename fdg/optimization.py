@@ -107,7 +107,7 @@ def _deadline_status(run):
         return "unverified"
 
 
-def _eligibility(db, tenant, run):
+def approval_eligibility(db, tenant, run):
     """Re-use the write checks without mutating a historical approval request."""
     try:
         if not run or run["state"] != "approval" or run.get("approval"):
@@ -135,7 +135,7 @@ def approval_queue(db, tenant):
     ):
         run = load(data, {})
         pending[rid] = (
-            _eligibility(db, tenant, run)
+            approval_eligibility(db, tenant, run)
             if isinstance(run, dict) and run.get("id") == rid and run.get("version") == version
             else "unverified"
         )
@@ -276,14 +276,8 @@ def response(db, u, r):
         "automation": automation.latest(db, tenant, r["id"]),
         "history": [dict(ev, detail=load(ev["detail"])) for ev in history],
     }
-    retry = db.execute(
-        "SELECT attempts,next_at FROM opt_retries WHERE tenant=? AND run_id=?",
-        (tenant, r["id"]),
-    ).fetchone()
-    if retry:
-        details["storage_retry"] = dict(retry)
     if r["state"] == "approval":
-        details["eligibility"] = _eligibility(db, tenant, r)
+        details["eligibility"] = approval_eligibility(db, tenant, r)
     if r.get("stage") or r["state"] == "approval":
         details["observation_source"] = target.observation_source(db, tenant, r)
     if target.observation_mismatch(db, tenant, r):
@@ -324,6 +318,8 @@ def response(db, u, r):
         if lost_scope:
             restricted.update(rounds=[], target=details["target"])
         return restricted
+    if retry := automation.retries(db, tenant, r["id"]).get(r["id"]):
+        details["storage_retry"] = retry
     if details.get("proposal"):
         _disposition(db, u, details)
     if r["state"] == "running":
@@ -356,6 +352,7 @@ def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
     full = u["mode"] == "full"
     hidden, ids = engine.holdout_scope(db, u["tenant"]) if full else (set(), set())
     modes = engine.source_modes(db, u["tenant"]) if full else {}
+    retries = automation.retries(db, u["tenant"]) if full else {}
     for rec in db.execute(
         """SELECT id,state,version,created_at,updated_at,
                   json_extract(data,'$.config.name') name,
@@ -436,6 +433,8 @@ def index(u: dict = Depends(actor), db: sqlite3.Connection = Depends(get_db)):
             or engine.touches_holdout(frozen_rows, hidden, ids)
         ):
             item["intent_summary"] = opt_intent.summary(load(rounds), failed_winner)
+            if item["id"] in retries:
+                item["storage_retry"] = retries[item["id"]]
             if item["state"] == "pending_promotion":
                 _disposition(db, u, item)
         items.append(item)
@@ -831,7 +830,7 @@ def advance(
     if action in ("approve", "stage", "verify"):
         check_plan(db, tenant, r)
         if action == "approve" and (
-            r.get("approval") or _eligibility(db, tenant, r) != "current"
+            r.get("approval") or approval_eligibility(db, tenant, r) != "current"
         ):
             raise HTTPException(409, "审批依据不可核实，请重新发起")
         if action != "approve" and not valid_approval(r):

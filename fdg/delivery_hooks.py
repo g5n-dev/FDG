@@ -1,10 +1,79 @@
 """Domain events translated to scoped internal review items, within the producer transaction."""
 
 from .core import load
-from .delivery_store import receive, stamp
+from .delivery_store import change, receive, stamp, system
 
 
-def optimization(db, tenant, r, *, eligibility=None):
+def retire_approval(db, item, *, current=False):
+    """A withdrawn warning is a handoff, never proof that a business issue was fixed."""
+    reason = (
+        "审批依据已恢复，后续进度请查看原计划"
+        if current
+        else "原计划已结束审批，失效提醒已撤下"
+    )
+    note = reason
+    if not isinstance(load(item["payload"]), dict):
+        # The original decision must still commit if an old alert lacks
+        # metadata. Never reconstruct a rebuild request from incomplete data.
+        item = dict(item, payload="{}")
+        note += "。原提醒的附加信息无法读取，未沿用重建申请。"
+    change(
+        db,
+        system(item["tenant"]),
+        item,
+        "linked",
+        "approval_return",
+        note=note,
+        reason=reason,
+        extra={"requested": None, "adjustment": {}, "confirmation": None},
+    )
+
+
+def approval_alert(db, tenant, run, eligibility):
+    rid = run["id"]
+    reason = {"expired": "审批已过期", "stale": "审批依据变化"}.get(
+        eligibility, "审批待核实"
+    )
+    prior = db.execute(
+        """SELECT * FROM delivery_work WHERE tenant=? AND source='optimization'
+           AND origin=? AND kind='approval'""",
+        (tenant, rid),
+    ).fetchone()
+    if prior:
+        if prior["status"] in ("resolved", "dismissed") or load(prior["payload"]).get(
+            "successor"
+        ):
+            return
+        if prior["status"] != "linked":
+            # Preserve the assignee, observation date and any pending request.
+            if prior["reason"] != reason:
+                change(
+                    db,
+                    system(tenant),
+                    prior,
+                    prior["status"],
+                    "approval_update",
+                    note=reason,
+                    reason=reason,
+                )
+            return
+    receive(
+        db,
+        tenant,
+        source="optimization",
+        kind="approval",
+        scope=rid,
+        ref=rid,
+        owner=run["created_by"],
+        mode=run.get("access_mode", "full"),
+        reason=reason,
+        payload={"version": run["version"]},
+        # Each return to the approval queue permits one new warning.
+        event=[rid, prior["revision"]] if prior else None,
+    )
+
+
+def optimization(db, tenant, r):
     config = r["config"]
     rid = r["id"]
     state = r["state"]
@@ -50,13 +119,14 @@ def optimization(db, tenant, r, *, eligibility=None):
         else:
             kind = "review"
         send(kind, reason or "请复核原快照和依赖")
-    if eligibility and eligibility != "current":
-        send(
-            "approval",
-            {"expired": "审批已过期", "stale": "审批依据变化"}.get(
-                eligibility, "审批待核实"
-            ),
-        )
+    if state in ("approved", "rejected", "stopped"):
+        alert = db.execute(
+            """SELECT * FROM delivery_work WHERE tenant=? AND source='optimization'
+               AND origin=? AND kind='approval' AND status NOT IN ('linked','resolved','dismissed')""",
+            (tenant, rid),
+        ).fetchone()
+        if alert:
+            retire_approval(db, alert)
     if state == "reconcile" or r.get("outcome") == "interrupted":
         send("drift", "实验已中断，请核对恢复回执、来源与授权")
     if r.get("outcome") in ("inconclusive", "guardrail_breached"):
@@ -138,8 +208,6 @@ def voice(db, job, status, result):
         for row in related:
             if row["kind"] == "voice_failure":
                 continue
-            from .delivery_store import change, system
-
             change(
                 db,
                 system(tenant),
@@ -213,8 +281,6 @@ def voice(db, job, status, result):
             (tenant, previous["id"]),
         ).fetchone()
         if item["status"] == "running":
-            from .delivery_store import change, system
-
             change(
                 db,
                 system(tenant),

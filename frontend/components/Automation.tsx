@@ -36,6 +36,7 @@ import {
   dateNote,
   dateVerdict,
   dispositionLabel,
+  retryStatus,
   verifiedRun,
   historicalLabel,
   historicalSummary,
@@ -62,7 +63,10 @@ function Progress({ r }: { r: Run }) {
     <div className={s.track}>
       {phases.map(([name, done], i) => {
         const current =
-          !done && phases[i - 1]?.[1] && (waiting || ['ready', 'candidate', 'approval'].includes(r.state))
+          !done &&
+          !r.storage_retry?.review_only &&
+          phases[i - 1]?.[1] &&
+          (waiting || ['ready', 'candidate', 'approval'].includes(r.state))
         return (
           <div key={name} className={done ? s.done : current ? s.current : ''}>
             <span>{done ? <Check size={14} /> : i + 1}</span>
@@ -499,7 +503,9 @@ function Monitor({ id, api }: PageProps & { id: string }) {
               className={
                 'badge ' +
                 (inProgress
-                  ? ''
+                  ? r.storage_retry
+                    ? 'warn'
+                    : ''
                   : r.state === 'approval' && !approvalIssue(r) && verifiedRun(r)
                     ? 'good'
                     : 'gray')
@@ -528,7 +534,11 @@ function Monitor({ id, api }: PageProps & { id: string }) {
         </div>
         {confirm && stop && (
           <div className="wb-callout warn spread">
-            <span>停止后保留历史记录，本次搜索无法继续。</span>
+            <span>
+              {r.storage_retry?.review_only
+                ? '停止后保留历史记录，并取消补写本次复核回执。'
+                : '停止后保留历史记录，本次搜索无法继续。'}
+            </span>
             <div className="row">
               <button onClick={() => setConfirm(false)}>取消</button>
               <button className="danger" disabled={busy} onClick={() => act('stop')}>
@@ -550,16 +560,14 @@ function Monitor({ id, api }: PageProps & { id: string }) {
                 </small>
               ))}
             {!r.config.compare_only && r.config.objective !== dateObjective && <Progress r={r} />}
-            <div className={s.message}>
+            <div className={r.storage_retry ? 'wb-callout warn spread' : s.message}>
               <div>
                 <b>
                   {r.state === 'approval' && !approvalIssue(r) && verifiedRun(r)
                     ? '独立验收通过，等待业务审批人确认'
                     : approvalIssue(r) ||
                       dispositionLabel(r) ||
-                      (r.storage_retry &&
-                        '本轮存储失败，已保留预算。下次重试时间 ' +
-                          new Date(r.storage_retry.next_at).toLocaleString('zh-CN')) ||
+                      retryStatus(r)?.message ||
                       trafficStatus(r)?.message ||
                       r.reason ||
                       (inProgress || ['ready', 'candidate', 'review'].includes(r.state)
@@ -567,7 +575,9 @@ function Monitor({ id, api }: PageProps & { id: string }) {
                         : null) ||
                       label(r)}
                 </b>
-                {inProgress && <small>由服务端继续执行。可以离开此页，稍后从最近任务查看结果。</small>}
+                {inProgress && !r.storage_retry && (
+                  <small>由服务端继续执行。可以离开此页，稍后从最近任务查看结果。</small>
+                )}
                 {r.state === 'approval' && !approvalIssue(r) && verifiedRun(r) && (
                   <small>当前没有自动分流，审批人须在独立账号下核对计划。</small>
                 )}

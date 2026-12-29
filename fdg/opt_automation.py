@@ -23,7 +23,8 @@ log = logging.getLogger("fdg.optimization")
 ACTIVE = ("queued", "running")
 OPERATION = r"^[a-zA-Z0-9_-]{8,120}$"
 # A non-null checkpoint is the digest of the exact state authorized to run next.
-NEXT = """SELECT a.tenant,a.run_id,a.version,a.payload,a.checkpoint,coalesce(r.attempts,0) attempts
+NEXT = """SELECT a.tenant,a.run_id,a.version,a.payload,a.checkpoint,
+                 coalesce(r.attempts,0) attempts,r.review_reason
           FROM opt_automations a LEFT JOIN opt_retries r USING (tenant,run_id,version)
           WHERE a.checkpoint IS NOT NULL AND (r.next_at IS NULL OR r.next_at<=?)
           ORDER BY a.updated_at, a.rowid LIMIT 1"""
@@ -57,6 +58,7 @@ def init(db):
       );
       CREATE TABLE IF NOT EXISTS opt_retries (
         tenant TEXT, run_id TEXT, version INTEGER, attempts INTEGER NOT NULL, next_at TEXT NOT NULL,
+        review_reason TEXT,
         PRIMARY KEY (tenant,run_id,version),
         FOREIGN KEY (tenant,run_id,version) REFERENCES opt_automations(tenant,run_id,version)
       );
@@ -65,6 +67,32 @@ def init(db):
       CREATE INDEX IF NOT EXISTS opt_next_pending ON opt_automations(updated_at)
         WHERE checkpoint IS NOT NULL;
     """)
+    # A failed review receipt may only be re-recorded, even after a restart.
+    # Serialize the schema check across workers upgrading the same workspace.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if "review_reason" not in {
+            c[1] for c in db.execute("PRAGMA table_info(opt_retries)")
+        }:
+            db.execute("ALTER TABLE opt_retries ADD COLUMN review_reason TEXT")
+
+
+def retries(db, tenant, run_id=None):
+    """Project only the pending job's schedule. Never return internal review text."""
+    query = """SELECT r.run_id,r.attempts,r.next_at,r.review_reason IS NOT NULL
+               FROM opt_retries r JOIN opt_automations a USING (tenant,run_id,version)
+               WHERE r.tenant=? AND a.checkpoint IS NOT NULL"""
+    params = (tenant,)
+    if run_id is not None:
+        query += " AND r.run_id=?"
+        params += (run_id,)
+    result = {}
+    for rid, attempts, next_at, review_only in db.execute(query, params):
+        schedule = {"attempts": attempts, "next_at": next_at}
+        if review_only:
+            schedule["review_only"] = True
+        result[rid] = schedule
+    return result
 
 
 def latest(db, tenant, run_id):
@@ -252,61 +280,71 @@ def run_automation_once(connect):
         row = db.execute(NEXT, (now(),)).fetchone()
         if not row:
             return False
-        # Roll back all writes from the failed attempt, including receipts. The
-        # retry schedule is durable but outside the signed execution checkpoint.
         db.execute("SAVEPOINT automation_step")
-        try:
-            _step(db, row)
-        except sqlite3.OperationalError:
-            db.execute("ROLLBACK TO automation_step")
-            failures = row["attempts"] + 1
-            if failures >= MAX_FAILURES:
-                _fail(
-                    db,
-                    row,
-                    "连续存储故障，已暂停本任务。请核对存储和最后一次成功回执后重建。",
-                )
-            else:
-                db.execute(
-                    "INSERT OR REPLACE INTO opt_retries VALUES (?,?,?,?,?)",
-                    (
-                        row["tenant"],
-                        row["run_id"],
-                        row["version"],
-                        failures,
-                        deadline(0.5 * 2 ** (failures - 1)),
-                    ),
-                )
-            log.warning("调优任务存储异常 run=%s attempt=%s", row["run_id"], failures)
+        _step(db, row)
         db.execute("RELEASE automation_step")
         return True
 
 
+def _defer(db, row, review_reason=None):
+    # The retry schedule is durable but outside the signed execution checkpoint.
+    # A broken record must not monopolize the queue while awaiting repair.
+    attempts = row["attempts"] + 1
+    delay = min(0.5 * 2 ** min(attempts - 1, 5), 15)
+    db.execute(
+        """INSERT OR REPLACE INTO opt_retries
+           (tenant,run_id,version,attempts,next_at,review_reason) VALUES (?,?,?,?,?,?)""",
+        (
+            row["tenant"],
+            row["run_id"],
+            row["version"],
+            attempts,
+            deadline(delay),
+            review_reason,
+        ),
+    )
+    log.warning("调优任务存储异常 run=%s attempt=%s", row["run_id"], attempts)
+
+
 def _step(db, row):
     tenant, run_id = row["tenant"], row["run_id"]
-    job = load(row["payload"])
-    run = fetch(db, tenant, run_id)
+    if row["review_reason"] is not None:
+        return _fail(db, row, row["review_reason"])
     try:
+        job = load(row["payload"])
+        run = fetch(db, tenant, run_id)
         action, status, message = _advance(db, tenant, run, job, row["checkpoint"])
-    except sqlite3.OperationalError:
-        raise
+        _record(db, tenant, run, job, action, status, message)
     except Exception as exc:
+        # Undo the entire attempt, even when its last history or checkpoint
+        # write failed after a gate receipt or delivery alert had been inserted.
         db.execute("ROLLBACK TO automation_step")
-        if isinstance(exc, HTTPException):
+        if isinstance(exc, sqlite3.OperationalError):
+            if row["attempts"] + 1 < MAX_FAILURES:
+                return _defer(db, row)
+            message = "连续存储故障，已暂停本任务。请核对存储和最后一次成功回执后重建。"
+        elif isinstance(exc, HTTPException) and isinstance(exc.detail, str):
             message = exc.detail
         else:
             log.error("自动调优执行失败 run=%s error=%s", run_id, type(exc).__name__)
             message = "自动执行异常，已撤销本步变更，请核查运行记录后重新建任务"
         return _fail(db, row, message)
-    _record(db, tenant, run, job, action, status, message)
 
 
 def _fail(db, row, message):
-    run = fetch(db, row["tenant"], row["run_id"])
-    engine.review(run, message)
-    _record(
-        db, row["tenant"], run, load(row["payload"]), "auto_failed", "failed", message
-    )
+    try:
+        run = fetch(db, row["tenant"], row["run_id"])
+        job = load(row["payload"])
+        if run["id"] != row["run_id"] or job["version"] != row["version"]:
+            raise ValueError("Inconsistent automation identifiers")
+        engine.review(run, message)
+        _record(db, row["tenant"], run, job, "auto_failed", "failed", message)
+    except Exception as exc:
+        db.execute("ROLLBACK TO automation_step")
+        log.error(
+            "调优复核回执写入失败 run=%s error=%s", row["run_id"], type(exc).__name__
+        )
+        _defer(db, row, message)
 
 
 def _record(db, tenant, run, job, action, status, message):
